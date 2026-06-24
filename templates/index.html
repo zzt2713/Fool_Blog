@@ -13,12 +13,16 @@
   <ul class="article-list">
   {{ range .TopArticles }}
     <li class="article-item" onclick="location.href='/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}'">
-      <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}"><span class="pin">★</span>{{ .Title }}</a>
-      <div class="meta">
-        {{ formatTime .CreatedAt }} <span class="dot">·</span> 浏览 {{ .ViewCount }} <span class="dot">·</span> 评论 {{ .CommentCount }}
-        {{ range .Tags }}<a class="tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
+      <div class="article-item-content">
+        <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}"><span class="pin">★</span>{{ .Title }}</a>
+        <div class="meta">
+          {{ formatTime .CreatedAt }} <span class="dot">·</span> 浏览 {{ .ViewCount }} <span class="dot">·</span> 评论 {{ .CommentCount }}
+          {{ range .Tags }}<a class="tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
+        </div>
+        {{ if .Summary }}<p class="summary">{{ .Summary }}</p>{{ end }}
       </div>
-      {{ if .Summary }}<p class="summary">{{ .Summary }}</p>{{ end }}
+      {{ $cover := .Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
+      {{ if $cover }}<a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}" class="article-item-cover"><img src="{{ $cover }}" alt="{{ .Title }}"></a>{{ end }}
     </li>
   {{ end }}
   </ul>
@@ -31,12 +35,16 @@
   <ul class="article-list">
   {{ range .Articles }}
     <li class="article-item" onclick="location.href='/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}'">
-      <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
-      <div class="meta">
-        {{ formatTime .CreatedAt }} <span class="dot">·</span> 浏览 {{ .ViewCount }} <span class="dot">·</span> 评论 {{ .CommentCount }} <span class="dot">·</span> 点赞 {{ .LikeCount }}
-        {{ range .Tags }}<a class="tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
+      <div class="article-item-content">
+        <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
+        <div class="meta">
+          {{ formatTime .CreatedAt }} <span class="dot">·</span> 浏览 {{ .ViewCount }} <span class="dot">·</span> 评论 {{ .CommentCount }} <span class="dot">·</span> 点赞 {{ .LikeCount }}
+          {{ range .Tags }}<a class="tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
+        </div>
+        {{ if .Summary }}<p class="summary">{{ .Summary }}</p>{{ end }}
       </div>
-      {{ if .Summary }}<p class="summary">{{ .Summary }}</p>{{ end }}
+      {{ $cover := .Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
+      {{ if $cover }}<a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}" class="article-item-cover"><img src="{{ $cover }}" alt="{{ .Title }}"></a>{{ end }}
     </li>
   {{ end }}
   </ul>
