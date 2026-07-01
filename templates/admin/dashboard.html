@@ -13,9 +13,17 @@
   <div class="stat-card"><div class="label">今日文章</div><div class="num">{{ .Stats.TodayArticles }}</div></div>
   <div class="stat-card"><div class="label">今日评论</div><div class="num">{{ .Stats.TodayComments }}</div></div>
 </div>
+
 <div style="margin-bottom:24px;padding:14px 20px;background:var(--card);backdrop-filter:blur(12px);border:1px solid var(--card-border);border-radius:var(--radius-lg);font-size:14px;color:var(--text-secondary)">
   <span style="font-weight:500">建站时间：</span>{{ .Stats.SiteCreated }}
 </div>
+
+<section class="panel" style="margin-bottom:24px">
+  <h3>近 30 天访客趋势</h3>
+  <div style="position:relative;height:280px;padding:12px 0">
+    <canvas id="visitorChart"></canvas>
+  </div>
+</section>
 
 <div class="grid-2">
   <section class="panel">
@@ -39,6 +47,47 @@
     </ul>
   </section>
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+(function(){
+  var isDark = document.documentElement.classList.contains('dark');
+  var gridColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
+  var textColor = isDark ? '#9ca3af' : '#6b7280';
+
+  fetch('/admin/api/visitor-stats')
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+      var ctx = document.getElementById('visitorChart').getContext('2d');
+      new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: data.dates.map(function(d){ return d.substring(5); }),
+          datasets: [{
+            label: '访客数',
+            data: data.counts,
+            borderColor: '#3b82f6',
+            backgroundColor: 'rgba(59,130,246,0.08)',
+            fill: true,
+            tension: 0.35,
+            pointRadius: 2,
+            pointHoverRadius: 5,
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: gridColor }, ticks: { color: textColor, maxRotation: 0, autoSkip: true, maxTicksLimit: 10 } },
+            y: { grid: { color: gridColor }, ticks: { color: textColor }, beginAtZero: true }
+          }
+        }
+      });
+    });
+})();
+</script>
 
 {{ template "admin_shell_close" . }}
 {{ end }}

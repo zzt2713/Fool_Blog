@@ -2,6 +2,8 @@
 {{ template "admin_head" . }}
 {{ template "admin_shell_open" . }}
 
+{{ if eq .Notified 1 }}<script>showToast('通知已发送', 'success')</script>{{ end }}
+
 <div class="toolbar">
   <form method="get" class="inline-form">
     <input name="q" value="{{ .Q }}" placeholder="搜索标题 / 摘要">
@@ -17,12 +19,11 @@
   </div>
 </div>
 
-<form id="bulk-form" method="post" action="/admin/articles/export/zip">
 <table class="data-table">
   <thead>
     <tr>
       <th class="row-check"><input type="checkbox" id="check-all"></th>
-      <th>ID</th><th>标题</th><th>状态</th><th>置顶</th><th>浏览</th><th>评论</th><th>创建时间</th><th>操作</th>
+      <th>ID</th><th>标题</th><th>状态</th><th>置顶管理</th><th>浏览</th><th>评论</th><th>创建时间</th><th>操作</th>
     </tr>
   </thead>
   <tbody>
@@ -32,15 +33,31 @@
       <td class="muted">#{{ .ID }}</td>
       <td><a href="/admin/articles/{{ .ID }}/edit"><strong>{{ .Title }}</strong></a></td>
       <td>{{ if eq .Status 1 }}<span class="badge ok">已发布</span>{{ else }}<span class="badge warn">草稿</span>{{ end }}</td>
-      <td>{{ if eq .IsTop 1 }}<span class="badge">置顶</span>{{ else }}—{{ end }}</td>
+      <td>
+        <div class="pin-controls" data-id="{{ .ID }}">
+          <button type="button" class="pin-toggle {{ if eq .IsTop 1 }}active{{ end }}" onclick="event.stopPropagation();togglePin({{ .ID }},'is_top',{{ if eq .IsTop 1 }}0{{ else }}1{{ end }},this)" title="置顶">置顶</button>
+          <button type="button" class="pin-toggle {{ if .PinBottom }}active{{ end }}" onclick="event.stopPropagation();togglePin({{ .ID }},'pin_bottom',{{ if .PinBottom }}0{{ else }}1{{ end }},this)" title="沉底">沉底</button>
+          <button type="button" class="pin-toggle {{ if .PinLocked }}active{{ end }}" onclick="event.stopPropagation();togglePin({{ .ID }},'pin_locked',{{ if .PinLocked }}0{{ else }}1{{ end }},this)" title="锁贴（禁止评论）">锁贴</button>
+          <button type="button" class="pin-toggle {{ if .PinHidden }}active{{ end }}" onclick="event.stopPropagation();togglePin({{ .ID }},'pin_hidden',{{ if .PinHidden }}0{{ else }}1{{ end }},this)" title="隐藏置顶">隐藏</button>
+          <select class="pin-expire-select" data-id="{{ .ID }}" data-expire="{{ if .PinExpireAt }}{{ .PinExpireAt.Format "2006-01-02T15:04" }}{{ end }}" onchange="onPinExpireChange(this)">
+            <option value="3d">3 天</option>
+            <option value="5d">5 天</option>
+            <option value="7d">7 天</option>
+            <option value="permanent">永久</option>
+            <option value="custom">自定义</option>
+          </select>
+          <input type="datetime-local" class="pin-expire-custom" data-id="{{ .ID }}" style="display:none" onchange="onPinExpireCustom(this)">
+        </div>
+      </td>
       <td>{{ .ViewCount }}</td>
       <td>{{ .CommentCount }}</td>
       <td class="muted">{{ formatTime .CreatedAt }}</td>
       <td>
         <div class="actions">
           <a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}" target="_blank">预览</a>
+          {{ if and (eq .Status 1) $.CurrentUser.IsSuperAdmin }}<button type="button" class="link-btn" onclick="notifyArticle('/admin/articles/{{ .ID }}/notify', this)" title="通知订阅者">通知</button>{{ end }}
           <a href="/admin/articles/{{ .ID }}/export">导出</a>
-          <button class="link-btn danger" onclick="deleteItem('/admin/articles/{{ .ID }}/delete', this, '确认删除该文章？')">删除</button>
+          <button type="button" class="link-btn danger" onclick="deleteItem('/admin/articles/{{ .ID }}/delete', this, '确认删除该文章？')">删除</button>
         </div>
       </td>
     </tr>
@@ -49,6 +66,8 @@
   {{ end }}
   </tbody>
 </table>
+
+<form id="bulk-form" method="post" action="/admin/articles/export/zip">
 <div class="selection-bar" id="selection-bar">
   <span>已选 <strong id="sel-count">0</strong> 篇</span>
   <button type="submit" class="btn">批量导出 ZIP</button>
@@ -59,18 +78,133 @@
 {{ template "pagination" . }}
 
 <script>
+// 置顶管理
+function togglePin(id, field, value, btn) {
+  var fd = new FormData();
+  fd.append('field', field);
+  fd.append('value', value);
+  fetch('/admin/articles/' + id + '/pin', { method: 'POST', body: fd })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.ok) {
+        btn.classList.toggle('active');
+        showToast('已更新', 'success');
+        var newValue = value ? 0 : 1;
+        btn.setAttribute('onclick', "togglePin(" + id + ",'" + field + "'," + newValue + ",this)");
+      } else {
+        showToast(d.error || '更新失败', 'error');
+      }
+    })
+    .catch(function() { showToast('网络错误', 'error'); });
+}
+function setPinExpire(id, value) {
+  var fd = new FormData();
+  fd.append('field', 'pin_expire_at');
+  fd.append('value', value);
+  fetch('/admin/articles/' + id + '/pin', { method: 'POST', body: fd })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.ok) { showToast('过期时间已更新', 'success'); }
+      else { showToast(d.error || '更新失败', 'error'); }
+    })
+    .catch(function() { showToast('网络错误', 'error'); });
+}
+function onPinExpireChange(sel) {
+  var id = sel.getAttribute('data-id');
+  var val = sel.value;
+  var customInput = document.querySelector('.pin-expire-custom[data-id="' + id + '"]');
+  if (val === 'custom') {
+    customInput.style.display = '';
+    customInput.focus();
+    return;
+  }
+  customInput.style.display = 'none';
+  var expireVal = '';
+  if (val !== 'permanent') {
+    var days = parseInt(val.replace('d', ''));
+    var d = new Date();
+    d.setDate(d.getDate() + days);
+    expireVal = formatDT(d);
+  }
+  setPinExpire(id, expireVal);
+  sel.setAttribute('data-expire', expireVal);
+}
+function onPinExpireCustom(input) {
+  var id = input.getAttribute('data-id');
+  setPinExpire(id, input.value);
+}
+function formatDT(d) {
+  var y = d.getFullYear();
+  var m = ('0' + (d.getMonth() + 1)).slice(-2);
+  var dd = ('0' + d.getDate()).slice(-2);
+  var h = ('0' + d.getHours()).slice(-2);
+  var min = ('0' + d.getMinutes()).slice(-2);
+  return y + '-' + m + '-' + dd + 'T' + h + ':' + min;
+}
+// init pin expire selects
+document.querySelectorAll('.pin-expire-select').forEach(function(sel) {
+  var expire = sel.getAttribute('data-expire');
+  if (!expire) { sel.value = 'permanent'; return; }
+  var now = new Date();
+  var expireDate = new Date(expire.replace('T', ' '));
+  var diffMs = expireDate - now;
+  if (diffMs > 0) {
+    var diffDays = Math.round(diffMs / (24 * 60 * 60 * 1000));
+    if (diffDays <= 3) sel.value = '3d';
+    else if (diffDays <= 5) sel.value = '5d';
+    else if (diffDays <= 7) sel.value = '7d';
+    else {
+      sel.value = 'custom';
+      var ci = document.querySelector('.pin-expire-custom[data-id="' + sel.getAttribute('data-id') + '"]');
+      if (ci) { ci.value = expire; ci.style.display = ''; }
+    }
+  } else {
+    sel.value = 'permanent';
+  }
+});
+
 const allBox = document.getElementById('check-all');
 const boxes = () => document.querySelectorAll('.row-check-box');
 const bar = document.getElementById('selection-bar');
 const counter = document.getElementById('sel-count');
+const bulkForm = document.getElementById('bulk-form');
 function refresh() {
   const checked = [...boxes()].filter(b => b.checked);
   counter.textContent = checked.length;
   bar.classList.toggle('active', checked.length > 0);
 }
+// 阻止 bulk-form 在没有选中文章时提交
+if (bulkForm) {
+  bulkForm.addEventListener('submit', function(e) {
+    var checked = [...boxes()].filter(function(b) { return b.checked; });
+    if (checked.length === 0) {
+      e.preventDefault();
+      showToast('请先选择至少一篇文章', 'warning');
+      return false;
+    }
+  });
+}
 allBox.addEventListener('change', e => { boxes().forEach(b => b.checked = e.target.checked); refresh(); });
 boxes().forEach(b => b.addEventListener('change', refresh));
 function clearSel() { boxes().forEach(b => b.checked = false); allBox.checked = false; refresh(); }
+function notifyArticle(url, btn) {
+  btn.disabled = true;
+  btn.textContent = '发送中…';
+  fetch(url, { method: 'POST' }).then(function(r) {
+    if (r.ok) {
+      btn.textContent = '已通知';
+      showToast('通知已发送', 'success');
+    } else {
+      btn.textContent = '通知';
+      btn.disabled = false;
+      showToast('发送失败', 'error');
+    }
+  }).catch(function() {
+    btn.textContent = '通知';
+    btn.disabled = false;
+    showToast('网络错误', 'error');
+  });
+}
 </script>
 
 {{ template "admin_shell_close" . }}

@@ -12,7 +12,7 @@
       <label style="flex:1">邮箱 <input type="email" name="email" value="{{ .Email }}" required id="reg-email" placeholder="请输入邮箱"></label>
       <div style="padding-top:22px"><button type="button" id="send-code-btn" onclick="sendVerifyCode()">发送验证码</button></div>
     </div>
-    <label>验证码 <input name="code" required maxlength="6" placeholder="6 位数字验证码" pattern="\d{6}"></label>
+    <label>验证码 <input name="code" required maxlength="4" placeholder="4 位字母数字混合验证码" style="text-transform:uppercase;letter-spacing:4px;font-size:16px"></label>
     <label>密码
       <span class="input-eye-wrap">
         <input type="password" name="password" required minlength="6" placeholder="至少 6 位">

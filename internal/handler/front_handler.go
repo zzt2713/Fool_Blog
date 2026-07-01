@@ -16,6 +16,24 @@ import (
 	"fool_blog_go/internal/service"
 )
 
+// clampPage 把页码限制在 [1, 最后一页]，超界时回到最后一页（total 为 0 时返回 1）
+func clampPage(page int, total int64, pageSize int) int {
+	if pageSize <= 0 {
+		return 1
+	}
+	last := int((total + int64(pageSize) - 1) / int64(pageSize))
+	if last < 1 {
+		last = 1
+	}
+	if page > last {
+		page = last
+	}
+	if page < 1 {
+		page = 1
+	}
+	return page
+}
+
 // Index 首页：置顶 + 最新文章列表
 func (h *Handler) Index() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -27,15 +45,17 @@ func (h *Handler) Index() gin.HandlerFunc {
 
 		var topArticles []model.Article
 		h.DB.Preload("Author").Preload("Tags").
-			Where("status = ? AND is_top = ?", model.ArticleStatusPublished, model.ArticleTop).
+			Where("status = ? AND is_top = ? AND pin_hidden = ? AND (pin_expire_at IS NULL OR pin_expire_at > ?)",
+				model.ArticleStatusPublished, model.ArticleTop, false, time.Now()).
 			Order("COALESCE(published_at, created_at) DESC").Limit(5).Find(&topArticles)
 
 		var articles []model.Article
 		var total int64
-		h.DB.Model(&model.Article{}).Where("status = ?", model.ArticleStatusPublished).Count(&total)
+		h.DB.Model(&model.Article{}).Where("status = ? AND is_top = ? AND pin_hidden = ?", model.ArticleStatusPublished, model.ArticleNotTop, false).Count(&total)
+		page = clampPage(page, total, pageSize)
 		h.DB.Preload("Author").Preload("Tags").
-			Where("status = ?", model.ArticleStatusPublished).
-			Order("COALESCE(published_at, created_at) DESC").
+			Where("status = ? AND is_top = ? AND pin_hidden = ?", model.ArticleStatusPublished, model.ArticleNotTop, false).
+			Order("pin_bottom ASC, COALESCE(published_at, created_at) DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
 		var tags []model.Tag
@@ -45,6 +65,14 @@ func (h *Handler) Index() gin.HandlerFunc {
 		var announcementArticle *model.Article
 		if site.AnnouncementArticleID != nil {
 			h.DB.Where("id = ? AND status = ?", *site.AnnouncementArticleID, model.ArticleStatusPublished).First(&announcementArticle)
+		}
+		var aboutArticle *model.Article
+		if site.AboutArticleID != nil {
+			h.DB.Preload("Author").Preload("Tags").Where("id = ? AND status = ?", *site.AboutArticleID, model.ArticleStatusPublished).First(&aboutArticle)
+		}
+		var authorUser *model.User
+		if site.AuthorID != nil {
+			h.DB.Where("id = ?", *site.AuthorID).First(&authorUser)
 		}
 
 		data := h.viewData(c, gin.H{
@@ -59,6 +87,8 @@ func (h *Handler) Index() gin.HandlerFunc {
 			"HasPrev":     page > 1,
 		})
 		data["AnnouncementArticle"] = announcementArticle
+		data["AboutArticle"] = aboutArticle
+		data["AuthorUser"] = authorUser
 		c.HTML(http.StatusOK, "index", data)
 	}
 }
@@ -78,6 +108,10 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 				return
 			}
 		}
+		// 重新渲染 contentHTML，注入代码语言标签
+		if rendered, err := service.RenderMarkdown(article.ContentMD); err == nil {
+			article.ContentHTML = rendered
+		}
 		// 浏览量 + 1
 		h.DB.Model(&article).UpdateColumn("view_count", article.ViewCount+1)
 		article.ViewCount++
@@ -91,14 +125,46 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 		toc := service.ExtractTOC(article.ContentHTML)
 
 		var comments []model.Comment
-		h.DB.Preload("User").Where("article_id = ? AND status = ?", article.ID, model.CommentStatusNormal).
-			Order("created_at DESC").Find(&comments)
+		h.DB.Preload("User").Preload("Parent.User").Where("article_id = ? AND status = ?", article.ID, model.CommentStatusNormal).
+			Order("created_at ASC").Find(&comments)
+
+		// 构建评论树，展平为带深度的列表
+		type CommentItem struct {
+			Comment model.Comment
+			Depth   int
+		}
+		nodeMap := make(map[uint]*model.Comment)
+		for i := range comments {
+			nodeMap[comments[i].ID] = &comments[i]
+		}
+		childrenMap := make(map[uint][]model.Comment)
+		var rootComments []model.Comment
+		for _, cm := range comments {
+			if cm.ParentID > 0 {
+				childrenMap[cm.ParentID] = append(childrenMap[cm.ParentID], cm)
+			} else {
+				rootComments = append(rootComments, cm)
+			}
+		}
+		var flatList []CommentItem
+		var flatten func(list []model.Comment, depth int)
+		flatten = func(list []model.Comment, depth int) {
+			for _, cm := range list {
+				flatList = append(flatList, CommentItem{Comment: cm, Depth: depth})
+				flatten(childrenMap[cm.ID], depth+1)
+			}
+		}
+		flatten(rootComments, 0)
 
 		var liked bool
+		var subscribed bool
 		if u := middleware.CurrentUser(c); u != nil {
 			var count int64
 			h.DB.Model(&model.ArticleLike{}).Where("article_id = ? AND user_id = ?", article.ID, u.ID).Count(&count)
 			liked = count > 0
+			var subCount int64
+			h.DB.Model(&model.Subscription{}).Where("user_id = ?", u.ID).Count(&subCount)
+			subscribed = subCount > 0
 		}
 
 		var aiReviewHTML template.HTML
@@ -108,14 +174,31 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 			}
 		}
 
-		c.HTML(http.StatusOK, "article", h.viewData(c, gin.H{
-			"Title":       article.Title,
-			"Article":     article,
-			"TOC":         toc,
-			"Comments":    comments,
-			"Liked":       liked,
-			"AIReviewHTML": aiReviewHTML,
-		}))
+			var relatedArticles []model.Article
+			if len(article.Tags) > 0 {
+				var tagIDs []uint
+				for _, t := range article.Tags {
+					tagIDs = append(tagIDs, t.ID)
+				}
+				h.DB.Distinct("articles.*").Preload("Tags").
+					Joins("JOIN article_tags at ON at.article_id = articles.id").
+					Where("at.tag_id IN ? AND articles.id != ? AND articles.status = ?",
+						tagIDs, article.ID, model.ArticleStatusPublished).
+					Order("articles.created_at DESC").
+					Limit(6).Find(&relatedArticles)
+			}
+
+			c.HTML(http.StatusOK, "article", h.viewData(c, gin.H{
+				"Title":         article.Title,
+				"Article":       article,
+				"TOC":           toc,
+				"CommentItems":  flatList,
+				"CommentCount":  len(comments),
+				"Liked":         liked,
+				"Subscribed":    subscribed,
+				"AIReviewHTML":    aiReviewHTML,
+				"RelatedArticles": relatedArticles,
+			}));
 	}
 }
 
@@ -143,6 +226,7 @@ func (h *Handler) Search() gin.HandlerFunc {
 				Where("title LIKE ? OR summary LIKE ? OR content_md LIKE ? OR id IN (?)",
 					like, like, like, subTag)
 			countQ.Count(&total)
+			page = clampPage(page, total, pageSize)
 
 			h.DB.Preload("Author").Preload("Tags").
 				Where("status = ?", model.ArticleStatusPublished).
@@ -197,6 +281,7 @@ func (h *Handler) TagDetail() gin.HandlerFunc {
 			Joins("JOIN article_tags at ON at.article_id = articles.id").
 			Where("at.tag_id = ? AND articles.status = ?", tag.ID, model.ArticleStatusPublished).
 			Count(&total)
+		page = clampPage(page, total, pageSize)
 
 		var articles []model.Article
 		h.DB.Preload("Author").Preload("Tags").
@@ -231,9 +316,24 @@ type archiveMonth struct {
 
 func (h *Handler) Archive() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		tagID := c.Query("tag")
+		var tagName string
+		var filterTag bool
+
 		var articles []model.Article
-		h.DB.Where("status = ?", model.ArticleStatusPublished).
-			Order("published_at DESC").Find(&articles)
+		query := h.DB.Where("status = ?", model.ArticleStatusPublished)
+
+		if tagID != "" {
+			var tag model.Tag
+			if err := h.DB.First(&tag, tagID).Error; err == nil {
+				tagName = tag.Name
+				filterTag = true
+				query = query.Joins("JOIN article_tags at ON at.article_id = articles.id").
+					Where("at.tag_id = ?", tagID)
+			}
+		}
+
+		query.Order("published_at DESC").Find(&articles)
 
 		groups := map[int]map[int][]model.Article{}
 		for _, a := range articles {
@@ -268,10 +368,36 @@ func (h *Handler) Archive() gin.HandlerFunc {
 			years = append(years, archiveYear{Year: y, Months: mList})
 		}
 
+		var tags []model.Tag
+		h.DB.Order("name").Find(&tags)
+
 		c.HTML(http.StatusOK, "archive", h.viewData(c, gin.H{
-			"Title": "归档",
-			"Years": years,
+			"Title":     "归档",
+			"Years":     years,
+			"Tags":      tags,
+			"TagName":   tagName,
+			"FilterTag": filterTag,
 		}))
+	}
+}
+
+// About 关于页面
+func (h *Handler) About() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		site := h.loadSite()
+		var aboutArticle *model.Article
+		if site.AboutArticleID != nil {
+			h.DB.Preload("Author").Preload("Tags").Where("id = ? AND status = ?", *site.AboutArticleID, model.ArticleStatusPublished).First(&aboutArticle)
+		}
+		var authorUser *model.User
+			if site.AuthorID != nil {
+				h.DB.Where("id = ?", *site.AuthorID).First(&authorUser)
+			}
+			c.HTML(http.StatusOK, "about", h.viewData(c, gin.H{
+				"Title":       "关于",
+				"AboutArticle": aboutArticle,
+				"AuthorUser":   authorUser,
+			}))
 	}
 }
 
@@ -308,25 +434,48 @@ func (h *Handler) LikeArticle() gin.HandlerFunc {
 // PostComment 发表评论（要求登录）
 func (h *Handler) PostComment() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		isAJAX := strings.Contains(c.GetHeader("Accept"), "application/json") || c.GetHeader("X-Requested-With") == "XMLHttpRequest"
+		respond := func(code int, data gin.H) {
+			if isAJAX {
+				c.JSON(code, data)
+			} else {
+				c.Redirect(http.StatusFound, "/article/"+c.Param("id"))
+			}
+		}
 		u := middleware.CurrentUser(c)
 		if u == nil {
-			c.Redirect(http.StatusFound, "/login")
+			if isAJAX {
+				c.JSON(401, gin.H{"error": "请先登录"})
+			} else {
+				c.Redirect(http.StatusFound, "/login")
+			}
 			return
 		}
 		id := c.Param("id")
 		var a model.Article
 		if err := h.DB.First(&a, id).Error; err != nil {
-			c.String(http.StatusNotFound, "文章不存在")
+			respond(http.StatusNotFound, gin.H{"error": "文章不存在"})
+			return
+		}
+		if a.PinLocked {
+			respond(403, gin.H{"error": "此文章已锁定，暂不支持评论"})
 			return
 		}
 		content := strings.TrimSpace(c.PostForm("content"))
 		if content == "" {
-			c.Redirect(http.StatusFound, "/article/"+strconv.Itoa(int(a.ID)))
+			respond(400, gin.H{"error": "评论内容不能为空"})
 			return
+		}
+		var parentID uint
+		if pid := c.PostForm("parent_id"); pid != "" {
+			if id, err := strconv.Atoi(pid); err == nil && id > 0 {
+				parentID = uint(id)
+			}
 		}
 		cm := &model.Comment{
 			ArticleID: a.ID,
 			UserID:    u.ID,
+			ParentID:  parentID,
 			Content:   content,
 			IP:        c.ClientIP(),
 			Status:    model.CommentStatusNormal,
@@ -335,12 +484,7 @@ func (h *Handler) PostComment() gin.HandlerFunc {
 		}
 		h.DB.Create(cm)
 		h.DB.Model(&a).UpdateColumn("comment_count", a.CommentCount+1)
-		// 用 slug 优先，没有 slug 就用 ID
-		target := strconv.Itoa(int(a.ID))
-		if a.Slug != "" {
-			target = a.Slug
-		}
-		c.Redirect(http.StatusFound, "/article/"+target+"#comments")
+		respond(200, gin.H{"ok": true, "msg": "评论发表成功"})
 	}
 }
 
@@ -367,6 +511,15 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 	data["TodayVisitors"] = vs.TodayCount
 	data["TotalVisitors"] = vs.TotalCount
 	return data
+}
+
+// NotFound 自定义 404 页面
+func (h *Handler) NotFound() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.HTML(http.StatusNotFound, "404", h.viewData(c, gin.H{
+			"Title": "页面不存在",
+		}))
+	}
 }
 
 func (h *Handler) resolveWallpaper(site model.SiteSetting) string {

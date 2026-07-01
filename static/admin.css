@@ -297,6 +297,7 @@ html.dark .data-table tr:hover td { background: rgba(96,165,250,0.04); }
 .form input:not([type="checkbox"]):not([type="radio"]):focus, .form textarea:focus, .form select:focus {
   outline: none; border-bottom-color: var(--text);
 }
+textarea.auto-resize { resize: none; overflow-y: hidden; min-height: 60px; }
 .form .check { flex-direction: row; align-items: center; gap: 8px; }
 
 /* ---------- 文章编辑器 ---------- */
@@ -346,15 +347,40 @@ html.dark .data-table tr:hover td { background: rgba(96,165,250,0.04); }
 .md-preview.hidden { display: none; }
 .editor-split.no-preview textarea { flex: 1; border-radius: 0 0 var(--radius) var(--radius); }
 .editor-split.no-preview textarea + .md-preview { display: none; }
-.publish-options { display: flex; flex-wrap: wrap; gap: 10px; }
-.publish-options .check {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 13px; padding: 6px 14px;
-  background: var(--input-bg); border: 1px solid var(--border);
-  border-radius: 20px; cursor: pointer;
+.publish-options { display: flex; flex-direction: column; gap: 12px; }
+.pin-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
 }
-.publish-options .check:hover { border-color: var(--primary); }
-.publish-options .check input { margin: 0; }
+.pin-card {
+  display: flex; align-items: center; cursor: pointer;
+  padding: 10px 12px; border-radius: 8px;
+  background: var(--input-bg); border: 1.5px solid var(--border);
+  transition: all 0.15s;
+}
+.pin-card:hover { border-color: var(--primary); }
+.pin-card input { display: none; }
+.pin-card input:checked + .pin-card-body { color: var(--primary); }
+.pin-card input:checked ~ .pin-card-body,
+.pin-card:has(input:checked) { border-color: var(--primary); background: rgba(37,99,235,0.06); }
+.pin-card-body {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; font-weight: 500; color: var(--text-secondary);
+  transition: color 0.15s;
+}
+.pin-card-body i { font-size: 14px; width: 16px; text-align: center; }
+.pin-expire-row {
+  display: flex; align-items: center; gap: 10px;
+}
+.pin-expire-row label {
+  font-size: 13px; color: var(--text-secondary); white-space: nowrap;
+}
+.pin-expire-row input {
+  flex: 1; padding: 7px 10px; border: 1.5px solid var(--border);
+  border-radius: 6px; font-size: 13px; background: var(--input-bg);
+  color: var(--text);
+}
+html.dark .pin-card { background: #111827; border-color: #374151; }
+html.dark .pin-card:has(input:checked) { background: rgba(37,99,235,0.12); border-color: #2563eb; }
 
 .editor-toolbar { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
 .cover-preview {
@@ -429,15 +455,75 @@ html.dark .data-table tr:hover td { background: rgba(96,165,250,0.04); }
 .dark-toggle:hover { background: var(--border); color: var(--text); }
 
 /* ---------- 分页 ---------- */
-.pagination { display: flex; gap: 8px; justify-content: center; align-items: center; }
-.pagination a {
-  display: inline-block; padding: 6px 16px;
-  border: 1px solid var(--border); border-radius: 20px;
-  color: var(--text-secondary); font-size: 14px; text-decoration: none;
-  transition: all 0.15s;
+.pagination {
+  margin-top: 20px;
+  display: flex; flex-wrap: wrap; gap: 6px;
+  justify-content: center; align-items: center;
 }
-.pagination a:hover { border-color: var(--primary); color: var(--primary); text-decoration: none; }
-.pagination span { color: var(--text-secondary); font-size: 14px; }
+.pg-num, .pg-edge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 38px; height: 38px; padding: 0 12px; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--card-solid);
+  color: var(--text); font-size: 14px; font-weight: 500;
+  text-decoration: none; transition: all 0.18s ease; cursor: pointer; user-select: none;
+}
+.pg-edge { color: var(--text-secondary); font-size: 16px; }
+.pg-num:hover, .pg-edge:hover {
+  border-color: var(--primary); color: var(--primary);
+  background: rgba(37,99,235,0.06); text-decoration: none;
+  transform: translateY(-1px);
+}
+.pg-current {
+  background: var(--primary); border-color: var(--primary); color: #fff;
+  cursor: default; font-weight: 700; font-size: 15px;
+  box-shadow: 0 3px 10px rgba(37,99,235,0.45);
+  transform: scale(1.08);
+}
+.pg-current:hover {
+  color: #fff; border-color: var(--primary);
+  background: var(--primary); transform: scale(1.08);
+}
+.pg-ellipsis {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 24px; height: 38px; color: var(--text-secondary);
+  opacity: 0.5; letter-spacing: 1px;
+}
+.pg-jump {
+  display: inline-flex; align-items: center; gap: 7px; margin-left: 12px;
+}
+.pg-jump-label { color: var(--text-secondary); font-size: 13px; }
+.pg-jump-box {
+  display: inline-flex; align-items: center; height: 38px;
+  border: 1px solid var(--input-border); border-radius: 10px;
+  background: var(--input-bg); overflow: hidden;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.pg-jump-box:focus-within {
+  border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.15);
+}
+.pg-jump input {
+  width: 46px; height: 100%; padding: 0 6px; text-align: center;
+  border: none; background: transparent; color: var(--text); font-size: 14px;
+  -moz-appearance: textfield;
+}
+.pg-jump input:focus { outline: none; }
+.pg-jump input::-webkit-outer-spin-button,
+.pg-jump input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pg-jump button {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 100%; border: none;
+  border-left: 1px solid var(--input-border);
+  background: transparent; color: var(--text-secondary);
+  font-size: 16px; cursor: pointer; transition: all 0.15s;
+}
+.pg-jump button:hover { background: var(--primary); color: #fff; }
+.pg-total { color: var(--text-secondary); font-size: 13px; margin-left: 12px; }
+@media (max-width: 600px) {
+  .pagination { gap: 5px; }
+  .pg-num, .pg-edge { min-width: 34px; height: 34px; padding: 0 9px; font-size: 13px; }
+  .pg-jump, .pg-total { display: none; }
+}
 
 /* ---------- Toast 通知（Fluent UI 风格）---------- */
 .ms-toast {
@@ -489,3 +575,37 @@ html.dark .ms-toast { background: #1f2937; box-shadow: 0 8px 32px rgba(0,0,0,0.3
 html.dark .ms-toast-msg { color: #f9fafb; }
 html.dark .ms-toast-close { color: #6b7280; }
 html.dark .ms-toast-close:hover { color: #f9fafb; }
+
+/* ---------- 置顶管理控件 ---------- */
+.pin-controls {
+  display: flex; flex-wrap: wrap; gap: 4px; align-items: center;
+}
+.pin-toggle {
+  font-size: 11px; padding: 2px 8px; border-radius: 4px;
+  border: 1px solid var(--border); background: var(--card-solid);
+  color: var(--text-secondary); cursor: pointer; transition: all 0.15s;
+  white-space: nowrap;
+}
+.pin-toggle:hover { border-color: var(--primary); color: var(--primary); }
+.pin-toggle.active {
+  background: var(--primary); color: #fff; border-color: var(--primary);
+}
+.pin-expire {
+  font-size: 11px; padding: 2px 6px; border-radius: 4px;
+  border: 1px solid var(--border); background: var(--card-solid);
+  color: var(--text-secondary); max-width: 150px; cursor: pointer;
+}
+html.dark .pin-toggle { background: #1f2937; border-color: #374151; color: #9ca3af; }
+html.dark .pin-toggle.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+html.dark .pin-expire { background: #1f2937; border-color: #374151; color: #9ca3af; }
+.pin-expire-select {
+  font-size: 11px; padding: 2px 4px; border-radius: 4px;
+  border: 1px solid var(--border); background: var(--card-solid);
+  color: var(--text-secondary); cursor: pointer; max-width: 90px;
+}
+.pin-expire-custom {
+  font-size: 11px; padding: 2px 4px; border-radius: 4px;
+  border: 1px solid var(--border); background: var(--card-solid);
+  color: var(--text-secondary); max-width: 140px;
+}
+html.dark .pin-expire-select, html.dark .pin-expire-custom { background: #1f2937; border-color: #374151; color: #9ca3af; }

@@ -1,0 +1,62 @@
+/* Chroma syntax highlighting - Light theme */
+.markdown-body pre.chroma code { color: #1f2328; background: transparent; }
+.markdown-body pre.chroma span { color: #1f2328; }
+.markdown-body pre.chroma .k { color: #cf222e }
+.markdown-body pre.chroma .kn { color: #cf222e }
+.markdown-body pre.chroma .kd { color: #cf222e }
+.markdown-body pre.chroma .kr { color: #cf222e }
+.markdown-body pre.chroma .kc { color: #cf222e }
+.markdown-body pre.chroma .kp { color: #cf222e }
+.markdown-body pre.chroma .kt { color: #0550ae }
+.markdown-body pre.chroma .kw { color: #cf222e }
+.markdown-body pre.chroma .nf { color: #6639ba }
+.markdown-body pre.chroma .fm { color: #6639ba }
+.markdown-body pre.chroma .nc { color: #0550ae }
+.markdown-body pre.chroma .nn { color: #0550ae }
+.markdown-body pre.chroma .nx { color: #1f2328 }
+.markdown-body pre.chroma .no { color: #0550ae }
+.markdown-body pre.chroma .na { color: #1f2328 }
+.markdown-body pre.chroma .nb { color: #6639ba }
+.markdown-body pre.chroma .ni { color: #1f2328 }
+.markdown-body pre.chroma .ne { color: #6639ba }
+.markdown-body pre.chroma .nl { color: #0550ae }
+.markdown-body pre.chroma .s { color: #0a3069 }
+.markdown-body pre.chroma .s1 { color: #0a3069 }
+.markdown-body pre.chroma .s2 { color: #0a3069 }
+.markdown-body pre.chroma .sa { color: #0a3069 }
+.markdown-body pre.chroma .sb { color: #0a3069 }
+.markdown-body pre.chroma .sc { color: #0a3069 }
+.markdown-body pre.chroma .sd { color: #0a3069 }
+.markdown-body pre.chroma .sh { color: #0a3069 }
+.markdown-body pre.chroma .si { color: #0a3069 }
+.markdown-body pre.chroma .sx { color: #0a3069 }
+.markdown-body pre.chroma .sr { color: #0a3069 }
+.markdown-body pre.chroma .dl { color: #0a3069 }
+.markdown-body pre.chroma .mi { color: #0550ae }
+.markdown-body pre.chroma .mf { color: #0550ae }
+.markdown-body pre.chroma .mh { color: #0550ae }
+.markdown-body pre.chroma .mo { color: #0550ae }
+.markdown-body pre.chroma .mb { color: #0550ae }
+.markdown-body pre.chroma .il { color: #0550ae }
+.markdown-body pre.chroma .o { color: #0550ae }
+.markdown-body pre.chroma .ow { color: #0550ae }
+.markdown-body pre.chroma .p { color: #1f2328 }
+.markdown-body pre.chroma .c { color: #6a737d }
+.markdown-body pre.chroma .c1 { color: #6a737d }
+.markdown-body pre.chroma .cm { color: #6a737d }
+.markdown-body pre.chroma .cp { color: #57606a }
+.markdown-body pre.chroma .cs { color: #6a737d }
+.markdown-body pre.chroma .ch { color: #6a737d }
+.markdown-body pre.chroma .cpf { color: #6a737d }
+.markdown-body pre.chroma .nt { color: #0550ae }
+.markdown-body pre.chroma .nv { color: #1f2328 }
+.markdown-body pre.chroma .vc { color: #1f2328 }
+.markdown-body pre.chroma .vg { color: #1f2328 }
+.markdown-body pre.chroma .vi { color: #1f2328 }
+.markdown-body pre.chroma .vm { color: #1f2328 }
+.markdown-body pre.chroma .l { color: #0550ae }
+.markdown-body pre.chroma .ld { color: #0a3069 }
+.markdown-body pre.chroma .err { color: #cb2431; text-decoration: underline }
+.markdown-body pre.chroma .x { color: #1f2328 }
+
+pre.chroma { background: #f7f7f7; }

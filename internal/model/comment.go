@@ -13,6 +13,8 @@ type Comment struct {
 	Article   *Article  `gorm:"foreignKey:ArticleID" json:"article,omitempty"`
 	UserID    uint      `gorm:"index" json:"user_id"`
 	User      *User     `gorm:"foreignKey:UserID" json:"user,omitempty"`
+	ParentID  uint      `gorm:"default:0;index" json:"parent_id"`
+	Parent    *Comment  `gorm:"foreignKey:ParentID" json:"parent,omitempty"`
 	Content   string    `gorm:"type:text;not null" json:"content"`
 	Status    int       `gorm:"default:0;index" json:"status"`
 	IP        string    `gorm:"size:64" json:"ip"`

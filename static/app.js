@@ -1,3 +1,16 @@
+// 分页跳转：读取输入页码，clamp 到 [1,last]，保留当前 URL 其它 query
+function pgJump(form, last) {
+  var input = form.querySelector('input[name="page"]');
+  var n = parseInt(input.value, 10);
+  if (isNaN(n)) return false;
+  if (n < 1) n = 1;
+  if (n > last) n = last;
+  var params = new URLSearchParams(location.search);
+  params.set('page', n);
+  location.search = params.toString();
+  return false;
+}
+
 function togglePwd(btn) {
   var wrap = btn.closest('.input-eye-wrap');
   var input = wrap.querySelector('input');
@@ -85,26 +98,165 @@ function bindAuthTransition() {
 document.addEventListener('DOMContentLoaded', function() {
   bindAuthTransition();
 
-  // 暗黑模式切换
-  var toggle = document.getElementById('darkToggle');
-  if (toggle) {
+    // 暗黑模式切换
+  var darkToggle = document.getElementById('darkToggle');
+  if (darkToggle) {
     updateDarkIcon();
-    toggle.addEventListener('click', function() {
+    darkToggle.addEventListener('click', function(e) {
+      e.stopPropagation();
       var isDark = document.documentElement.classList.toggle('dark');
       localStorage.setItem('darkMode', isDark);
       updateDarkIcon();
-      // 更新壁纸遮罩
       var wp = localStorage.getItem('wallpaper');
       if (wp) applyWallpaper(wp);
     });
   }
   function updateDarkIcon() {
-    var icon = toggle ? toggle.querySelector('i') : null;
+    var icon = darkToggle ? darkToggle.querySelector('i') : null;
     if (!icon) return;
     icon.className = document.documentElement.classList.contains('dark') ? 'fa fa-sun-o' : 'fa fa-moon-o';
   }
 
-  // 壁纸功能
+  // 独立背景颜色选择器
+  var cpToggle = document.getElementById('colorPickerToggle');
+  var cp = document.getElementById('color-picker');
+  if (cpToggle && cp) {
+    // 初始化：恢复保存的颜色
+    applyBgColor('light', localStorage.getItem('lightBgColor') || '#f0f2f5');
+    applyBgColor('dark', localStorage.getItem('darkBgColor') || '#111827');
+    // 根据当前模式高亮
+    syncCPActiveTab();
+    syncCPActivePreset();
+    syncColorInput();
+
+    cpToggle.addEventListener('click', function(e) {
+      e.stopPropagation();
+      cp.classList.toggle('show');
+      syncCPActiveTab();
+      syncCPActivePreset();
+      syncColorInput();
+    });
+
+    document.addEventListener('click', function(e) {
+      if (!cpToggle.contains(e.target) && !cp.contains(e.target)) {
+        cp.classList.remove('show');
+      }
+    });
+
+    // 模式切换
+    cp.querySelectorAll('.cp-tab').forEach(function(tab) {
+      tab.addEventListener('click', function() {
+        cp.querySelectorAll('.cp-tab').forEach(function(t) { t.classList.remove('active'); });
+        this.classList.add('active');
+        var mode = this.getAttribute('data-mode');
+        document.getElementById('cp-presets-light').style.display = mode === 'light' ? '' : 'none';
+        document.getElementById('cp-presets-dark').style.display = mode === 'dark' ? '' : 'none';
+        syncCPActivePreset();
+        syncColorInput();
+      });
+    });
+
+    // 预设颜色点击
+    cp.querySelectorAll('.cp-presets button').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var color = this.getAttribute('data-color');
+        var mode = getCPMode();
+        setBgColor(mode, color);
+        cp.querySelectorAll('.cp-presets button').forEach(function(b) { b.classList.remove('active'); });
+        this.classList.add('active');
+        syncColorInput();
+      });
+    });
+
+    // 自定义颜色 input
+    var colorInput = document.getElementById('cp-color-input');
+    var hexInput = document.getElementById('cp-hex-input');
+    if (colorInput) {
+      colorInput.addEventListener('input', function() {
+        var mode = getCPMode();
+        setBgColor(mode, this.value);
+        if (hexInput) hexInput.value = this.value;
+        syncCPActivePreset();
+      });
+    }
+    if (hexInput) {
+      hexInput.addEventListener('change', function() {
+        var val = this.value.trim();
+        if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+          var mode = getCPMode();
+          setBgColor(mode, val);
+          if (colorInput) colorInput.value = val;
+          syncCPActivePreset();
+        } else {
+          showToast('请输入有效 hex 颜色，如 #1f2937', 'warning');
+          this.value = colorInput ? colorInput.value : '';
+        }
+      });
+    }
+  }
+
+  function getCPMode() {
+    var active = document.querySelector('.cp-tab.active');
+    return active ? active.getAttribute('data-mode') : 'light';
+  }
+
+  function setBgColor(mode, color) {
+    localStorage.setItem(mode + 'BgColor', color);
+    applyBgColor(mode, color);
+    var wp = localStorage.getItem('wallpaper');
+    if (wp) applyWallpaper(wp);
+  }
+
+  function applyBgColor(mode, color) {
+    var style = document.getElementById('bg-color-style');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'bg-color-style';
+      document.head.appendChild(style);
+    }
+    if (mode === 'dark') {
+      style.textContent =
+        'html.dark body{background:' + color + ' !important}' +
+        'html.dark body::after{background:linear-gradient(180deg,' + color + 'cc,' + color + 'd9) !important}' +
+        'html.dark .site-header{background:rgba(0,0,0,0.4) !important}' +
+        'html.dark .card,html.dark .hero{background:rgba(255,255,255,0.06) !important}' +
+        'html.dark .card.narrow{background:rgba(255,255,255,0.08) !important}' +
+        'html.dark .article-item{background:rgba(255,255,255,0.05) !important}';
+    } else {
+      style.textContent =
+        'html:not(.dark) body{background:' + color + ' !important}' +
+        'html:not(.dark) body::after{background:linear-gradient(180deg,' + color + 'cc,' + color + 'd9) !important}';
+    }
+  }
+
+  function syncCPActiveTab() {
+    // 根据当前实际模式高亮对应 tab
+    var isDark = document.documentElement.classList.contains('dark');
+    var mode = isDark ? 'dark' : 'light';
+    cp.querySelectorAll('.cp-tab').forEach(function(t) {
+      t.classList.toggle('active', t.getAttribute('data-mode') === mode);
+    });
+    document.getElementById('cp-presets-light').style.display = mode === 'light' ? '' : 'none';
+    document.getElementById('cp-presets-dark').style.display = mode === 'dark' ? '' : 'none';
+  }
+
+  function syncCPActivePreset() {
+    var mode = getCPMode();
+    var saved = localStorage.getItem(mode + 'BgColor') || (mode === 'dark' ? '#111827' : '#f0f2f5');
+    var container = cp.querySelector('#cp-presets-' + mode);
+    if (container) {
+      container.querySelectorAll('button').forEach(function(b) {
+        b.classList.toggle('active', b.getAttribute('data-color') === saved);
+      });
+    }
+  }
+
+  function syncColorInput() {
+    var mode = getCPMode();
+    var saved = localStorage.getItem(mode + 'BgColor') || (mode === 'dark' ? '#111827' : '#f0f2f5');
+    if (colorInput) colorInput.value = saved;
+    if (hexInput) hexInput.value = saved;
+  }  // 壁纸功能
   var wpApi = (typeof WALLPAPER_CONFIG !== 'undefined' && WALLPAPER_CONFIG.api) ? WALLPAPER_CONFIG.api : '';
   var wpEnabled = (typeof WALLPAPER_CONFIG !== 'undefined') ? WALLPAPER_CONFIG.enabled : false;
 
@@ -183,6 +335,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             likeBtn.innerHTML = '已赞 <span id="like-count">' + (data.data ? data.data.like_count : '') + '</span>';
             likeBtn.disabled = true;
+            showToast('点赞成功', 'success');
           } else if (data.code === 401) {
             showToast('请先登录', 'warning');
           } else if (data.code === 1) {
@@ -206,4 +359,5 @@ document.addEventListener('DOMContentLoaded', function() {
       a.classList.add('active');
     }
   }
+
 });

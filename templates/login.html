@@ -18,8 +18,16 @@
     </label>
     <button type="submit" class="primary auth-submit">登录</button>
   </form>
-  <p class="muted" style="text-align:center;margin-top:14px">没有账号？<a href="/register">立即注册</a></p>
+  <p class="muted" style="text-align:center;margin-top:14px">没有账号？<a href="/register">立即注册</a> · <a href="/forgot">忘记密码</a></p>
 </section>
+
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  var p = new URLSearchParams(location.search);
+  var msg = p.get('msg');
+  if (msg) showToast(msg, 'success');
+});
+</script>
 
 {{ template "foot" . }}
 {{ end }}

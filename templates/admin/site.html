@@ -21,7 +21,7 @@
     <input type="datetime-local" name="site_created_at" value="{{ formatInputTime .Setting.SiteCreatedAt }}">
   </label>
   <label>公告文字
-    <textarea name="announcement" rows="3" placeholder="纯文本公告内容">{{ .Setting.Announcement }}</textarea>
+    <textarea name="announcement" rows="3" placeholder="纯文本公告内容" class="auto-resize">{{ .Setting.Announcement }}</textarea>
   </label>
   <label>公告文章
     <select name="announcement_article_id">
@@ -33,7 +33,25 @@
     <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">选择一篇文章，在首页公告区域显示链接</span>
   </label>
   <label>作者介绍
-    <textarea name="author_intro" rows="3">{{ .Setting.AuthorIntro }}</textarea>
+    <textarea name="author_intro" rows="3" class="auto-resize">{{ .Setting.AuthorIntro }}</textarea>
+  </label>
+  <label>绑定作者用户
+    <select name="author_id">
+      <option value="">不绑定</option>
+      {{ range .Users }}
+      <option value="{{ .ID }}" {{ if and $.SelectedAuthorID (eq .ID $.SelectedAuthorID) }}selected{{ end }}>{{ .Username }} ({{ .Nickname }})</option>
+      {{ end }}
+    </select>
+    <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">选择后将在关于页展示头像、昵称、头衔</span>
+  </label>
+  <label>关于页文章
+    <select name="about_article_id">
+      <option value="">不关联文章</option>
+      {{ range .Articles }}
+      <option value="{{ .ID }}" {{ if and $.SelectedAboutArticleID (eq .ID $.SelectedAboutArticleID) }}selected{{ end }}>{{ .Title }}</option>
+      {{ end }}
+    </select>
+    <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">选择一篇文章，在关于页面和首页"关于"区域显示</span>
   </label>
   <label>壁纸 API
     <input name="wallpaper_api" value="{{ .Setting.WallpaperAPI }}">
@@ -47,6 +65,18 @@
   <label>默认文章封面
     <input name="default_cover" value="{{ .Setting.DefaultCover }}">
   </label>
+  <fieldset style="border:1px solid var(--border);border-radius:8px;padding:16px;margin:8px 0">
+    <legend style="font-size:14px;font-weight:600;color:var(--text-secondary);padding:0 8px">社交账号</legend>
+    <label>GitHub
+      <input name="github_url" value="{{ .Setting.GitHubURL }}" placeholder="https://github.com/username">
+    </label>
+    <label>Bilibili
+      <input name="bilibili_url" value="{{ .Setting.BilibiliURL }}" placeholder="https://space.bilibili.com/uid">
+    </label>
+    <label>CSDN
+      <input name="csdn_url" value="{{ .Setting.CSDNURL }}" placeholder="https://blog.csdn.net/username">
+    </label>
+  </fieldset>
   <label>ICP 信息
     <input name="icp_info" value="{{ .Setting.ICPInfo }}">
   </label>

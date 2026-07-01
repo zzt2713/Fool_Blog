@@ -1,10 +1,12 @@
 package email
 
 import (
+	"crypto/rand"
 	"crypto/tls"
 	"fmt"
-	"math/rand"
+	"math/big"
 	"net/smtp"
+	"strings"
 	"sync"
 	"time"
 
@@ -38,10 +40,16 @@ func init() {
 }
 
 func genCode() string {
-	return fmt.Sprintf("%06d", rand.Intn(1000000))
+	const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	b := make([]byte, 4)
+	for i := range b {
+		n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(chars))))
+		b[i] = chars[n.Int64()]
+	}
+	return string(b)
 }
 
-func SendVerifyCode(emailAddr string) (string, error) {
+func SendVerifyCode(emailAddr, scene string) (string, error) {
 	cfg := config.Current
 	if cfg == nil || cfg.Email.Host == "" {
 		return "", fmt.Errorf("邮件服务未配置")
@@ -53,9 +61,23 @@ func SendVerifyCode(emailAddr string) (string, error) {
 	codes[emailAddr] = &codeEntry{Code: code, CreatedAt: time.Now()}
 	codesMu.Unlock()
 
+	subject := "Fool Blog 验证码"
+	sceneText := "注册"
+	if scene == "reset" {
+		sceneText = "重置密码"
+	}
+
 	addr := fmt.Sprintf("%s:%d", cfg.Email.Host, cfg.Email.Port)
-	msg := []byte(fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: Fool Blog 注册验证码\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n您的注册验证码：%s\r\n有效期 5 分钟，请勿泄露给他人。\r\n",
-		cfg.Email.From, emailAddr, code))
+	htmlBody := fmt.Sprintf(`<div style="max-width:480px;margin:0 auto;padding:32px 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+<div style="text-align:center;margin-bottom:24px"><span style="font-size:20px;font-weight:700;color:#111">Fool Blog</span></div>
+<div style="background:#f8f9fa;border-radius:8px;padding:24px;text-align:center">
+<p style="margin:0 0 8px;color:#555;font-size:14px">%s 验证码</p>
+<p style="margin:0;font-size:32px;font-weight:700;letter-spacing:6px;color:#111">%s</p>
+</div>
+<p style="margin:16px 0 0;color:#999;font-size:12px;text-align:center">验证码 5 分钟内有效，请勿泄露给他人。</p>
+</div>`, sceneText, code)
+	msg := []byte(fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n%s",
+		cfg.Email.From, emailAddr, subject, htmlBody))
 
 	// 465 端口用 SSL 直连
 	tlsConn, err := tls.Dial("tcp", addr, &tls.Config{
@@ -96,6 +118,63 @@ func SendVerifyCode(emailAddr string) (string, error) {
 	return code, nil
 }
 
+// SendArticleNotify 给订阅者发送新文章通知
+func SendArticleNotify(toEmail, siteName, title, summary, link string) error {
+	cfg := config.Current
+	if cfg == nil || cfg.Email.Host == "" {
+		return fmt.Errorf("邮件服务未配置")
+	}
+
+	addr := fmt.Sprintf("%s:%d", cfg.Email.Host, cfg.Email.Port)
+	subject := fmt.Sprintf("%s 发布了新文章：%s", siteName, title)
+	summaryText := summary
+	if len([]rune(summaryText)) > 80 {
+		summaryText = string([]rune(summaryText)[:80]) + "…"
+	}
+	htmlBody := fmt.Sprintf(`<div style="max-width:560px;margin:0 auto;padding:32px 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+<div style="text-align:center;margin-bottom:24px"><span style="font-size:20px;font-weight:700;color:#111">%s</span></div>
+<div style="background:#f8f9fa;border-radius:8px;padding:24px">
+<h2 style="margin:0 0 12px;font-size:18px;color:#111">%s</h2>
+<p style="margin:0;color:#555;font-size:14px;line-height:1.6">%s</p>
+<div style="margin-top:20px;text-align:center"><a href="%s" style="display:inline-block;padding:10px 28px;background:#2563eb;color:#fff;border-radius:6px;text-decoration:none;font-size:14px">阅读全文</a></div>
+</div>
+<p style="margin:16px 0 0;color:#999;font-size:12px;text-align:center">如需取消订阅，请登录后在个人中心操作。</p>
+</div>`, siteName, title, summaryText, link)
+	msg := []byte(fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n%s",
+		cfg.Email.From, toEmail, subject, htmlBody))
+
+	tlsConn, err := tls.Dial("tcp", addr, &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		return err
+	}
+	defer tlsConn.Close()
+
+	client, err := smtp.NewClient(tlsConn, cfg.Email.Host)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+
+	auth := smtp.PlainAuth("", cfg.Email.User, cfg.Email.Password, cfg.Email.Host)
+	if err := client.Auth(auth); err != nil {
+		return err
+	}
+	if err := client.Mail(cfg.Email.From); err != nil {
+		return err
+	}
+	if err := client.Rcpt(toEmail); err != nil {
+		return err
+	}
+	w, err := client.Data()
+	if err != nil {
+		return err
+	}
+	if _, err := w.Write(msg); err != nil {
+		return err
+	}
+	return w.Close()
+}
+
 func VerifyCode(emailAddr, code string) bool {
 	codesMu.Lock()
 	defer codesMu.Unlock()
@@ -107,7 +186,7 @@ func VerifyCode(emailAddr, code string) bool {
 		delete(codes, emailAddr)
 		return false
 	}
-	if entry.Code != code {
+	if !strings.EqualFold(entry.Code, code) {
 		return false
 	}
 	delete(codes, emailAddr)

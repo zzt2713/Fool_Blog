@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"fool_blog_go/internal/ai"
+	"fool_blog_go/internal/config"
 	"fool_blog_go/internal/middleware"
 	"fool_blog_go/internal/model"
 	"fool_blog_go/internal/service"
@@ -45,6 +46,7 @@ func (h *Handler) AdminArticles() gin.HandlerFunc {
 		var articles []model.Article
 		listDB.Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
+		notified, _ := strconv.Atoi(c.Query("notified"))
 		c.HTML(http.StatusOK, "admin_articles", h.adminView(c, gin.H{
 			"Title":    "文章管理",
 			"Articles": articles,
@@ -55,6 +57,7 @@ func (h *Handler) AdminArticles() gin.HandlerFunc {
 			"Total":    total,
 			"HasNext":  int64(page*pageSize) < total,
 			"HasPrev":  page > 1,
+			"Notified": notified,
 		}))
 	}
 }
@@ -99,6 +102,7 @@ func (h *Handler) AdminArticleCreate() gin.HandlerFunc {
 		h.attachTags(article, tagIDs)
 		if article.Status == model.ArticleStatusPublished {
 			go h.generateAIReview(article)
+			go h.NotifySubscribers(getRealHost(c), article.Title, article.Summary, article.Slug, article.ID)
 		}
 		h.logOp(c, "article", "create", "article", strconv.Itoa(int(article.ID)), "新增文章: "+article.Title)
 		c.Redirect(http.StatusFound, "/admin/articles")
@@ -146,6 +150,7 @@ func (h *Handler) AdminArticleUpdate() gin.HandlerFunc {
 			c.String(http.StatusBadRequest, err.Error())
 			return
 		}
+		oldStatus := article.Status
 		article.Title = parsed.Title
 		article.Slug = parsed.Slug
 		article.Summary = parsed.Summary
@@ -154,6 +159,10 @@ func (h *Handler) AdminArticleUpdate() gin.HandlerFunc {
 		article.Cover = parsed.Cover
 		article.Status = parsed.Status
 		article.IsTop = parsed.IsTop
+		article.PinExpireAt = parsed.PinExpireAt
+		article.PinLocked = parsed.PinLocked
+		article.PinHidden = parsed.PinHidden
+		article.PinBottom = parsed.PinBottom
 		article.UpdatedAt = time.Now()
 		if article.Status == model.ArticleStatusPublished && article.PublishedAt == nil {
 			now := time.Now()
@@ -163,6 +172,9 @@ func (h *Handler) AdminArticleUpdate() gin.HandlerFunc {
 		h.attachTags(&article, tagIDs)
 		if article.Status == model.ArticleStatusPublished && article.AIReview == "" {
 			go h.generateAIReview(&article)
+		}
+		if article.Status == model.ArticleStatusPublished && oldStatus != model.ArticleStatusPublished {
+			go h.NotifySubscribers(getRealHost(c), article.Title, article.Summary, article.Slug, article.ID)
 		}
 		h.logOp(c, "article", "update", "article", id, "更新文章: "+article.Title)
 		c.Redirect(http.StatusFound, "/admin/articles")
@@ -176,6 +188,7 @@ func (h *Handler) AdminArticleDelete() gin.HandlerFunc {
 		var a model.Article
 		if err := h.DB.First(&a, id).Error; err == nil {
 			h.DB.Exec("DELETE FROM article_tags WHERE article_id = ?", a.ID)
+			h.DB.Where("article_id = ?", a.ID).Delete(&model.Comment{})
 			h.DB.Delete(&a)
 		}
 		h.logOp(c, "article", "delete", "article", id, "删除文章")
@@ -229,7 +242,7 @@ func (h *Handler) AdminArticleExportZip() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ids := c.PostFormArray("ids")
 		if len(ids) == 0 {
-			c.String(http.StatusBadRequest, "请选择至少一篇文章")
+			c.JSON(http.StatusBadRequest, gin.H{"error": "请先选择至少一篇文章"})
 			return
 		}
 		var articles []model.Article
@@ -300,6 +313,14 @@ func (h *Handler) bindArticleForm(c *gin.Context) (*model.Article, []uint, error
 		Cover:       strings.TrimSpace(c.PostForm("cover")),
 		Status:      status,
 		IsTop:       isTop,
+		PinLocked:   c.PostForm("pin_locked") == "on" || c.PostForm("pin_locked") == "1",
+		PinHidden:   c.PostForm("pin_hidden") == "on" || c.PostForm("pin_hidden") == "1",
+		PinBottom:   c.PostForm("pin_bottom") == "on" || c.PostForm("pin_bottom") == "1",
+	}
+	if v := c.PostForm("pin_expire_at"); v != "" {
+		if t, err := time.ParseInLocation("2006-01-02T15:04", v, time.Local); err == nil {
+			a.PinExpireAt = &t
+		}
 	}
 
 	var tagIDs []uint
@@ -338,4 +359,80 @@ func (h *Handler) generateAIReview(article *model.Article) {
 	}
 	h.DB.Model(article).UpdateColumn("ai_review", review)
 	log.Printf("[AI] 文章点评已保存 article=%d", article.ID)
+}
+
+// AdminArticleNotify 手动通知所有订阅者
+func (h *Handler) AdminArticleNotify() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.Param("id")
+		var article model.Article
+		if err := h.DB.First(&article, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "文章不存在"})
+			return
+		}
+		go h.NotifySubscribers(getRealHost(c), article.Title, article.Summary, article.Slug, article.ID)
+		h.logOp(c, "article", "notify", "article", id, "手动通知订阅者: "+article.Title)
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	}
+}
+
+// AdminArticlePin 快速更新文章置顶设置
+func (h *Handler) AdminArticlePin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.Param("id")
+		var article model.Article
+		if err := h.DB.First(&article, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "文章不存在"})
+			return
+		}
+		field := c.PostForm("field")
+		value := c.PostForm("value")
+		switch field {
+		case "is_top":
+			article.IsTop = 0
+			if value == "1" {
+				article.IsTop = 1
+			}
+		case "pin_locked":
+			article.PinLocked = value == "1"
+		case "pin_hidden":
+			article.PinHidden = value == "1"
+		case "pin_bottom":
+			article.PinBottom = value == "1"
+		case "pin_expire_at":
+			if value == "" {
+				article.PinExpireAt = nil
+			} else if t, err := time.ParseInLocation("2006-01-02T15:04", value, time.Local); err == nil {
+				article.PinExpireAt = &t
+			}
+		default:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "无效字段"})
+			return
+		}
+		h.DB.Save(&article)
+		h.logOp(c, "article", "pin_update", "article", id, "更新置顶设置: "+field+"="+value)
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	}
+}
+
+func getRealHost(c *gin.Context) string {
+	if fwd := c.GetHeader("X-Forwarded-Host"); fwd != "" {
+		return fwd
+	}
+	if real := c.GetHeader("X-Real-Host"); real != "" {
+		return real
+	}
+	host := c.Request.Host
+	if host != "" && !strings.HasPrefix(host, "127.0.0.1") && !strings.HasPrefix(host, "localhost") {
+		return host
+	}
+	// fallback: 从配置的 addr 推断
+	cfg := config.Current
+	if cfg != nil && cfg.App.Addr != "" {
+		addr := cfg.App.Addr
+		addr = strings.Replace(addr, "0.0.0.0", "39.104.80.114", 1)
+		addr = strings.Replace(addr, "[::]", "39.104.80.114", 1)
+		return addr
+	}
+	return host
 }

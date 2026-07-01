@@ -10,12 +10,17 @@ type SiteSetting struct {
 	FooterText            string     `gorm:"size:255" json:"footer_text"`
 	Announcement          string     `gorm:"type:text" json:"announcement"`
 	AnnouncementArticleID *uint      `gorm:"index" json:"announcement_article_id"`
+	AboutArticleID        *uint      `gorm:"index" json:"about_article_id"`
+	AuthorID              *uint      `gorm:"index" json:"author_id"`
 	AuthorIntro           string     `gorm:"type:text" json:"author_intro"`
 	WallpaperAPI          string     `gorm:"size:255" json:"wallpaper_api"`
 	CustomWallpaper       string     `gorm:"size:255" json:"custom_wallpaper"`
 	EnableWallpaper       bool       `json:"enable_wallpaper"`
 	DefaultCover          string     `gorm:"size:255" json:"default_cover"`
 	ICPInfo               string     `gorm:"size:255" json:"icp_info"`
+	GitHubURL             string     `gorm:"size:255" json:"github_url"`
+	BilibiliURL           string     `gorm:"size:255" json:"bilibili_url"`
+	CSDNURL               string     `gorm:"size:255" json:"csdn_url"`
 	SiteCreatedAt         *time.Time `gorm:"column:site_created_at" json:"site_created_at"`
 	CreatedAt             time.Time  `json:"created_at"`
 	UpdatedAt             time.Time  `json:"updated_at"`

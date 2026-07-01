@@ -56,6 +56,7 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 		&model.ArticleLike{},
 		&model.VisitorStats{},
 		&model.VisitorLog{},
+		&model.Subscription{},
 	); err != nil {
 		return nil, err
 	}

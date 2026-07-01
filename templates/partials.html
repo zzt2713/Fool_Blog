@@ -5,12 +5,33 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ .Title }} · {{ .Site.SiteName }}</title>
+<meta property="og:title" content="{{ .Title }}">
+<meta property="og:site_name" content="{{ .Site.SiteName }}">
+<meta property="og:type" content="{{ if .Article }}article{{ else }}website{{ end }}">
+{{ if .Article }}
+  {{ $cover := .Article.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
+  {{ if .Article.Summary }}<meta property="og:description" content="{{ .Article.Summary }}">{{ end }}
+  {{ if $cover }}<meta property="og:image" content="{{ $cover }}">{{ end }}
+{{ else }}
+  {{ if .Site.SiteSubtitle }}<meta property="og:description" content="{{ .Site.SiteSubtitle }}">{{ end }}
+{{ end }}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ .Title }}">
+{{ if .Article }}
+  {{ if .Article.Summary }}<meta name="twitter:description" content="{{ .Article.Summary }}">{{ end }}
+  {{ $cover := .Article.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
+  {{ if $cover }}<meta name="twitter:image" content="{{ $cover }}">{{ end }}
+{{ else }}
+  {{ if .Site.SiteSubtitle }}<meta name="twitter:description" content="{{ .Site.SiteSubtitle }}">{{ end }}
+{{ end }}
 <link rel="icon" type="image/jpeg" href="/static/favicon.jpg">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
-<link rel="stylesheet" href="/static/app.css?v=30">
+<link rel="stylesheet" href="/static/app.css?v=40">
+<link rel="stylesheet" href="/static/chroma-light.css">
+<link rel="stylesheet" href="/static/chroma-dark.css">
 <script>
 function showToast(msg, type) {
-  var icons = { success: '✔', error: '✖', warning: '⚠', info: 'ℹ' };
+  var icons = { success: '✓', error: '✗', warning: '⚠', info: 'ℹ' };
   var old = document.querySelectorAll('.ms-toast');
   for (var i = 0; i < old.length; i++) { old[i].remove(); }
   var t = document.createElement('div');
@@ -67,9 +88,17 @@ html.dark .article-toc a{color:#9ca3af}
 html.dark .article-toc li.active{border-left-color:#60a5fa}
 html.dark .article-toc li.active a{color:#60a5fa}
 html.dark .markdown-body{color:#e5e7eb}
-html.dark .markdown-body pre{background:#0f172a;border-color:#1e293b}
+html.dark .markdown-body pre{background:#282a36 !important;border-color:#1e293b}
 html.dark .markdown-body code{background:#334155;color:#f472b6}
-html.dark .markdown-body pre code{background:transparent;color:#e2e8f0}
+html.dark .markdown-body pre code{background:transparent!important;color:#e2e8f0}
+/* 覆盖 Chroma inline style 颜色 (浅色→深色) */
+html.dark .markdown-body pre code span[style*="color:#0550ae"]{color:#61afef!important}
+html.dark .markdown-body pre code span[style*="color:#1f2328"]{color:#e2e8f0!important}
+html.dark .markdown-body pre code span[style*="color:#cf222e"]{color:#c678dd!important}
+html.dark .markdown-body pre code span[style*="color:#0a3069"]{color:#98c379!important}
+html.dark .markdown-body pre code span[style*="color:#57606a"]{color:#5c6370!important}
+html.dark .markdown-body pre code span[style*="color:#900"]{color:#d19a66!important}
+html.dark .markdown-body pre code span[style*="font-weight:bold"]{color:#d19a66!important}
 html.dark .markdown-body th{background:#1f2937}
 html.dark .markdown-body th,html.dark .markdown-body td{border-color:#374151}
 html.dark .markdown-body blockquote{background:rgba(239,112,96,0.08);border-left-color:#ef7060}
@@ -119,8 +148,9 @@ function applyWallpaper(url){
     document.head.appendChild(b._wpBefore);
   }
   var dark=document.documentElement.classList.contains('dark');
+  var bgColor=localStorage.getItem('darkBgColor')||'#111827';
   var overlay=dark
-    ?'linear-gradient(180deg,rgba(17,24,39,0.72),rgba(17,24,39,0.85))'
+    ?'linear-gradient(180deg,'+bgColor+'b8,'+bgColor+'d9)'
     :'linear-gradient(180deg,rgba(240,242,245,0.82),rgba(240,242,245,0.9))';
   b._wpBefore.textContent=
     'body::before{content:"";position:fixed;inset:0;background-image:url("'+url+'");background-size:cover;background-position:center;background-repeat:no-repeat;z-index:-2;}'+
@@ -129,6 +159,7 @@ function applyWallpaper(url){
 </script>
 </head>
 <body>
+<div id="progress-bar"></div>
 {{ end }}
 
 {{ define "nav" }}
@@ -143,8 +174,9 @@ function applyWallpaper(url){
       <a href="/archive"><i class="fa fa-archive"></i> 归档</a>
       <a href="/tags"><i class="fa fa-tags"></i> 标签</a>
       <a href="/search"><i class="fa fa-search"></i> 搜索</a>
+      <a href="/about"><i class="fa fa-user"></i> 关于</a>
       {{ if .CurrentUser }}
-        {{ if eq .CurrentUser.Role 1 }}<a class="btn-mini" href="/admin"><i class="fa fa-cog"></i> 后台</a>{{ end }}
+        {{ if .CurrentUser.IsAdmin }}<a class="btn-mini" href="/admin"><i class="fa fa-cog"></i> 后台</a>{{ end }}
         <a href="/me" class="user-chip">
           {{ if .CurrentUser.Avatar }}<img src="{{ .CurrentUser.Avatar }}" alt="">{{ else }}<span class="avatar-fallback">{{ firstChar .CurrentUser.Nickname }}</span>{{ end }}
           {{ .CurrentUser.Nickname }}
@@ -154,9 +186,43 @@ function applyWallpaper(url){
         <a href="/login">登录</a>
         <a href="/register" class="btn-mini">注册</a>
       {{ end }}
-      <button class="icon-btn" id="wpRefresh" title="换一张壁纸"><i class="fa fa-picture-o"></i></button>
+      <button class="icon-btn" id="colorPickerToggle" title="背景颜色"><i class="fa fa-paint-brush"></i></button>
+	      <button class="icon-btn" id="wpRefresh" title="换一张壁纸"><i class="fa fa-picture-o"></i></button>
       <button class="icon-btn" id="darkToggle" title="切换暗黑模式"><i class="fa fa-moon-o"></i></button>
     </nav>
+    <div id="color-picker">
+	      <div class="cp-mode-tabs">
+	        <button class="cp-tab active" data-mode="light">浅色</button>
+	        <button class="cp-tab" data-mode="dark">暗色</button>
+	      </div>
+	      <div class="cp-presets" id="cp-presets-light">
+	        <button style="background:#f0f2f5" data-color="#f0f2f5" title="浅灰"></button>
+	        <button style="background:#ffffff" data-color="#ffffff" title="纯白"></button>
+	        <button style="background:#fdf2f2" data-color="#fdf2f2" title="暖白"></button>
+	        <button style="background:#f0fdf4" data-color="#f0fdf4" title="青白"></button>
+	        <button style="background:#f5f3ff" data-color="#f5f3ff" title="淡紫"></button>
+	        <button style="background:#fff7ed" data-color="#fff7ed" title="奶油"></button>
+	        <button style="background:#ecfdf5" data-color="#ecfdf5" title="淡绿"></button>
+	        <button style="background:#fef2f2" data-color="#fef2f2" title="淡粉"></button>
+	      </div>
+	      <div class="cp-presets" id="cp-presets-dark" style="display:none">
+	        <button style="background:#111827" data-color="#111827" title="深蓝"></button>
+	        <button style="background:#0a0a0a" data-color="#0a0a0a" title="纯黑"></button>
+	        <button style="background:#1a1018" data-color="#1a1018" title="暗红"></button>
+	        <button style="background:#0f1a1a" data-color="#0f1a1a" title="墨绿"></button>
+	        <button style="background:#1c1a2e" data-color="#1c1a2e" title="深紫"></button>
+	        <button style="background:#2d2520" data-color="#2d2520" title="咖啡"></button>
+	        <button style="background:#1e293b" data-color="#1e293b" title="石板色"></button>
+	        <button style="background:#282828" data-color="#282828" title="暗灰"></button>
+	      </div>
+	      <div class="cp-custom">
+	        <label>自定义颜色</label>
+	        <div class="cp-slider-row">
+	          <input type="color" id="cp-color-input" value="#f0f2f5">
+	          <input type="text" id="cp-hex-input" value="#f0f2f5" maxlength="7" placeholder="#hex">
+	        </div>
+	      </div>
+	    </div>
     <button class="menu-toggle" id="menuToggle"><i class="fa fa-bars"></i></button>
   </div>
 </header>
@@ -175,17 +241,45 @@ function applyWallpaper(url){
     </p>
   </div>
 </footer>
-<script src="/static/app.js?v=11"></script>
+<script src="/static/app.js?v=16" defer></script>
 </body>
 </html>
 {{ end }}
 
 {{ define "pagination" }}
-{{ if or .HasPrev .HasNext }}
-<div class="pagination" style="margin-top:20px">
-  {{ if .HasPrev }}<a href="?page={{ sub .Page 1 }}{{ if .Q }}&q={{ .Q }}{{ end }}{{ if .Status }}&status={{ .Status }}{{ end }}{{ if .ArticleID }}&article_id={{ .ArticleID }}{{ end }}{{ if .UserID }}&user_id={{ .UserID }}{{ end }}">&larr; 上一页</a>{{ end }}
-  <span>第 {{ .Page }} 页 / 共 {{ .Total }} 条</span>
-  {{ if .HasNext }}<a href="?page={{ add .Page 1 }}{{ if .Q }}&q={{ .Q }}{{ end }}{{ if .Status }}&status={{ .Status }}{{ end }}{{ if .ArticleID }}&article_id={{ .ArticleID }}{{ end }}{{ if .UserID }}&user_id={{ .UserID }}{{ end }}">下一页 &rarr;</a>{{ end }}
-</div>
+{{ $last := pageTotal .Total .PageSize }}
+{{ if gt $last 1 }}
+{{ $qs := "" }}
+{{ if .Q }}{{ $qs = printf "%s&q=%s" $qs .Q }}{{ end }}
+{{ if .Status }}{{ $qs = printf "%s&status=%s" $qs .Status }}{{ end }}
+{{ if .ArticleID }}{{ $qs = printf "%s&article_id=%v" $qs .ArticleID }}{{ end }}
+{{ if .UserID }}{{ $qs = printf "%s&user_id=%v" $qs .UserID }}{{ end }}
+<nav class="pagination" style="margin-top:20px" aria-label="分页">
+  {{ if .HasPrev }}
+    <a class="pg-edge" href="?page=1{{ $qs }}" aria-label="首页">&laquo;</a>
+    <a class="pg-edge" href="?page={{ sub .Page 1 }}{{ $qs }}" aria-label="上一页">&lsaquo;</a>
+  {{ end }}
+  {{ range $p := pageItems .Page .Total .PageSize 2 }}
+    {{ if eq $p 0 }}
+      <span class="pg-ellipsis">…</span>
+    {{ else if eq $p $.Page }}
+      <span class="pg-num pg-current">{{ $p }}</span>
+    {{ else }}
+      <a class="pg-num" href="?page={{ $p }}{{ $qs }}">{{ $p }}</a>
+    {{ end }}
+  {{ end }}
+  {{ if .HasNext }}
+    <a class="pg-edge" href="?page={{ add .Page 1 }}{{ $qs }}" aria-label="下一页">&rsaquo;</a>
+    <a class="pg-edge" href="?page={{ $last }}{{ $qs }}" aria-label="末页">&raquo;</a>
+  {{ end }}
+  <form class="pg-jump" onsubmit="return pgJump(this, {{ $last }})" novalidate>
+    <span class="pg-jump-label">跳至</span>
+    <span class="pg-jump-box">
+      <input type="text" name="page" inputmode="numeric" maxlength="7" aria-label="跳转到指定页">
+      <button type="submit" aria-label="跳转">&rarr;</button>
+    </span>
+  </form>
+  <span class="pg-total">共 {{ .Total }} 条 / {{ $last }} 页</span>
+</nav>
 {{ end }}
 {{ end }}

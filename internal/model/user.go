@@ -3,8 +3,9 @@ package model
 import "time"
 
 const (
-	RoleUser  = 0
-	RoleAdmin = 1
+	RoleUser       = 0
+	RoleAdmin      = 1
+	RoleSuperAdmin = 2
 
 	UserStatusActive   = 0
 	UserStatusDisabled = 1
@@ -26,4 +27,5 @@ type User struct {
 
 func (User) TableName() string { return "users" }
 
-func (u *User) IsAdmin() bool { return u.Role == RoleAdmin }
+func (u *User) IsAdmin() bool      { return u.Role >= RoleAdmin }
+func (u *User) IsSuperAdmin() bool { return u.Role == RoleSuperAdmin }

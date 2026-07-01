@@ -3,24 +3,27 @@
 {{ template "nav" . }}
 
 <div class="article-layout">
-  {{ if .TOC }}
   <nav class="article-toc" id="article-toc">
     <div class="toc-title">目录</div>
+    {{ if .TOC }}
     <ol>
     {{ range .TOC }}
       <li class="toc-l{{ .Level }}"><a href="#{{ .ID }}">{{ .Title }}</a></li>
     {{ end }}
     </ol>
+    {{ else }}
+    <p class="muted" style="padding:8px 0;font-size:13px">暂无目录</p>
+    {{ end }}
   </nav>
-  {{ end }}
 
   <div class="article-main">
     <div class="ai-review-card" id="ai-review" data-article-id="{{ .Article.ID }}" data-ai-review="{{ .Article.AIReview }}">
       <div class="ai-review-header">
         <i class="fa fa-magic"></i>
         <span>AI 点评</span>
+        <button class="ai-review-toggle" onclick="toggleAIReview()" type="button"><i class="fa fa-chevron-down"></i> 展开</button>
       </div>
-      <div class="ai-review-body" id="ai-review-body">
+      <div class="ai-review-body" id="ai-review-body" style="display:none">
         <div class="ai-review-content markdown-body" id="ai-review-content">
           {{ if .AIReviewHTML }}{{ .AIReviewHTML }}<span class="ai-cursor">|</span>{{ else }}<span class="ai-loading">正在生成 AI 点评…</span>{{ end }}
         </div>
@@ -28,7 +31,16 @@
     </div>
 
     <article class="card article-detail">
-      {{ if .Article.Cover }}<img class="article-cover" src="{{ .Article.Cover }}" alt="cover">{{ end }}
+      {{ $cover := .Article.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
+      {{ if $cover }}<img class="article-cover" src="{{ $cover }}" alt="cover" loading="lazy">{{ end }}
+      {{ if .CurrentUser }}
+      <div class="sub-bar">
+        <button id="sub-btn" class="sub-btn {{ if .Subscribed }}subscribed{{ end }}" onclick="toggleSub(this)" data-subscribed="{{ .Subscribed }}">
+          <i class="fa {{ if .Subscribed }}fa-bell{{ else }}fa-bell-o{{ end }}"></i>
+          {{ if .Subscribed }}已订阅 · 取消{{ else }}订阅新文章通知{{ end }}
+        </button>
+      </div>
+      {{ end }}
       <h1>{{ .Article.Title }}</h1>
       <div class="meta">
         {{ if .Article.Author }}
@@ -41,6 +53,7 @@
         </span><span class="dot">·</span>
         {{ end }}
         <span>{{ formatTime .Article.CreatedAt }}</span><span class="dot">·</span>
+        <span>{{ wordCount .Article.ContentMD }} 字</span><span class="dot">·</span>
         <span>浏览 {{ .Article.ViewCount }}</span><span class="dot">·</span>
         <span>点赞 <span id="like-count">{{ .Article.LikeCount }}</span></span><span class="dot">·</span>
         <span>评论 {{ .Article.CommentCount }}</span>
@@ -49,70 +62,237 @@
 
       <div class="markdown-body">
         {{ safehtml .Article.ContentHTML }}
+        <blockquote>
+          <p>最后更新时间：{{ formatTime .Article.UpdatedAt }}</p>
+        </blockquote>
       </div>
 
       <div class="actions">
         <button id="like-btn" data-url="/article/{{ .Article.ID }}/like" {{ if .Liked }}disabled{{ end }}>
           {{ if .Liked }}已赞 {{ else }}赞 {{ end }}<span id="like-count">{{ .Article.LikeCount }}</span>
         </button>
+        <div class="share-buttons">
+          <span class="share-label"><i class="fa fa-share-alt"></i></span>
+          <button class="share-btn" data-share="wechat" title="分享到微信"><i class="fa fa-wechat"></i></button>
+          <button class="share-btn" data-share="weibo" title="分享到微博"><i class="fa fa-weibo"></i></button>
+          <button class="share-btn" data-share="twitter" title="分享到 Twitter"><i class="fa fa-twitter"></i></button>
+          <button class="share-btn" data-share="copy" title="复制链接"><i class="fa fa-link"></i></button>
+        </div>
       </div>
     </article>
 
     <section class="card" id="comments">
-      <h2>评论（{{ len .Comments }}）</h2>
-      {{ if .CurrentUser }}
-      <form action="/article/{{ .Article.ID }}/comment" method="post" class="comment-form">
-        <textarea name="content" required placeholder="说点什么吧…（Enter 发送，Shift+Enter 换行）" id="comment-input"></textarea>
+      <h2>评论（{{ .CommentCount }}）</h2>
+      {{ if .Article.PinLocked }}
+      <p class="muted">此文章已锁定，暂不支持评论。</p>
+      {{ else if .CurrentUser }}
+      <form action="/article/{{ .Article.ID }}/comment" method="post" class="comment-form" onsubmit="return false">
+        <textarea name="content" placeholder="说点什么吧…（Enter 发送，Shift+Enter 换行）" id="comment-input"></textarea>
         <button type="submit">发表评论</button>
       </form>
       {{ else }}
       <p class="muted"><a href="/login?next=/article/{{ .Article.ID }}">登录</a> 后才能评论。</p>
       {{ end }}
       <ul class="comment-list">
-      {{ range .Comments }}
-        <li class="comment-item">
+      {{ range .CommentItems }}
+        <li class="comment-item" style="padding-left:{{ mul .Depth 32 }}px">
           <div class="comment-avatar">
-            {{ if and .User .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">
-            {{ else if .User }}{{ firstChar .User.Nickname }}{{ end }}
+            {{ if and .Comment.User .Comment.User.Avatar }}<img src="{{ .Comment.User.Avatar }}" alt="">
+            {{ else if .Comment.User }}{{ firstChar .Comment.User.Nickname }}{{ end }}
           </div>
           <div class="comment-content">
             <div class="comment-head">
-              <strong>{{ if .User }}{{ .User.Nickname }}{{ end }}</strong>
-              {{ if and .User .User.IsAdmin }}<span class="comment-badge comment-badge-admin">网站管理员</span>{{ else }}<span class="comment-badge comment-badge-user">普通用户</span>{{ end }}
-              <span class="muted">{{ formatTime .CreatedAt }}</span>
+              <strong>{{ if .Comment.User }}{{ .Comment.User.Nickname }}{{ end }}</strong>
+              {{ if and .Comment.User .Comment.User.IsSuperAdmin }}<span class="comment-badge comment-badge-super">超级管理员</span>{{ else if and .Comment.User .Comment.User.IsAdmin }}<span class="comment-badge comment-badge-admin">网站管理员</span>{{ else }}<span class="comment-badge comment-badge-user">普通用户</span>{{ end }}
+              <span class="muted">{{ formatTime .Comment.CreatedAt }}</span>
+              {{ if $.CurrentUser }}<button class="reply-btn" onclick="showReplyForm({{ .Comment.ID }})">回复</button>{{ end }}
             </div>
-            <div class="comment-body">{{ .Content }}</div>
+            {{ if .Comment.ParentID }}
+            <span class="reply-at">回复：@{{ if .Comment.Parent.User }}{{ .Comment.Parent.User.Nickname }}{{ end }}</span>
+            {{ end }}
+            <div class="comment-body">{{ .Comment.Content }}</div>
+            {{ if $.CurrentUser }}
+            <form class="reply-form" id="reply-form-{{ .Comment.ID }}" action="/article/{{ $.Article.ID }}/comment" method="post" style="display:none">
+              <input type="hidden" name="parent_id" value="{{ .Comment.ID }}">
+              <textarea name="content" placeholder="回复…"></textarea>
+              <div class="reply-form-actions">
+                <button type="submit">回复</button>
+                <button type="button" onclick="hideReplyForm({{ .Comment.ID }})">取消</button>
+              </div>
+            </form>
+            {{ end }}
           </div>
         </li>
       {{ end }}
       </ul>
     </section>
+
+{{ if .RelatedArticles }}
+<section class="card related-articles">
+  <h2>相关文章</h2>
+  <ul class="article-list">
+  {{ range .RelatedArticles }}
+    <li class="article-item" onclick="location.href='/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}'">
+      <div class="article-item-content">
+        <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
+        <div class="meta">
+          <span>{{ formatTime .CreatedAt }}</span><span class="dot">·</span>
+          <span>浏览 {{ .ViewCount }}</span>
+        </div>
+        <div class="tags-row">
+          {{ range .Tags }}<a class="tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
+        </div>
+      </div>
+    </li>
+  {{ end }}
+  </ul>
+</section>
+{{ end }}
   </div>
 </div>
 
+<div id="float-actions">
+  <button id="btn-top" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="返回顶部">
+    <i class="fa fa-arrow-up"></i>
+  </button>
+  <button id="btn-home" onclick="location.href='/'" title="返回首页">
+    <i class="fa fa-home"></i>
+  </button>
+</div>
+
 <script>
+function enhanceCodeBlocks(root){
+  root=root || document;
+  root.querySelectorAll('.markdown-body pre').forEach(function(pre){
+    if(pre.dataset.copyEnhanced==='1')return;
+    pre.dataset.copyEnhanced='1';
+    var wrap=pre.parentElement;
+    if(!wrap || !wrap.classList || !wrap.classList.contains('code-block-wrap')){
+      wrap=document.createElement('div');
+      wrap.className='code-block-wrap';
+      pre.parentNode.insertBefore(wrap,pre);
+      wrap.appendChild(pre);
+    }
+    if(wrap.querySelector(':scope > .code-copy-btn'))return;
+    var btn=document.createElement('button');
+    btn.type='button';
+    btn.className='code-copy-btn';
+    btn.innerHTML='<i class="fa fa-copy"></i> 复制';
+    btn.addEventListener('click',function(e){
+      e.preventDefault();
+      e.stopPropagation();
+      var code=pre.querySelector('code');
+      var text=code?code.textContent:pre.textContent;
+      function ok(){
+        btn.classList.add('is-copied');
+        btn.innerHTML='<i class="fa fa-check"></i> 已复制';
+        showToast('代码已复制到剪贴板','success');
+        setTimeout(function(){
+          btn.classList.remove('is-copied');
+          btn.innerHTML='<i class="fa fa-copy"></i> 复制';
+        },1500);
+      }
+      var ta=document.createElement('textarea');
+      ta.value=text;
+      ta.style.position='fixed';ta.style.left='-9999px';ta.style.top='0';
+      document.body.appendChild(ta);
+      ta.select();
+      try{if(document.execCommand('copy')){ok();}else{showToast('复制失败，请手动复制','error');}}
+      catch(e){showToast('复制失败','error');}
+      document.body.removeChild(ta);
+    });
+    wrap.appendChild(btn);
+    if(pre.dataset.lang){
+      var label=document.createElement('span');
+      label.className='code-lang-label';
+      label.textContent=pre.dataset.lang;
+      wrap.insertBefore(label, wrap.firstChild);
+    }
+  });
+}
+
+enhanceCodeBlocks(document);
 (function(){
   var toc=document.getElementById('article-toc');
   if(!toc)return;
   var links=toc.querySelectorAll('a');
   var ids=[];
-  links.forEach(function(a){ ids.push(a.getAttribute('href').slice(1)); });
+  links.forEach(function(a){ ids.push(decodeURIComponent(a.getAttribute('href').slice(1))); });
+
+  var clicking=false;
+
+  function setActive(id){
+    var activeEl=null;
+    links.forEach(function(a){
+      var isActive=decodeURIComponent(a.getAttribute('href').slice(1))===id;
+      a.parentElement.classList.toggle('active', isActive);
+      if(isActive) activeEl=a.parentElement;
+    });
+    // 当前项在目录容器内不可见时，自动滚到可视区域
+    if(activeEl){
+      var rect=activeEl.getBoundingClientRect();
+      var container=toc;
+      var cRect=container.getBoundingClientRect();
+      if(rect.top<cRect.top||rect.bottom>cRect.bottom){
+        activeEl.scrollIntoView({block:'nearest',behavior:'smooth'});
+      }
+    }
+  }
+
   function onScroll(){
+    if(clicking) return;
     var scrollY=window.scrollY+120;
     var cur=ids[0];
     for(var i=0;i<ids.length;i++){
       var el=document.getElementById(ids[i]);
-      if(el&&el.offsetTop<=scrollY) cur=ids[i];
+      if(el&&el.getBoundingClientRect().top+window.scrollY<=scrollY) cur=ids[i];
     }
-    links.forEach(function(a){
-      a.parentElement.classList.toggle('active',a.getAttribute('href')==='#'+cur);
-    });
+    setActive(cur);
   }
   window.addEventListener('scroll',onScroll,{passive:true});
   onScroll();
+
+  // JS 控制滚动，不依赖浏览器 hash 跳转（中文 ID 兼容）
+  links.forEach(function(a){
+    a.addEventListener('click',function(e){
+      e.preventDefault();
+      var id=decodeURIComponent(this.getAttribute('href').slice(1));
+      var el=document.getElementById(id);
+      if(!el) return;
+      // 立即高亮并锁住，滚动期间 onScroll 不覆盖
+      clicking=true;
+      setActive(id);
+      var top=el.getBoundingClientRect().top+window.scrollY-100;
+      window.scrollTo({top:top,behavior:'smooth'});
+      setTimeout(function(){ clicking=false; }, 500);
+    });
+  });
 })();
 
-// 评论区：Enter 发送，Shift+Enter 换行
+function toggleSub(btn){
+  var isSub=btn.getAttribute('data-subscribed')==='true';
+  var url=isSub?'/unsubscribe':'/subscribe';
+  fetch(url,{method:'POST',headers:{'Accept':'application/json'}})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.ok){
+        btn.setAttribute('data-subscribed',isSub?'false':'true');
+        if(isSub){
+          btn.className='sub-btn';
+          btn.innerHTML='<i class="fa fa-bell-o"></i> 订阅新文章通知';
+          showToast('已取消订阅','success');
+        }else{
+          btn.className='sub-btn subscribed';
+          btn.innerHTML='<i class="fa fa-bell"></i> 已订阅 · 取消';
+          showToast('订阅成功','success');
+        }
+      }else if(d.error){
+        showToast(d.error,'error');
+      }
+    });
+}
+
+// 评论区：Enter 发送，Shift+Enter 换行（AJAX + toast）
 (function(){
   var ta=document.getElementById('comment-input');
   if(!ta)return;
@@ -120,10 +300,56 @@
     if(e.key==='Enter'&&!e.shiftKey){
       e.preventDefault();
       var form=ta.closest('form');
-      if(form&&ta.value.trim())form.submit();
+      if(form)submitComment(form);
     }
   });
+  var form=ta.closest('form');
+  if(form){form.addEventListener('submit',function(e){e.preventDefault();submitComment(form);});}
 })();
+
+function submitComment(form){
+  var ta=form.querySelector('textarea[name="content"]');
+  if(!ta||!ta.value.trim()){showToast('请输入评论内容','warning');if(ta)ta.focus();return;}
+  var fd=new FormData(form);
+  fetch(form.action,{method:'POST',body:fd,redirect:'follow'})
+    .then(function(r){return r.json?r.json():r.text().then(function(t){return{error:t};});})
+    .then(function(d){
+      if(d&&d.ok!==undefined){showToast('评论发表成功','success');setTimeout(function(){location.reload();},800);}
+      else if(d&&d.error){showToast(d.error,'error');}
+      else{showToast('评论发表成功','success');setTimeout(function(){location.reload();},800);}
+    })
+    .catch(function(){showToast('评论发表成功','success');setTimeout(function(){location.reload();},800);});
+}
+
+// 回复表单
+function showReplyForm(id){
+  document.querySelectorAll('.reply-form').forEach(function(f){f.style.display='none';});
+  var form=document.getElementById('reply-form-'+id);
+  if(form){form.style.display='block';form.querySelector('textarea').focus();
+    form.onsubmit=function(e){e.preventDefault();submitComment(form);};
+    // Enter 发送，Shift+Enter 换行
+    var ta=form.querySelector('textarea');
+    ta.onkeydown=function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submitComment(form);}};
+  }
+}
+function hideReplyForm(id){
+  var form=document.getElementById('reply-form-'+id);
+  if(form){form.style.display='none';form.querySelector('textarea').value='';}
+}
+
+// AI 点评展开/收起
+function toggleAIReview(){
+  var body=document.getElementById('ai-review-body');
+  var btn=document.querySelector('.ai-review-toggle');
+  if(!body)return;
+  if(body.style.display==='none'){
+    body.style.display='block';
+    btn.innerHTML='<i class="fa fa-chevron-up"></i> 收起';
+  }else{
+    body.style.display='none';
+    btn.innerHTML='<i class="fa fa-chevron-down"></i> 展开';
+  }
+}
 
 // AI 点评：打字机效果 + 无点评时异步生成
 (function(){
@@ -136,7 +362,11 @@
     // 有保存的点评，打字机显示纯文本，完成后替换为渲染HTML
     typewrite(content, saved);
   }else{
-    // 无点评，请求生成
+    // 无点评，自动展开并请求生成
+    var body=document.getElementById('ai-review-body');
+    var btn=document.querySelector('.ai-review-toggle');
+    if(body)body.style.display='block';
+    if(btn)btn.innerHTML='<i class="fa fa-chevron-up"></i> 收起';
     generateAIReview(id, content);
   }
 })();
@@ -184,6 +414,50 @@ function generateAIReview(articleId, el){
       el.textContent='AI 点评生成失败，请稍后再试。';
     });
 }
+
+// 阅读进度条
+(function(){
+  var bar=document.getElementById('progress-bar');
+  if(!bar)return;
+  window.addEventListener('scroll',function(){
+    var scrollTop=window.scrollY;
+    var docHeight=document.documentElement.scrollHeight-window.innerHeight;
+    var pct=docHeight>0?(scrollTop/docHeight*100):0;
+    bar.style.width=pct+'%';
+  },{passive:true});
+})();
+
+// 浮动按钮：滚动超过 300px 显示返回顶部
+(function(){
+  var btn=document.getElementById('btn-top');
+  if(!btn)return;
+  function toggle(){btn.style.display=window.scrollY>300?'flex':'none';}
+  toggle();
+  window.addEventListener('scroll',toggle,{passive:true});
+})();
+
+// 图片点击放大预览（事件委托，更可靠）
+(function(){
+  var lb=document.createElement('div');
+  lb.className='img-lightbox';
+  lb.innerHTML='<button class="img-lightbox-close">&times;</button><img class="img-lightbox-img">';
+  document.body.appendChild(lb);
+  var lbImg=lb.querySelector('.img-lightbox-img');
+  function closeLb(){lb.classList.remove('show');lbImg.src='';}
+  lb.addEventListener('click',function(e){if(e.target===lb)closeLb();});
+  lb.querySelector('.img-lightbox-close').addEventListener('click',closeLb);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLb();});
+  // 事件委托：监听 body 上的 click，判断 target 是否为 markdown-body 内的 img
+  document.body.addEventListener('click',function(e){
+    var img=e.target;
+    if(img.tagName!=='IMG')return;
+    if(!img.closest('.markdown-body'))return;
+    e.preventDefault();
+    e.stopPropagation();
+    lbImg.src=img.src;
+    lb.classList.add('show');
+  },true);
+})();
 </script>
 
 {{ template "foot" . }}

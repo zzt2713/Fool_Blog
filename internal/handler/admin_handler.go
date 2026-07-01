@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -9,9 +11,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"fool_blog_go/internal/email"
 	"fool_blog_go/internal/middleware"
 	"fool_blog_go/internal/model"
 	"fool_blog_go/internal/service"
+	"fool_blog_go/internal/util"
 )
 
 // Dashboard 后台首页
@@ -22,6 +26,33 @@ func (h *Handler) Dashboard() gin.HandlerFunc {
 			"Title": "仪表盘",
 			"Stats": stats,
 		}))
+	}
+}
+
+// VisitorStatsAPI 近 30 天访客趋势
+func (h *Handler) VisitorStatsAPI() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		today := time.Now()
+		start := today.AddDate(0, 0, -29)
+		startStr := start.Format("2006-01-02")
+
+		var rows []model.VisitorStats
+		h.DB.Where("date >= ?", startStr).Order("date ASC").Find(&rows)
+
+		statsMap := make(map[string]int64, len(rows))
+		for _, r := range rows {
+			statsMap[r.Date] = r.TodayCount
+		}
+
+		dates := make([]string, 0, 30)
+		counts := make([]int64, 0, 30)
+		for i := 0; i < 30; i++ {
+			d := start.AddDate(0, 0, i).Format("2006-01-02")
+			dates = append(dates, d)
+			counts = append(counts, statsMap[d])
+		}
+
+		c.JSON(200, gin.H{"dates": dates, "counts": counts})
 	}
 }
 
@@ -175,6 +206,11 @@ func (h *Handler) AdminUsers() gin.HandlerFunc {
 
 func (h *Handler) AdminUserRole() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		me := middleware.CurrentUser(c)
+		if me == nil || !me.IsSuperAdmin() {
+			c.String(http.StatusForbidden, "只有超级管理员才能修改用户角色")
+			return
+		}
 		id := c.Param("id")
 		role, _ := strconv.Atoi(c.PostForm("role"))
 		h.DB.Model(&model.User{}).Where("id = ?", id).Update("role", role)
@@ -186,6 +222,21 @@ func (h *Handler) AdminUserRole() gin.HandlerFunc {
 func (h *Handler) AdminUserStatus() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")
+		me := middleware.CurrentUser(c)
+		if me == nil {
+			c.String(http.StatusForbidden, "无权限")
+			return
+		}
+		var target model.User
+		if err := h.DB.First(&target, id).Error; err != nil {
+			c.String(http.StatusNotFound, "用户不存在")
+			return
+		}
+		// 非超管：仅能修改普通用户状态，且不能改自己
+		if !me.IsSuperAdmin() && (target.Role != model.RoleUser || target.ID == me.ID) {
+			c.String(http.StatusForbidden, "无权修改该用户状态")
+			return
+		}
 		status, _ := strconv.Atoi(c.PostForm("status"))
 		h.DB.Model(&model.User{}).Where("id = ?", id).Update("status", status)
 		h.logOp(c, "user", "status", "user", id, "修改状态为 "+strconv.Itoa(status))
@@ -202,10 +253,93 @@ func (h *Handler) AdminUserDelete() gin.HandlerFunc {
 			c.String(http.StatusBadRequest, "不能删除当前登录账号")
 			return
 		}
+		var target model.User
+		if err := h.DB.First(&target, id).Error; err != nil {
+			c.String(http.StatusNotFound, "用户不存在")
+			return
+		}
+		// 非超管：仅能删除普通用户
+		if me == nil || (!me.IsSuperAdmin() && target.Role != model.RoleUser) {
+			c.String(http.StatusForbidden, "无权删除该用户")
+			return
+		}
 		h.DB.Where("user_id = ?", id).Delete(&model.Comment{})
 		h.DB.Delete(&model.User{}, id)
 		h.logOp(c, "user", "delete", "user", id, "删除用户")
 		c.Redirect(http.StatusFound, "/admin/users")
+	}
+}
+
+// AdminResetPassword 超级管理员重置用户密码
+func (h *Handler) AdminResetPassword() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		me := middleware.CurrentUser(c)
+		if me == nil || !me.IsSuperAdmin() {
+			c.JSON(http.StatusForbidden, gin.H{"error": "需要超级管理员权限"})
+			return
+		}
+		id := c.Param("id")
+		var user model.User
+		if err := h.DB.First(&user, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "用户不存在"})
+			return
+		}
+		newPwd := strings.TrimSpace(c.PostForm("password"))
+		if len(newPwd) < 6 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "密码至少 6 位"})
+			return
+		}
+		hash, err := util.HashPassword(newPwd)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "加密失败"})
+			return
+		}
+		h.DB.Model(&user).Update("password_hash", hash)
+		h.logOp(c, "user", "reset_password", "user", id, "重置用户密码: "+user.Username)
+		c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "密码已重置"})
+	}
+}
+
+// AdminNotifyUser 超级管理员给指定用户发送文章更新邮件通知
+func (h *Handler) AdminNotifyUser() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		me := middleware.CurrentUser(c)
+		if me == nil || !me.IsSuperAdmin() {
+			c.JSON(http.StatusForbidden, gin.H{"error": "需要超级管理员权限"})
+			return
+		}
+		id := c.Param("id")
+		var user model.User
+		if err := h.DB.First(&user, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "用户不存在"})
+			return
+		}
+		if user.Email == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "该用户未设置邮箱"})
+			return
+		}
+		var article model.Article
+		if err := h.DB.Where("status = ?", model.ArticleStatusPublished).Order("created_at DESC").First(&article).Error; err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "暂无已发布文章"})
+			return
+		}
+		site := h.loadSite()
+		slugOrID := article.Slug
+		if slugOrID == "" {
+			slugOrID = strconv.Itoa(int(article.ID))
+		}
+		host := c.Request.Host
+		if fwd := c.GetHeader("X-Forwarded-Host"); fwd != "" {
+			host = fwd
+		}
+		link := fmt.Sprintf("http://%s/article/%s", host, slugOrID)
+		if err := email.SendArticleNotify(user.Email, site.SiteName, article.Title, article.Summary, link); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "发送失败: " + err.Error()})
+			return
+		}
+		log.Printf("[AdminNotify] 通知邮件已发送 email=%s article=%s", user.Email, article.Title)
+		h.logOp(c, "user", "notify", "user", id, "发送通知邮件: "+user.Username)
+		c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "通知已发送"})
 	}
 }
 
@@ -215,16 +349,29 @@ func (h *Handler) AdminSite() gin.HandlerFunc {
 		site := h.loadSite()
 		var articles []model.Article
 		h.DB.Where("status = ?", model.ArticleStatusPublished).Order("title").Select("id", "title").Find(&articles)
+		var users []model.User
+		h.DB.Order("username").Select("id", "username", "nickname").Find(&users)
 		var selectedArticleID uint
 		if site.AnnouncementArticleID != nil {
 			selectedArticleID = *site.AnnouncementArticleID
 		}
+		var selectedAboutArticleID uint
+		if site.AboutArticleID != nil {
+			selectedAboutArticleID = *site.AboutArticleID
+		}
+		var selectedAuthorID uint
+		if site.AuthorID != nil {
+			selectedAuthorID = *site.AuthorID
+		}
 		c.HTML(http.StatusOK, "admin_site", h.adminView(c, gin.H{
-			"Title":             "站点设置",
-			"Setting":           site,
-			"Articles":          articles,
-			"SelectedArticleID": selectedArticleID,
-			"Saved":             c.Query("ok") == "1",
+			"Title":                 "站点设置",
+			"Setting":               site,
+			"Articles":              articles,
+			"Users":                 users,
+			"SelectedArticleID":     selectedArticleID,
+			"SelectedAboutArticleID": selectedAboutArticleID,
+			"SelectedAuthorID":      selectedAuthorID,
+			"Saved":                 c.Query("ok") == "1",
 		}))
 	}
 }
@@ -244,6 +391,9 @@ func (h *Handler) AdminSiteUpdate() gin.HandlerFunc {
 		site.EnableWallpaper = c.PostForm("enable_wallpaper") == "on"
 		site.DefaultCover = c.PostForm("default_cover")
 		site.ICPInfo = c.PostForm("icp_info")
+	site.GitHubURL = c.PostForm("github_url")
+	site.BilibiliURL = c.PostForm("bilibili_url")
+	site.CSDNURL = c.PostForm("csdn_url")
 		if articleID := c.PostForm("announcement_article_id"); articleID != "" {
 			if id, err := strconv.Atoi(articleID); err == nil && id > 0 {
 				uid := uint(id)
@@ -253,6 +403,26 @@ func (h *Handler) AdminSiteUpdate() gin.HandlerFunc {
 			}
 		} else {
 			site.AnnouncementArticleID = nil
+		}
+		if articleID := c.PostForm("about_article_id"); articleID != "" {
+			if id, err := strconv.Atoi(articleID); err == nil && id > 0 {
+				uid := uint(id)
+				site.AboutArticleID = &uid
+			} else {
+				site.AboutArticleID = nil
+			}
+		} else {
+			site.AboutArticleID = nil
+		}
+if authorID := c.PostForm("author_id"); authorID != "" {
+			if id, err := strconv.Atoi(authorID); err == nil && id > 0 {
+				uid := uint(id)
+				site.AuthorID = &uid
+			} else {
+				site.AuthorID = nil
+			}
+		} else {
+			site.AuthorID = nil
 		}
 		if value := strings.TrimSpace(c.PostForm("site_created_at")); value != "" {
 			if t, err := time.ParseInLocation("2006-01-02T15:04", value, time.Local); err == nil {
@@ -319,4 +489,71 @@ func (h *Handler) logOp(c *gin.Context, module, action, targetType, targetID, su
 		log.Operator = u.Username
 	}
 	service.WriteLog(h.DB, log)
+}
+
+// AdminSubscriptions 订阅管理列表
+func (h *Handler) AdminSubscriptions() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		if page < 1 {
+			page = 1
+		}
+		const pageSize = 20
+
+		var total int64
+		h.DB.Model(&model.Subscription{}).Count(&total)
+		page = clampPage(page, total, pageSize)
+
+		var subs []model.Subscription
+		h.DB.Order("created_at DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&subs)
+
+		// 批量加载用户信息
+		var userIDs []uint
+		for _, s := range subs {
+			userIDs = append(userIDs, s.UserID)
+		}
+		var users []model.User
+		userMap := map[uint]model.User{}
+		if len(userIDs) > 0 {
+			h.DB.Where("id IN ?", userIDs).Find(&users)
+			for _, u := range users {
+				userMap[u.ID] = u
+			}
+		}
+
+		type subItem struct {
+			model.Subscription
+			User model.User
+		}
+		var items []subItem
+		for _, s := range subs {
+			u := userMap[s.UserID]
+			items = append(items, subItem{Subscription: s, User: u})
+		}
+
+		c.HTML(http.StatusOK, "admin_subscriptions", h.adminView(c, gin.H{
+			"Title":         "订阅管理",
+			"Subscriptions": items,
+			"Page":          page,
+			"PageSize":      pageSize,
+			"Total":         total,
+			"HasNext":       int64(page*pageSize) < total,
+			"HasPrev":       page > 1,
+		}))
+	}
+}
+
+// AdminSubscriptionDelete 取消用户订阅
+func (h *Handler) AdminSubscriptionDelete() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.Param("id")
+		var sub model.Subscription
+		if err := h.DB.First(&sub, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "订阅记录不存在"})
+			return
+		}
+		h.DB.Delete(&sub)
+		h.logOp(c, "subscription", "delete", "subscription", id, "取消用户订阅")
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	}
 }

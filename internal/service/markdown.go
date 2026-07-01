@@ -14,6 +14,7 @@ import (
 )
 
 var md goldmark.Markdown
+var fencedLangRe = regexp.MustCompile(`(?m)^` + "```" + `(\w+)`)
 
 func init() {
 	md = goldmark.New(
@@ -27,7 +28,7 @@ func init() {
 			highlighting.NewHighlighting(
 				highlighting.WithStyle("github"),
 				highlighting.WithFormatOptions(
-					chromahtml.WithClasses(false),
+					chromahtml.WithClasses(true),
 					chromahtml.WithLineNumbers(false),
 				),
 			),
@@ -42,7 +43,28 @@ func RenderMarkdown(src string) (string, error) {
 	if err := md.Convert([]byte(src), &buf); err != nil {
 		return "", err
 	}
-	return buf.String(), nil
+	html := buf.String()
+
+	langs := fencedLangRe.FindAllStringSubmatch(src, -1)
+	if len(langs) > 0 {
+		var sb strings.Builder
+		remaining := html
+		for _, m := range langs {
+			idx := strings.Index(remaining, "<pre")
+			if idx < 0 {
+				break
+			}
+			sb.WriteString(remaining[:idx])
+			sb.WriteString(`<pre data-lang="`)
+			sb.WriteString(m[1])
+			sb.WriteString(`"`)
+			remaining = remaining[idx+len("<pre"):]
+		}
+		sb.WriteString(remaining)
+		html = sb.String()
+	}
+
+	return html, nil
 }
 
 type TOCItem struct {

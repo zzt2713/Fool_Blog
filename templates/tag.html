@@ -9,7 +9,8 @@
   {{ range .Articles }}
     <li class="article-item" onclick="location.href='/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}'">
       <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
-      <div class="meta">{{ formatTime .CreatedAt }} <span class="dot">·</span> 浏览 {{ .ViewCount }}</div>
+      <div class="meta">{{ formatTime .CreatedAt }}</div>
+        <div class="tags-row"><span class="meta-stat">浏览 {{ .ViewCount }}</span></div>
       {{ if .Summary }}<p class="summary">{{ .Summary }}</p>{{ end }}
     </li>
   {{ end }}

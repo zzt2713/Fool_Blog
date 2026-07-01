@@ -17,6 +17,8 @@
         <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
         <div class="meta">
           {{ formatTime .CreatedAt }}
+        </div>
+        <div class="tags-row">
           {{ range .Tags }}<a class="tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
         </div>
         {{ if .Summary }}<p class="summary">{{ .Summary }}</p>{{ end }}

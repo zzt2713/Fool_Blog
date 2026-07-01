@@ -15,11 +15,15 @@ type Article struct {
 	Title        string     `gorm:"size:255;not null;index" json:"title"`
 	Slug         string     `gorm:"size:255;index" json:"slug"`
 	Summary      string     `gorm:"size:512" json:"summary"`
-	ContentMD    string     `gorm:"type:text" json:"content_md"`
-	ContentHTML  string     `gorm:"type:text" json:"content_html"`
+	ContentMD    string     `gorm:"type:longtext" json:"content_md"`
+	ContentHTML  string     `gorm:"type:longtext" json:"content_html"`
 	Cover        string     `gorm:"size:255" json:"cover"`
 	Status       int        `gorm:"default:0;index" json:"status"`
 	IsTop        int        `gorm:"default:0;index" json:"is_top"`
+	PinExpireAt  *time.Time `gorm:"index" json:"pin_expire_at"`
+	PinLocked    bool       `gorm:"default:false" json:"pin_locked"`
+	PinHidden    bool       `gorm:"default:false" json:"pin_hidden"`
+	PinBottom    bool       `gorm:"default:false" json:"pin_bottom"`
 	ViewCount    int        `gorm:"default:0" json:"view_count"`
 	LikeCount    int        `gorm:"default:0" json:"like_count"`
 	CommentCount int        `gorm:"default:0" json:"comment_count"`

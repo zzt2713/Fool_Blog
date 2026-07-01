@@ -32,17 +32,52 @@
   </div>
   <aside class="side">
     <div class="panel">
-      <h4>发布</h4>
+      <h4>选项</h4>
       <div class="publish-options">
-        <label class="check">
-          <input type="checkbox" name="is_top" {{ if eq .Article.IsTop 1 }}checked{{ end }}> 置顶
-        </label>
-        <label class="check">
-          <input type="radio" name="status" value="0" {{ if eq .Article.Status 0 }}checked{{ end }}> 草稿
-        </label>
-        <label class="check">
-          <input type="radio" name="status" value="1" {{ if eq .Article.Status 1 }}checked{{ end }}> 发布
-        </label>
+        <div class="pin-grid">
+          <label class="pin-card">
+            <input type="checkbox" name="is_top" {{ if eq .Article.IsTop 1 }}checked{{ end }}>
+            <span class="pin-card-body">
+              <i class="fa fa-thumb-tack"></i>
+              <span class="pin-card-label">置顶</span>
+            </span>
+          </label>
+          <label class="pin-card">
+            <input type="checkbox" name="pin_locked" {{ if .Article.PinLocked }}checked{{ end }}>
+            <span class="pin-card-body">
+              <i class="fa fa-lock"></i>
+              <span class="pin-card-label">锁贴</span>
+            </span>
+          </label>
+          <label class="pin-card">
+            <input type="checkbox" name="pin_hidden" {{ if .Article.PinHidden }}checked{{ end }}>
+            <span class="pin-card-body">
+              <i class="fa fa-eye-slash"></i>
+              <span class="pin-card-label">隐藏</span>
+            </span>
+          </label>
+          <label class="pin-card">
+            <input type="checkbox" name="pin_bottom" {{ if .Article.PinBottom }}checked{{ end }}>
+            <span class="pin-card-body">
+              <i class="fa fa-arrow-down"></i>
+              <span class="pin-card-label">沉底</span>
+            </span>
+          </label>
+        </div>
+        <div class="pin-expire-row" id="pin-expire-row" data-expire="{{ if .Article.PinExpireAt }}{{ .Article.PinExpireAt.Format "2006-01-02T15:04" }}{{ end }}">
+          <label>置顶时长</label>
+          <select name="pin_expire_option" id="pin-expire-select" onchange="onPinExpireChange()">
+            <option value="3d">3 天</option>
+            <option value="5d">5 天</option>
+            <option value="7d">7 天</option>
+            <option value="permanent">永久</option>
+            <option value="custom">自定义时间</option>
+          </select>
+          <div id="pin-expire-custom" style="display:none;margin-top:6px">
+            <input type="datetime-local" id="pin-expire-custom-input" style="width:100%;box-sizing:border-box">
+          </div>
+          <input type="hidden" name="pin_expire_at" id="pin-expire-at">
+        </div>
       </div>
     </div>
 
@@ -77,7 +112,9 @@
     </div>
 
     <div class="panel">
-      <button type="submit" class="btn primary block">保存</button>
+      <input type="hidden" name="status" id="status-field" value="{{ .Article.Status }}">
+      <button type="submit" class="btn primary block" onclick="document.getElementById('status-field').value='1'">发布</button>
+      <button type="submit" class="btn block" onclick="document.getElementById('status-field').value='0'">保存为草稿</button>
       {{ if not .IsNew }}<a href="/article/{{ if .Article.Slug }}{{ .Article.Slug }}{{ else }}{{ .Article.ID }}{{ end }}" target="_blank" class="btn block">预览</a>{{ end }}
       <a href="/admin/articles" class="btn block ghost">返回列表</a>
     </div>
@@ -246,6 +283,124 @@ document.getElementById('btn-toggle-preview').addEventListener('click', function
 
 mdTa.addEventListener('input', updatePreview);
 updatePreview();
+
+// 置顶时间下拉框
+function onPinExpireChange() {
+  var sel = document.getElementById('pin-expire-select');
+  var custom = document.getElementById('pin-expire-custom');
+  custom.style.display = sel.value === 'custom' ? 'block' : 'none';
+}
+(function(){
+  var row = document.getElementById('pin-expire-row');
+  var sel = document.getElementById('pin-expire-select');
+  var hidden = document.getElementById('pin-expire-at');
+  var customInput = document.getElementById('pin-expire-custom-input');
+  var savedExpire = row.getAttribute('data-expire');
+
+  // 编辑时预选对应选项
+  if (savedExpire) {
+    var now = new Date();
+    var diffDays = 0;
+    // 计算与当前时间的差值（天）
+    // 简单的预选逻辑：匹配 3/5/7 天，否则选自定义
+    var expireDate = new Date(savedExpire.replace('T', ' '));
+    var diffMs = expireDate - now;
+    if (diffMs > 0) {
+      diffDays = Math.round(diffMs / (24 * 60 * 60 * 1000));
+      if (diffDays === 3) sel.value = '3d';
+      else if (diffDays === 5) sel.value = '5d';
+      else if (diffDays === 7) sel.value = '7d';
+      else { sel.value = 'custom'; customInput.value = savedExpire; }
+    } else {
+      sel.value = 'permanent';
+    }
+  }
+  onPinExpireChange();
+
+  // 表单提交时计算实际值
+  document.querySelector('.form-grid').addEventListener('submit', function() {
+    switch(sel.value) {
+      case '3d':
+        var d = new Date(); d.setDate(d.getDate() + 3);
+        hidden.value = formatDateTime(d);
+        break;
+      case '5d':
+        var d = new Date(); d.setDate(d.getDate() + 5);
+        hidden.value = formatDateTime(d);
+        break;
+      case '7d':
+        var d = new Date(); d.setDate(d.getDate() + 7);
+        hidden.value = formatDateTime(d);
+        break;
+      case 'permanent':
+        hidden.value = '';
+        break;
+      case 'custom':
+        hidden.value = customInput.value;
+        break;
+    }
+  });
+  function formatDateTime(d) {
+    var y = d.getFullYear();
+    var m = ('0' + (d.getMonth() + 1)).slice(-2);
+    var day = ('0' + d.getDate()).slice(-2);
+    var h = ('0' + d.getHours()).slice(-2);
+    var min = ('0' + d.getMinutes()).slice(-2);
+    return y + '-' + m + '-' + day + 'T' + h + ':' + min;
+  }
+})();
+
+// 自动保存草稿
+(function() {
+  var draftKey = {{ if .IsNew }}"draft_article_new"{{ else }}"draft_article_{{ .Article.ID }}"{{ end }};
+  var titleInput = document.querySelector('input[name="title"]');
+  var slugInput = document.querySelector('input[name="slug"]');
+  var summaryInput = document.querySelector('textarea[name="summary"]');
+  var contentInput = document.getElementById('content_md');
+  var form = document.querySelector('.form-grid');
+  var saved = localStorage.getItem(draftKey);
+
+  // 页面加载时检查是否有保存的草稿
+  if (saved) {
+    try {
+      var data = JSON.parse(saved);
+      if (Date.now() - data.time < 7 * 24 * 3600 * 1000) {
+        if (confirm('检测到未保存的草稿（保存于 ' + new Date(data.time).toLocaleString() + '），是否恢复？')) {
+          if (data.title) titleInput.value = data.title;
+          if (data.slug) slugInput.value = data.slug;
+          if (data.summary) summaryInput.value = data.summary;
+          if (data.content) contentInput.value = data.content;
+          updatePreview();
+          showToast('草稿已恢复', 'success');
+        } else {
+          localStorage.removeItem(draftKey);
+        }
+      } else {
+        localStorage.removeItem(draftKey);
+      }
+    } catch(e) { localStorage.removeItem(draftKey); }
+  }
+
+  // 每 30 秒自动保存
+  var saveTimer = setInterval(function() {
+    var payload = JSON.stringify({
+      title: titleInput.value,
+      slug: slugInput ? slugInput.value : '',
+      summary: summaryInput ? summaryInput.value : '',
+      content: contentInput.value,
+      time: Date.now()
+    });
+    localStorage.setItem(draftKey, payload);
+    var status = document.getElementById('img-status');
+    if (status) { status.textContent = '草稿已自动保存'; setTimeout(function(){ status.textContent = ''; }, 2000); }
+  }, 30000);
+
+  // 表单提交时清除草稿
+  form.addEventListener('submit', function() {
+    localStorage.removeItem(draftKey);
+    clearInterval(saveTimer);
+  });
+})();
 </script>
 
 {{ template "admin_shell_close" . }}

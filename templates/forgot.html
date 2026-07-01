@@ -1,0 +1,21 @@
+{{ define "forgot" }}
+{{ template "head" . }}
+{{ template "nav" . }}
+
+<section class="card narrow auth-card">
+  <h2>忘记密码</h2>
+  {{ if .Error }}<p class="alert" id="err-msg" style="display:none">{{ .Error }}</p><script>document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('err-msg');if(e)showToast(e.textContent,'error')})</script>{{ end }}
+  <form method="post" action="/forgot" class="form" novalidate>
+    <label>用户名
+      <input type="text" name="username" value="{{ .Username }}" required placeholder="输入用户名">
+    </label>
+    <label>注册邮箱
+      <input type="email" name="email" value="{{ .Email }}" required placeholder="输入注册时的邮箱">
+    </label>
+    <button type="submit" class="primary auth-submit">发送验证码</button>
+  </form>
+  <p class="muted" style="text-align:center;margin-top:14px"><a href="/login">返回登录</a></p>
+</section>
+
+{{ template "foot" . }}
+{{ end }}

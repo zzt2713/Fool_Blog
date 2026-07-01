@@ -1,0 +1,38 @@
+{{ define "admin_subscriptions" }}
+{{ template "admin_head" . }}
+{{ template "admin_shell_open" . }}
+
+<div class="toolbar">
+  <span style="color:var(--text-secondary);font-size:14px">共 <strong>{{ .Total }}</strong> 位订阅用户</span>
+</div>
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>订阅时间</th><th>操作</th>
+    </tr>
+  </thead>
+  <tbody>
+  {{ range .Subscriptions }}
+    <tr>
+      <td class="muted">#{{ .User.ID }}</td>
+      <td>{{ .User.Username }}</td>
+      <td>{{ .User.Nickname }}</td>
+      <td>{{ if .User.Email }}{{ .User.Email }}{{ else }}<span class="muted">未设置</span>{{ end }}</td>
+      <td class="muted">{{ formatTime .CreatedAt }}</td>
+      <td>
+        <div class="actions">
+          <button type="button" class="link-btn danger" onclick="deleteItem('/admin/subscriptions/{{ .ID }}/delete', this, '确认取消该用户的订阅？')">取消订阅</button>
+        </div>
+      </td>
+    </tr>
+  {{ else }}
+    <tr><td colspan="6" class="muted" style="text-align:center;padding:32px">暂无订阅用户</td></tr>
+  {{ end }}
+  </tbody>
+</table>
+
+{{ template "pagination" . }}
+
+{{ template "admin_shell_close" . }}
+{{ end }}

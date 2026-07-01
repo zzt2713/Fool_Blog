@@ -1,0 +1,12 @@
+{{ define "404" }}
+{{ template "head" . }}
+{{ template "nav" . }}
+
+<div class="card" style="text-align:center;padding:60px 20px">
+  <h1 style="font-size:72px;margin:0;color:var(--text-secondary)">404</h1>
+  <p style="font-size:18px;color:var(--text-secondary);margin:16px 0 24px">页面不存在</p>
+  <a href="/" class="btn primary">返回首页</a>
+</div>
+
+{{ template "foot" . }}
+{{ end }}

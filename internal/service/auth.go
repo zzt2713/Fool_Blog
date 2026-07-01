@@ -63,3 +63,33 @@ func Authenticate(db *gorm.DB, username, password string) (*model.User, error) {
 	db.Model(&u).Update("last_login_at", now)
 	return &u, nil
 }
+
+func ResetPassword(db *gorm.DB, email, newPassword string) error {
+	if len(newPassword) < 6 {
+		return errors.New("密码至少 6 位")
+	}
+	var u model.User
+	if err := db.Where("email = ?", email).First(&u).Error; err != nil {
+		return errors.New("用户不存在")
+	}
+	hash, err := util.HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	return db.Model(&u).Update("password_hash", hash).Error
+}
+
+func ResetPasswordByUsername(db *gorm.DB, username, newPassword string) error {
+	if len(newPassword) < 6 {
+		return errors.New("密码至少 6 位")
+	}
+	var u model.User
+	if err := db.Where("username = ?", username).First(&u).Error; err != nil {
+		return errors.New("用户不存在")
+	}
+	hash, err := util.HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	return db.Model(&u).Update("password_hash", hash).Error
+}

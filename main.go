@@ -5,8 +5,11 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
 	"time"
+	"unicode"
 
+	"github.com/gin-contrib/gzip"
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-contrib/sessions/cookie"
 	"github.com/gin-gonic/gin"
@@ -29,7 +32,7 @@ func main() {
 	}
 
 	r := gin.New()
-	r.Use(gin.Recovery(), middleware.RequestLogger())
+	r.Use(gin.Recovery(), gzip.Gzip(gzip.DefaultCompression), middleware.RequestLogger())
 
 	// Session
 	store := cookie.NewStore([]byte(cfg.Security.SessionKey))
@@ -51,12 +54,81 @@ func main() {
 		"formatDateOnly": func(t time.Time) string { return t.Format("01-02") },
 		"add":            func(a, b int) int { return a + b },
 		"sub":            func(a, b int) int { return a - b },
+		"mul":            func(a, b int) int { return a * b },
+		"pageTotal": func(total int64, pageSize int) int {
+			if pageSize <= 0 {
+				return 1
+			}
+			p := int((total + int64(pageSize) - 1) / int64(pageSize))
+			if p < 1 {
+				p = 1
+			}
+			return p
+		},
+		// pageItems 返回要显示的页码列表，0 代表省略号占位
+		"pageItems": func(page int, total int64, pageSize, window int) []int {
+			last := 1
+			if pageSize > 0 {
+				last = int((total + int64(pageSize) - 1) / int64(pageSize))
+			}
+			if last < 1 {
+				last = 1
+			}
+			if page < 1 {
+				page = 1
+			}
+			if page > last {
+				page = last
+			}
+			set := map[int]bool{1: true, last: true, page: true}
+			for i := 1; i <= window; i++ {
+				if page-i >= 1 {
+					set[page-i] = true
+				}
+				if page+i <= last {
+					set[page+i] = true
+				}
+			}
+			keys := make([]int, 0, len(set))
+			for k := range set {
+				keys = append(keys, k)
+			}
+			sort.Ints(keys)
+			out := make([]int, 0, len(keys)+2)
+			prev := 0
+			for _, k := range keys {
+				if prev != 0 && k-prev > 1 {
+					out = append(out, 0)
+				}
+				out = append(out, k)
+				prev = k
+			}
+			return out
+		},
 		"firstChar": func(s string) string {
 			if s == "" {
 				return "?"
 			}
 			runes := []rune(s)
 			return string(runes[0])
+		},
+		"wordCount": func(s string) int {
+			count := 0
+			inWord := false
+			for _, r := range s {
+				if unicode.Is(unicode.Han, r) {
+					count++
+					inWord = false
+				} else if unicode.IsLetter(r) || unicode.IsDigit(r) {
+					if !inWord {
+						count++
+						inWord = true
+					}
+				} else {
+					inWord = false
+				}
+			}
+			return count
 		},
 	})
 	loadTemplates(r)
@@ -65,6 +137,7 @@ func main() {
 	r.Static("/uploads", "uploads")
 
 	h := handler.New(db, cfg)
+	r.NoRoute(h.NotFound())
 
 	// 前台
 	r.GET("/", h.Index())
@@ -73,17 +146,26 @@ func main() {
 	r.GET("/tags", h.TagList())
 	r.GET("/tag/:id", h.TagDetail())
 	r.GET("/archive", h.Archive())
+	r.GET("/about", h.About())
 	r.POST("/article/:id/like", h.LikeArticle())
 	r.POST("/article/:id/comment", middleware.AuthRequired(), h.PostComment())
 	r.GET("/api/ai-review/:id", h.AIReview())
+	r.POST("/subscribe", middleware.AuthRequired(), h.Subscribe())
+	r.POST("/unsubscribe", middleware.AuthRequired(), h.Unsubscribe())
 
 	// 登录注册
 	r.GET("/login", h.LoginPage())
-	r.POST("/login", h.LoginSubmit())
+	r.POST("/login", middleware.LoginRateLimit(), h.LoginSubmit())
 	r.GET("/register", h.RegisterPage())
 	r.POST("/register", h.RegisterSubmit())
 	r.POST("/register/send-code", h.SendVerifyCode())
 	r.POST("/logout", h.Logout())
+
+	// 忘记密码
+	r.GET("/forgot", h.ForgotPage())
+	r.POST("/forgot", h.ForgotSubmit())
+	r.GET("/reset", h.ResetPage())
+	r.POST("/reset", h.ResetSubmit())
 
 	// 个人中心
 	me := r.Group("/me", middleware.AuthRequired())
@@ -98,6 +180,7 @@ func main() {
 	admin := r.Group("/admin", middleware.AdminRequired())
 	{
 		admin.GET("", h.Dashboard())
+		admin.GET("/api/visitor-stats", h.VisitorStatsAPI())
 
 		admin.GET("/articles", h.AdminArticles())
 		admin.GET("/articles/new", h.AdminArticleNew())
@@ -105,6 +188,8 @@ func main() {
 		admin.GET("/articles/:id/edit", h.AdminArticleEdit())
 		admin.POST("/articles/:id", h.AdminArticleUpdate())
 		admin.POST("/articles/:id/delete", h.AdminArticleDelete())
+		admin.POST("/articles/:id/notify", h.AdminArticleNotify())
+		admin.POST("/articles/:id/pin", h.AdminArticlePin())
 		admin.POST("/articles/import", h.AdminArticleImport())
 		admin.GET("/articles/:id/export", h.AdminArticleExport())
 		admin.POST("/articles/export/zip", h.AdminArticleExportZip())
@@ -117,10 +202,15 @@ func main() {
 		admin.GET("/comments", h.AdminComments())
 		admin.POST("/comments/:id/delete", h.AdminCommentDelete())
 
+		admin.GET("/subscriptions", h.AdminSubscriptions())
+		admin.POST("/subscriptions/:id/delete", h.AdminSubscriptionDelete())
+
 		admin.GET("/users", h.AdminUsers())
 		admin.POST("/users/:id/role", h.AdminUserRole())
 		admin.POST("/users/:id/status", h.AdminUserStatus())
 		admin.POST("/users/:id/delete", h.AdminUserDelete())
+		admin.POST("/users/:id/reset-password", h.AdminResetPassword())
+		admin.POST("/users/:id/notify", h.AdminNotifyUser())
 
 		admin.GET("/site", h.AdminSite())
 		admin.POST("/site", h.AdminSiteUpdate())
