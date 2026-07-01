@@ -557,3 +557,60 @@ func (h *Handler) AdminSubscriptionDelete() gin.HandlerFunc {
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	}
 }
+
+// AdminReports 举报管理
+func (h *Handler) AdminReports() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		if page < 1 {
+			page = 1
+		}
+		const pageSize = 20
+
+		var total int64
+		countQ := h.DB.Model(&model.CommentReport{})
+		countQ.Count(&total)
+
+		var reports []model.CommentReport
+		h.DB.Preload("Comment").Preload("Comment.User").Preload("Comment.Article").
+			Order("created_at DESC").
+			Offset((page - 1) * pageSize).Limit(pageSize).Find(&reports)
+
+		c.HTML(http.StatusOK, "admin_reports", h.adminView(c, gin.H{
+			"Title":     "举报管理",
+			"Reports":   reports,
+			"Page":      page,
+			"PageSize":  pageSize,
+			"Total":     total,
+			"HasNext":   int64(page*pageSize) < total,
+			"HasPrev":   page > 1,
+		}))
+	}
+}
+
+// AdminReportHandle 处理举报
+func (h *Handler) AdminReportHandle() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.Param("id")
+		var report model.CommentReport
+		if err := h.DB.First(&report, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "举报不存在"})
+			return
+		}
+		if report.Status != 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "举报已处理"})
+			return
+		}
+		action := c.PostForm("action")
+		if action == "delete" {
+			var cm model.Comment
+			if err := h.DB.First(&cm, report.CommentID).Error; err == nil {
+				h.DB.Model(&cm).UpdateColumn("status", model.CommentStatusHidden)
+			}
+		}
+		report.Status = 1
+		h.DB.Save(&report)
+		h.logOp(c, "report", "handle", "report", id, "处理举报: "+action)
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	}
+}

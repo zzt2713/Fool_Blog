@@ -10,7 +10,7 @@
   </form>
   {{ if .Q }}
     {{ if .Articles }}
-    <p class="muted">共 {{ len .Articles }} 条结果</p>
+    <p class="muted">共 {{ .Total }} 条结果</p>
     <ul class="article-list">
     {{ range .Articles }}
       <li class="article-item" onclick="location.href='/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}'">

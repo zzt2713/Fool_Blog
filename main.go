@@ -149,6 +149,8 @@ func main() {
 	r.GET("/about", h.About())
 	r.POST("/article/:id/like", h.LikeArticle())
 	r.POST("/article/:id/comment", middleware.AuthRequired(), h.PostComment())
+	r.POST("/comment/:comment_id/like", middleware.AuthRequired(), h.LikeComment())
+	r.POST("/comment/:comment_id/report", middleware.AuthRequired(), h.ReportComment())
 	r.GET("/api/ai-review/:id", h.AIReview())
 	r.POST("/subscribe", middleware.AuthRequired(), h.Subscribe())
 	r.POST("/unsubscribe", middleware.AuthRequired(), h.Unsubscribe())
@@ -205,6 +207,9 @@ func main() {
 		admin.GET("/subscriptions", h.AdminSubscriptions())
 		admin.POST("/subscriptions/:id/delete", h.AdminSubscriptionDelete())
 
+		admin.GET("/reports", h.AdminReports())
+		admin.POST("/reports/:id/handle", h.AdminReportHandle())
+
 		admin.GET("/users", h.AdminUsers())
 		admin.POST("/users/:id/role", h.AdminUserRole())
 		admin.POST("/users/:id/status", h.AdminUserStatus())
@@ -220,6 +225,14 @@ func main() {
 		admin.POST("/upload/article", h.UploadArticleImage())
 		admin.POST("/upload/cover", h.UploadCover())
 	}
+
+	// 自动取消过期的置顶文章（每 10 分钟检查一次）
+	go func() {
+		for {
+			time.Sleep(10 * time.Minute)
+			db.Exec("UPDATE articles SET is_top = 0 WHERE is_top = 1 AND pin_expire_at IS NOT NULL AND pin_expire_at < ?", time.Now())
+		}
+	}()
 
 	log.Printf("[Fool Blog] 监听 %s", cfg.App.Addr)
 	if err := r.Run(cfg.App.Addr); err != nil {

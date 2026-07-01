@@ -164,13 +164,15 @@ func (h *Handler) AdminArticleUpdate() gin.HandlerFunc {
 		article.PinHidden = parsed.PinHidden
 		article.PinBottom = parsed.PinBottom
 		article.UpdatedAt = time.Now()
+		contentChanged := parsed.ContentMD != article.ContentMD
 		if article.Status == model.ArticleStatusPublished && article.PublishedAt == nil {
 			now := time.Now()
 			article.PublishedAt = &now
 		}
 		h.DB.Save(&article)
 		h.attachTags(&article, tagIDs)
-		if article.Status == model.ArticleStatusPublished && article.AIReview == "" {
+		if article.Status == model.ArticleStatusPublished && contentChanged {
+			h.DB.Model(&article).UpdateColumn("ai_review", "")
 			go h.generateAIReview(&article)
 		}
 		if article.Status == model.ArticleStatusPublished && oldStatus != model.ArticleStatusPublished {
@@ -426,13 +428,20 @@ func getRealHost(c *gin.Context) string {
 	if host != "" && !strings.HasPrefix(host, "127.0.0.1") && !strings.HasPrefix(host, "localhost") {
 		return host
 	}
-	// fallback: 从配置的 addr 推断
+	// fallback: 优先用配置的 domain，否则用 addr（去掉端口）
 	cfg := config.Current
-	if cfg != nil && cfg.App.Addr != "" {
-		addr := cfg.App.Addr
-		addr = strings.Replace(addr, "0.0.0.0", "39.104.80.114", 1)
-		addr = strings.Replace(addr, "[::]", "39.104.80.114", 1)
-		return addr
+	if cfg != nil {
+		if cfg.App.Domain != "" {
+			return cfg.App.Domain
+		}
+		if cfg.App.Addr != "" {
+			addr := cfg.App.Addr
+			// 去掉端口，只保留 host 部分
+			host := strings.Split(addr, ":")[0]
+			host = strings.TrimPrefix(host, "[")
+			host = strings.TrimSuffix(host, "]")
+			return host
+		}
 	}
 	return host
 }

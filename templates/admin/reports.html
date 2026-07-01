@@ -1,0 +1,60 @@
+{{ define "admin_reports" }}
+{{ template "admin_head" . }}
+{{ template "admin_shell_open" . }}
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>ID</th><th>文章</th><th>评论</th><th>举报人</th><th>举报理由</th><th>时间</th><th>操作</th>
+    </tr>
+  </thead>
+  <tbody>
+  {{ range .Reports }}
+    <tr>
+      <td class="muted">#{{ .ID }}</td>
+      <td>{{ if .Comment.Article }}<a href="/article/{{ if .Comment.Article.Slug }}{{ .Comment.Article.Slug }}{{ else }}{{ .Comment.Article.ID }}{{ end }}"> {{ .Comment.Article.Title }}</a>{{ else }}文章已删除{{ end }}</td>
+      <td>{{ if .Comment }}<span class="muted">{{ .Comment.Content }}</span>{{ end }}</td>
+      <td>{{ if .Comment.User }}{{ .Comment.User.Nickname }}{{ else }}用户已删除{{ end }}</td>
+      <td class="muted">{{ .Reason }}</td>
+      <td class="muted">{{ formatTime .CreatedAt }}</td>
+      <td class="actions">
+        {{ if eq .Status 0 }}
+        <button type="button" class="link-btn" onclick="handleReport('/admin/reports/{{ .ID }}/handle', 'ignore')">忽略</button>
+        <button type="button" class="link-btn danger" onclick="confirmDeleteReport('/admin/reports/{{ .ID }}/handle')">删除评论</button>
+        {{ else }}
+        <span class="badge ok">已处理</span>
+        {{ end }}
+      </td>
+    </tr>
+  {{ else }}
+    <tr><td colspan="7" class="muted" style="text-align:center;padding:32px">暂无举报</td></tr>
+  {{ end }}
+  </tbody>
+</table>
+
+{{ template "pagination" . }}
+
+<script>
+function confirmDeleteReport(url) {
+  showModal({
+    type: 'danger',
+    title: '确认删除',
+    msg: '确定删除该评论并标记举报已处理？此操作不可撤销。',
+    confirmText: '删除'
+  }).then(function(ok) {
+    if (ok) handleReport(url, 'delete');
+  });
+}
+function handleReport(url, action) {
+  var fd = new FormData(); fd.append('action', action);
+  fetch(url, { method: 'POST', body: fd })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.ok) { showToast('举报已处理', 'success'); setTimeout(function(){ location.reload(); }, 800); }
+      else { showToast(d.error || '处理失败', 'error'); }
+    });
+}
+</script>
+
+{{ template "admin_shell_close" . }}
+{{ end }}

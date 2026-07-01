@@ -73,7 +73,7 @@
             <option value="permanent">永久</option>
             <option value="custom">自定义时间</option>
           </select>
-          <div id="pin-expire-custom" style="display:none;margin-top:6px">
+          <div id="pin-expire-custom" style="display:none;margin-top:6px;width:100%;min-width:0;flex:1;box-sizing:border-box">
             <input type="datetime-local" id="pin-expire-custom-input" style="width:100%;box-sizing:border-box">
           </div>
           <input type="hidden" name="pin_expire_at" id="pin-expire-at">
@@ -284,6 +284,27 @@ document.getElementById('btn-toggle-preview').addEventListener('click', function
 mdTa.addEventListener('input', updatePreview);
 updatePreview();
 
+// 置顶选项联动：勾选置顶后显示置顶时长
+(function() {
+  var isTop = document.querySelector('input[name="is_top"]');
+  var row = document.getElementById('pin-expire-row');
+  if (!isTop || !row) return;
+
+  function sync() {
+    row.style.display = isTop.checked ? 'block' : 'none';
+  }
+  isTop.addEventListener('change', function() {
+    sync();
+    if (!isTop.checked) {
+      // 取消置顶时清除置顶时长
+      var hidden = document.getElementById('pin-expire-at');
+      if (hidden) hidden.value = '';
+    }
+  });
+  // 初始状态：未勾选则隐藏
+  if (!isTop.checked) row.style.display = 'none';
+})();
+
 // 置顶时间下拉框
 function onPinExpireChange() {
   var sel = document.getElementById('pin-expire-select');
@@ -297,24 +318,15 @@ function onPinExpireChange() {
   var customInput = document.getElementById('pin-expire-custom-input');
   var savedExpire = row.getAttribute('data-expire');
 
-  // 编辑时预选对应选项
+  // 有已保存的过期时间，直接显示自定义时间（不反推，避免误差）
   if (savedExpire) {
-    var now = new Date();
-    var diffDays = 0;
-    // 计算与当前时间的差值（天）
-    // 简单的预选逻辑：匹配 3/5/7 天，否则选自定义
-    var expireDate = new Date(savedExpire.replace('T', ' '));
-    var diffMs = expireDate - now;
-    if (diffMs > 0) {
-      diffDays = Math.round(diffMs / (24 * 60 * 60 * 1000));
-      if (diffDays === 3) sel.value = '3d';
-      else if (diffDays === 5) sel.value = '5d';
-      else if (diffDays === 7) sel.value = '7d';
-      else { sel.value = 'custom'; customInput.value = savedExpire; }
-    } else {
-      sel.value = 'permanent';
-    }
+    sel.value = 'custom';
+    customInput.value = savedExpire;
+    onPinExpireChange();
+    return;
   }
+  // 无保存时间，默认显示"永久"而不是"3天"
+  sel.value = 'permanent';
   onPinExpireChange();
 
   // 表单提交时计算实际值

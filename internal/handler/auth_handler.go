@@ -31,6 +31,9 @@ func (h *Handler) LoginSubmit() gin.HandlerFunc {
 		username := strings.TrimSpace(c.PostForm("username"))
 		password := c.PostForm("password")
 		next := c.DefaultPostForm("next", "/")
+		if next == "" || next[0] != '/' || strings.Contains(next, "//") || strings.Contains(next, "..") {
+			next = "/"
+		}
 		u, err := service.Authenticate(h.DB, username, password)
 		if err != nil {
 			middleware.RecordLoginFail(c.ClientIP())

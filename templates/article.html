@@ -41,7 +41,15 @@
         </button>
       </div>
       {{ end }}
-      <h1>{{ .Article.Title }}</h1>
+      <div class="article-title-row">
+        <h1>{{ .Article.Title }}</h1>
+        {{ if .TOC }}
+        <div class="toc-toggle-wrap">
+          <button class="toc-toggle-btn" id="toc-toggle-btn" type="button"><i class="fa fa-list"></i> 目录</button>
+          <div class="mobile-toc-dropdown" id="mobile-toc-dropdown"></div>
+        </div>
+        {{ end }}
+      </div>
       <div class="meta">
         {{ if .Article.Author }}
         <span class="article-author">
@@ -55,7 +63,7 @@
         <span>{{ formatTime .Article.CreatedAt }}</span><span class="dot">·</span>
         <span>{{ wordCount .Article.ContentMD }} 字</span><span class="dot">·</span>
         <span>浏览 {{ .Article.ViewCount }}</span><span class="dot">·</span>
-        <span>点赞 <span id="like-count">{{ .Article.LikeCount }}</span></span><span class="dot">·</span>
+        <span>点赞 <span class="like-count-meta">{{ .Article.LikeCount }}</span></span><span class="dot">·</span>
         <span>评论 {{ .Article.CommentCount }}</span>
         {{ range .Article.Tags }}<a class="tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
       </div>
@@ -81,8 +89,23 @@
       </div>
     </article>
 
+<div class="qr-modal" id="qr-modal">
+  <div class="qr-modal-content">
+    <button class="qr-modal-close" onclick="closeQR()">&times;</button>
+    <p class="qr-modal-title">微信扫码分享</p>
+    <div class="qr-modal-img" id="qr-modal-img"></div>
+    <p class="qr-modal-url" id="qr-modal-url"></p>
+  </div>
+</div>
+
     <section class="card" id="comments">
-      <h2>评论（{{ .CommentCount }}）</h2>
+      <h2 style="display:flex;align-items:center;gap:12px">
+        评论（{{ .CommentCount }}）
+        <div style="display:flex;gap:4px;margin-left:auto;font-size:13px">
+          <a href="?sort=new" class="comment-sort {{ if eq .SortOrder "new" }}active{{ end }}">最新</a>
+          <a href="?sort=hot" class="comment-sort {{ if eq .SortOrder "hot" }}active{{ end }}">热门</a>
+        </div>
+      </h2>
       {{ if .Article.PinLocked }}
       <p class="muted">此文章已锁定，暂不支持评论。</p>
       {{ else if .CurrentUser }}
@@ -111,6 +134,16 @@
             <span class="reply-at">回复：@{{ if .Comment.Parent.User }}{{ .Comment.Parent.User.Nickname }}{{ end }}</span>
             {{ end }}
             <div class="comment-body">{{ .Comment.Content }}</div>
+            <div class="comment-actions">
+              <button class="comment-like-btn {{ if index $.CommentLiked .Comment.ID }}liked{{ end }}"
+                      onclick="likeComment({{ .Comment.ID }}, this)"
+                      data-liked="{{ if index $.CommentLiked .Comment.ID }}true{{ else }}false{{ end }}">
+                <i class="fa {{ if index $.CommentLiked .Comment.ID }}fa-heart{{ else }}fa-heart-o{{ end }}"></i> <span class="comment-like-count">{{ .Comment.LikeCount }}</span>
+              </button>
+              {{ if and $.CurrentUser (ne $.CurrentUser.ID .Comment.UserID) }}
+              <span class="comment-report-trigger" onclick="showReportModal({{ .Comment.ID }})">举报</span>
+              {{ end }}
+            </div>
             {{ if $.CurrentUser }}
             <form class="reply-form" id="reply-form-{{ .Comment.ID }}" action="/article/{{ $.Article.ID }}/comment" method="post" style="display:none">
               <input type="hidden" name="parent_id" value="{{ .Comment.ID }}">
@@ -269,6 +302,36 @@ enhanceCodeBlocks(document);
   });
 })();
 
+// 移动端目录切换
+(function(){
+  var btn=document.getElementById('toc-toggle-btn');
+  var dropdown=document.getElementById('mobile-toc-dropdown');
+  var toc=document.getElementById('article-toc');
+  if(!btn||!dropdown||!toc)return;
+  var ol=toc.querySelector('ol');
+  if(!ol)return;
+  dropdown.innerHTML='';
+  var clone=ol.cloneNode(true);
+  dropdown.appendChild(clone);
+  btn.addEventListener('click',function(e){
+    e.stopPropagation();
+    var isActive=dropdown.classList.toggle('is-show');
+    btn.classList.toggle('is-active', isActive);
+    var icon=btn.querySelector('i');
+    if(icon){
+      icon.className=isActive?'fa fa-times':'fa fa-list';
+    }
+  });
+  document.addEventListener('click',function(e){
+    if(!dropdown.contains(e.target)&&!btn.contains(e.target)){
+      dropdown.classList.remove('is-show');
+      btn.classList.remove('is-active');
+      var icon=btn.querySelector('i');
+      if(icon) icon.className='fa fa-list';
+    }
+  });
+})();
+
 function toggleSub(btn){
   var isSub=btn.getAttribute('data-subscribed')==='true';
   var url=isSub?'/unsubscribe':'/subscribe';
@@ -415,6 +478,119 @@ function generateAIReview(articleId, el){
     });
 }
 
+// 评论点赞
+function likeComment(commentID, btn){
+  var liked = btn.getAttribute('data-liked') === 'true';
+  var fd = new FormData();
+  fetch('/comment/'+commentID+'/like', { method:'POST', body:fd })
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.code === 0){
+        if(d.data.liked){
+          btn.classList.add('liked');
+          btn.querySelector('i').className='fa fa-heart';
+          btn.querySelector('span').textContent = d.data.like_count;
+          btn.setAttribute('data-liked', 'true');
+        } else {
+          btn.classList.remove('liked');
+          btn.querySelector('i').className='fa fa-heart-o';
+          btn.querySelector('span').textContent = d.data.like_count;
+          btn.setAttribute('data-liked', 'false');
+        }
+      } else if(d.code === 401){
+        showToast('请先登录','warning');
+      }
+    });
+}
+// 举报模态框
+function showReportModal(commentID){
+  var overlay=document.createElement('div');
+  overlay.className='modal-overlay';
+  overlay.innerHTML='<div class="modal-box" style="max-width:420px">'
+    +'<div class="modal-title warning"><i class="fa fa-exclamation-triangle"></i>举报评论</div>'
+    +'<div style="padding:0 0 16px">'
+    +'<p style="margin:0 0 12px;font-size:14px;color:var(--text-secondary)">请填写举报理由，管理员会尽快处理。</p>'
+    +'<textarea id="report-reason" placeholder="举报理由…" style="width:100%;min-height:80px;padding:10px 12px;border:1px solid var(--card-border);border-radius:8px;font-size:14px;box-sizing:border-box;outline:none;resize:vertical;background:var(--card);color:var(--text)"></textarea>'
+    +'</div>'
+    +'<div class="modal-actions" style="padding:0 0 4px;display:flex;justify-content:flex-end;gap:10px">'
+    +'<button class="btn" id="modal-cancel">取消</button>'
+    +'<button class="btn primary" id="modal-confirm">提交举报</button>'
+    +'</div></div>';
+  document.body.appendChild(overlay);
+  requestAnimationFrame(function(){overlay.classList.add('show');});
+  var textarea=overlay.querySelector('#report-reason');
+  setTimeout(function(){textarea.focus();},100);
+  function close(){
+    overlay.classList.remove('show');
+    setTimeout(function(){overlay.remove();},200);
+  }
+  overlay.querySelector('#modal-cancel').addEventListener('click',close);
+  overlay.querySelector('#modal-confirm').addEventListener('click',function(){
+    var reason=textarea.value.trim();
+    if(!reason){showToast('请填写举报理由','warning');return;}
+    var fd=new FormData();
+    fd.append('reason',reason);
+    fetch('/comment/'+commentID+'/report',{method:'POST',body:fd})
+      .then(function(r){return r.json();})
+      .then(function(d){
+        if(d.code===0){showToast('已提交举报','success');close();}
+        else if(d.code===1){showToast(d.msg,'info');close();}
+        else if(d.msg){showToast(d.msg,'warning');}
+      });
+  });
+  textarea.addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){overlay.querySelector('#modal-confirm').click();}});
+  overlay.addEventListener('click',function(e){if(e.target===overlay)close();});
+}
+
+// 分享功能
+function shareTo(type){
+  var url = encodeURIComponent(window.location.href);
+  var title = encodeURIComponent(document.title);
+  switch(type){
+    case "weibo":
+      window.open("https://service.weibo.com/share/share.php?url="+url+"&title="+title, "_blank", "width=600,height=500");
+      break;
+    case "twitter":
+      window.open("https://twitter.com/intent/tweet?url="+url+"&text="+title, "_blank", "width=600,height=400");
+      break;
+    case "copy":
+      var inp = document.createElement("input");
+      inp.value = window.location.href;
+      inp.style.position = "fixed"; inp.style.left = "-9999px";
+      document.body.appendChild(inp);
+      inp.select();
+      try{ document.execCommand("copy"); showToast("链接已复制", "success"); }
+      catch(e){ showToast("复制失败", "error"); }
+      document.body.removeChild(inp);
+      break;
+  }
+}
+function shareWechat(){
+  var url = window.location.href;
+  var qr = document.getElementById("qr-modal-img");
+  qr.innerHTML = "";
+  var img = document.createElement("img");
+  img.src = "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" + encodeURIComponent(url);
+  img.alt = "QR Code";
+  qr.appendChild(img);
+  document.getElementById("qr-modal-url").textContent = url;
+  document.getElementById("qr-modal").classList.add("show");
+}
+function closeQR(){
+  document.getElementById("qr-modal").classList.remove("show");
+}
+// 分享按钮点击事件
+(function(){
+  document.querySelectorAll(".share-btn").forEach(function(btn){
+    btn.addEventListener("click", function(e){
+      e.preventDefault();
+      var type = this.getAttribute("data-share");
+      if(type === "wechat") shareWechat();
+      else shareTo(type);
+    });
+  });
+})();
+
 // 阅读进度条
 (function(){
   var bar=document.getElementById('progress-bar');
@@ -436,28 +612,7 @@ function generateAIReview(articleId, el){
   window.addEventListener('scroll',toggle,{passive:true});
 })();
 
-// 图片点击放大预览（事件委托，更可靠）
-(function(){
-  var lb=document.createElement('div');
-  lb.className='img-lightbox';
-  lb.innerHTML='<button class="img-lightbox-close">&times;</button><img class="img-lightbox-img">';
-  document.body.appendChild(lb);
-  var lbImg=lb.querySelector('.img-lightbox-img');
-  function closeLb(){lb.classList.remove('show');lbImg.src='';}
-  lb.addEventListener('click',function(e){if(e.target===lb)closeLb();});
-  lb.querySelector('.img-lightbox-close').addEventListener('click',closeLb);
-  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLb();});
-  // 事件委托：监听 body 上的 click，判断 target 是否为 markdown-body 内的 img
-  document.body.addEventListener('click',function(e){
-    var img=e.target;
-    if(img.tagName!=='IMG')return;
-    if(!img.closest('.markdown-body'))return;
-    e.preventDefault();
-    e.stopPropagation();
-    lbImg.src=img.src;
-    lb.classList.add('show');
-  },true);
-})();
+// 图片点击放大预览：已从 app.js 全局加载，此处不再重复定义
 </script>
 
 {{ template "foot" . }}

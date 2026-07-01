@@ -347,6 +347,28 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  // 图片点击放大预览（事件委托，所有页面生效）
+  (function(){
+    var lb=document.createElement('div');
+    lb.className='img-lightbox';
+    lb.innerHTML='<button class="img-lightbox-close">&times;</button><img class="img-lightbox-img">';
+    document.body.appendChild(lb);
+    var lbImg=lb.querySelector('.img-lightbox-img');
+    function closeLb(){lb.classList.remove('show');lbImg.src='';}
+    lb.addEventListener('click',function(e){if(e.target===lb)closeLb();});
+    lb.querySelector('.img-lightbox-close').addEventListener('click',closeLb);
+    document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLb();});
+    document.body.addEventListener('click',function(e){
+      var img=e.target;
+      if(img.tagName!=='IMG')return;
+      if(!img.closest('.markdown-body'))return;
+      e.preventDefault();
+      e.stopPropagation();
+      lbImg.src=img.src;
+      lb.classList.add('show');
+    },true);
+  })();
+
   // 当前导航高亮
   var path = location.pathname;
   var navItems = document.querySelectorAll('.nav-links > a');

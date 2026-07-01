@@ -54,6 +54,8 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 		&model.SiteSetting{},
 		&model.OperationLog{},
 		&model.ArticleLike{},
+		&model.CommentLike{},
+		&model.CommentReport{},
 		&model.VisitorStats{},
 		&model.VisitorLog{},
 		&model.Subscription{},

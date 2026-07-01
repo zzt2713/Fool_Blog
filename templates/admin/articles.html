@@ -89,6 +89,9 @@ function togglePin(id, field, value, btn) {
       if (d.ok) {
         btn.classList.toggle('active');
         showToast('已更新', 'success');
+        if (field === 'is_top') {
+          togglePinExpireRow(id, value === 1);
+        }
         var newValue = value ? 0 : 1;
         btn.setAttribute('onclick', "togglePin(" + id + ",'" + field + "'," + newValue + ",this)");
       } else {
@@ -141,25 +144,32 @@ function formatDT(d) {
   var min = ('0' + d.getMinutes()).slice(-2);
   return y + '-' + m + '-' + dd + 'T' + h + ':' + min;
 }
+function togglePinExpireRow(id, show) {
+  var sel = document.querySelector('.pin-expire-select[data-id="' + id + '"]');
+  var custom = document.querySelector('.pin-expire-custom[data-id="' + id + '"]');
+  if (sel) sel.style.display = show ? '' : 'none';
+  if (custom) custom.style.display = 'none';
+  if (sel && show) { sel.value = 'permanent'; }
+}
 // init pin expire selects
 document.querySelectorAll('.pin-expire-select').forEach(function(sel) {
   var expire = sel.getAttribute('data-expire');
   if (!expire) { sel.value = 'permanent'; return; }
-  var now = new Date();
-  var expireDate = new Date(expire.replace('T', ' '));
-  var diffMs = expireDate - now;
-  if (diffMs > 0) {
-    var diffDays = Math.round(diffMs / (24 * 60 * 60 * 1000));
-    if (diffDays <= 3) sel.value = '3d';
-    else if (diffDays <= 5) sel.value = '5d';
-    else if (diffDays <= 7) sel.value = '7d';
-    else {
-      sel.value = 'custom';
-      var ci = document.querySelector('.pin-expire-custom[data-id="' + sel.getAttribute('data-id') + '"]');
-      if (ci) { ci.value = expire; ci.style.display = ''; }
-    }
-  } else {
-    sel.value = 'permanent';
+  // 有已保存时间，直接显示自定义（不反推）
+  sel.value = 'custom';
+  var ci = document.querySelector('.pin-expire-custom[data-id="' + sel.getAttribute('data-id') + '"]');
+  if (ci) { ci.value = expire; ci.style.display = ''; }
+});
+
+// 未置顶时隐藏置顶时间下拉框
+document.querySelectorAll('.pin-controls').forEach(function(pc) {
+  var isTopBtn = pc.querySelector('.pin-toggle[title="置顶"]');
+  var sel = pc.querySelector('.pin-expire-select');
+  var custom = pc.querySelector('.pin-expire-custom');
+  if (!isTopBtn || !sel) return;
+  if (!isTopBtn.classList.contains('active')) {
+    sel.style.display = 'none';
+    if (custom) custom.style.display = 'none';
   }
 });
 

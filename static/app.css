@@ -79,11 +79,10 @@
 }
 .hero-scroll-hint {
   position: absolute; bottom: clamp(18px, 4vh, 34px); left: 50%;
-  width: 48px; height: 48px; transform: translateX(-50%);
+  transform: translateX(-50%);
   display: flex; align-items: center; justify-content: center;
   text-align: center;
   cursor: pointer; z-index: 10;
-  border-radius: 50%;
 }
 .hero-scroll-hint i {
   font-size: 28px; color: var(--text-secondary);
@@ -99,6 +98,15 @@
   0%,100% { transform: translateY(0); }
   50% { transform: translateY(8px); }
 }
+@media (prefers-reduced-motion: reduce) {
+  .hero-icon, .hero-scroll-hint i { animation: none; }
+  .auth-card.is-submitting { animation: none; }
+  .auth-card.is-submitting::after { animation: none; }
+  .auth-submit.is-loading::after { animation: none; }
+  .auth-overlay { animation: none; }
+  .auth-overlay-spinner { animation: none; }
+  .ms-toast-burn { animation: none; }
+}
 .home-main-content {
   display: flex; flex-direction: column; gap: 24px;
 }
@@ -107,7 +115,7 @@
 }
 html.dark .hero-icon { color: #60a5fa; }
 html.dark .hero-title { color: #f9fafb; }
-html.dark .hero-scroll-hint { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.1); color: #9ca3af; }
+html.dark .hero-scroll-hint {  border-color: rgba(255,255,255,0.1); color: #9ca3af; }
 
 html.dark {
   --bg: #111827;
@@ -138,6 +146,7 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  transition: background 0.3s ease, color 0.3s ease;
 }
 img { display: block; max-width: 100%; }
 a { color: var(--primary); text-decoration: none; transition: color 0.15s; }
@@ -150,14 +159,15 @@ hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
 
 /* ---------- 顶部导航 ---------- */
 .site-header {
-  background: rgba(255,255,255,0.8);
+  background: rgba(255,255,255,0.55);
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   border-bottom: 1px solid rgba(0,0,0,0.06);
   position: sticky; top: 0; z-index: 100;
+  transition: background 0.3s ease, border-color 0.3s ease;
 }
 html.dark .site-header {
-  background: rgba(17,24,39,0.88);
+  background: rgba(17,24,39,0.6);
   border-bottom-color: rgba(255,255,255,0.08);
 }
 .nav {
@@ -362,6 +372,10 @@ html.dark .site-header {
   .card.narrow {
     min-width: 0; width: 100%; margin: 24px auto; padding: 28px 20px;
   }
+  .comment-item { padding: 14px 16px; gap: 12px; }
+  .comment-avatar { width: 36px; height: 36px; }
+  .comment-head { flex-wrap: wrap; gap: 6px; }
+  .comment-head .muted { font-size: 12px; }
 }
 
 /* ---------- 公告文章 ---------- */
@@ -423,7 +437,7 @@ html.dark .announcement-article:hover {
 .article-list { list-style: none; padding: 0; margin: 0; }
 .article-item {
   position: relative;
-  padding: 22px 24px; margin-bottom: 12px;
+  padding: 22px 24px; margin-bottom: 16px;
   border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
   background: var(--card-solid);
@@ -750,6 +764,39 @@ html.dark .article-item.pinned {
 @media (max-width: 1100px) {
   .article-toc { display: none; }
 }
+.article-title-row { display: flex; align-items: flex-start; gap: 12px; position: relative; }
+.article-title-row h1 { margin-right: auto; }
+.toc-toggle-wrap { position: relative; flex-shrink: 0; }
+.toc-toggle-btn {
+  display: none; flex-shrink: 0; margin-top: 6px;
+  background: var(--card-solid); border: 1px solid var(--card-border);
+  color: var(--text-secondary); border-radius: 8px;
+  padding: 6px 14px; font-size: 13px; font-weight: 500;
+  cursor: pointer; align-items: center; gap: 6px;
+}
+.toc-toggle-btn i { font-size: 14px; }
+.toc-toggle-btn:hover { border-color: var(--primary); color: var(--primary); }
+.toc-toggle-btn.is-active { background: var(--primary); color: #fff; border-color: var(--primary); }
+@media (max-width: 1100px) {
+  .toc-toggle-btn { display: inline-flex; }
+}
+.mobile-toc-dropdown {
+  display: none; position: absolute; top: 100%; right: 0;
+  background: var(--card-solid); border: 1px solid var(--card-border);
+  border-radius: 8px; padding: 12px 16px; max-height: 60vh;
+  overflow-y: auto; z-index: 50; box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+  margin-top: 8px; min-width: 240px; max-width: 320px;
+}
+.mobile-toc-dropdown.is-show { display: block; }
+.mobile-toc-dropdown ol { list-style: none; padding: 0; margin: 0; }
+.mobile-toc-dropdown ol ol { padding-left: 16px; }
+.mobile-toc-dropdown li { padding: 4px 0; }
+.mobile-toc-dropdown a {
+  color: var(--text-secondary); text-decoration: none;
+  font-size: 14px; transition: color 0.15s; display: block;
+}
+.mobile-toc-dropdown a:hover { color: var(--primary); }
+.mobile-toc-dropdown li.active a { color: var(--primary); font-weight: 500; }
 
 /* Markdown 正文 (orangeheart 主题适配) */
 .markdown-body {
@@ -805,6 +852,10 @@ html.dark .article-item.pinned {
   border: 1px solid #d8dee4; position: relative;
   text-shadow: none;
 }
+.markdown-body pre::-webkit-scrollbar { height: 4px; }
+.markdown-body pre::-webkit-scrollbar-track { background: transparent; }
+.markdown-body pre::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); border-radius: 2px; }
+html.dark .markdown-body pre::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); }
 html.dark .markdown-body pre {
   background: #0f172a; color: #e2e8f0;
   border-color: #334155;
@@ -867,17 +918,66 @@ html.dark .code-copy-btn:focus-visible {
 }
 
 /* ---------- 点赞 ---------- */
-.actions { max-width: 780px; margin: 28px auto 0; display: flex; gap: 10px; }
+.actions { max-width: 780px; margin: 28px auto 0; display: flex; align-items: center; gap: 12px; }
 #like-btn {
   background: var(--primary); color: #fff; border: none;
-  padding: 6px 18px; border-radius: 6px;
+  min-height: 32px; padding: 6px 18px; border-radius: 6px;
   font-size: 13px; font-weight: 500;
   transition: opacity 0.15s; cursor: pointer;
 }
 #like-btn:hover { opacity: 0.85; }
 #like-btn:disabled { background: var(--danger); cursor: default; opacity: 0.8; }
 
-/* ---------- 浮动按钮 ---------- */
+/* ---------- 分享按钮 ---------- */
+.share-buttons {
+  display: flex; align-items: center; gap: 6px;
+  margin-left: auto; padding-left: 16px;
+  border-left: 1px solid var(--border);
+}
+html.dark .share-buttons { border-left-color: rgba(255,255,255,0.1); }
+.share-label { color: var(--muted); font-size: 13px; }
+.share-btn {
+  width: 32px; height: 32px; border-radius: 50%;
+  border: 1px solid var(--border); background: transparent;
+  color: var(--muted); cursor: pointer; display: flex;
+  align-items: center; justify-content: center;
+  font-size: 14px; transition: all 0.15s;
+}
+.share-btn:hover {
+  background: var(--primary); color: #fff; border-color: var(--primary);
+}
+.share-btn[data-share="wechat"]:hover { background: #07c160; border-color: #07c160; }
+.share-btn[data-share="weibo"]:hover { background: #ff8200; border-color: #ff8200; }
+.share-btn[data-share="twitter"]:hover { background: #1da1f2; border-color: #1da1f2; }
+.share-btn[data-share="copy"]:hover { background: #6b7280; border-color: #6b7280; }
+html.dark .share-btn { border-color: rgba(255,255,255,0.15); color: #9ca3af; }
+html.dark .share-btn:hover { color: #fff; }
+
+/* ---------- QR 模态框 ---------- */
+.qr-modal {
+  display: none; position: fixed; inset: 0; z-index: 9999;
+  background: rgba(0,0,0,0.5);
+  align-items: center; justify-content: center;
+}
+.qr-modal.show { display: flex; }
+.qr-modal-content {
+  background: #fff; border-radius: 12px; padding: 32px;
+  text-align: center; position: relative; max-width: 300px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+}
+html.dark .qr-modal-content { background: #1f2937; }
+.qr-modal-close {
+  position: absolute; top: 8px; right: 12px;
+  background: none; border: none; font-size: 22px;
+  cursor: pointer; color: #999; line-height: 1;
+}
+.qr-modal-close:hover { color: #333; }
+html.dark .qr-modal-close:hover { color: #f9fafb; }
+.qr-modal-title { font-size: 16px; font-weight: 600; margin: 0 0 16px; }
+.qr-modal-img { margin-bottom: 12px; }
+.qr-modal-img img { width: 200px; height: 200px; border-radius: 8px; }
+.qr-modal-url { font-size: 12px; color: #999; word-break: break-all; }
+html.dark .qr-modal-url { color: #9ca3af; }
 #float-actions {
   position: fixed; bottom: 40px; right: 30px; z-index: 999;
   display: flex; flex-direction: column; gap: 10px;
@@ -953,6 +1053,61 @@ html.dark .comment-badge-admin { background: rgba(96,165,250,0.12); color: #60a5
 html.dark .comment-badge-super { background: rgba(250,204,21,0.12); color: #facc15; border-color: rgba(250,204,21,0.2); }
 html.dark .comment-badge-user { background: rgba(156,163,175,0.1); color: #9ca3af; border-color: rgba(156,163,175,0.15); }
 .comment-body { white-space: pre-wrap; color: var(--text-secondary); font-size: 14px; line-height: 1.7; }
+.comment-actions { display: flex; gap: 12px; margin-top: 8px; align-items: center; }
+.comment-like-btn {
+  background: none; border: none; color: var(--text-secondary);
+  font-size: 12px; cursor: pointer; padding: 0;
+  display: inline-flex; align-items: center; gap: 4px;
+  transition: color 0.15s;
+}
+.comment-like-btn:hover { color: #dc2626; }
+.comment-like-btn.liked { color: #dc2626; }
+.comment-like-btn .fa-heart { color: #dc2626; }
+.comment-report-trigger {
+  background: none; border: none; color: var(--text-secondary);
+  font-size: 12px; cursor: pointer; padding: 0; opacity: 0.7;
+}
+.comment-report-trigger:hover { color: #dc2626; opacity: 1; }
+
+/* ---------- 模态框 ---------- */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 10000;
+  background: rgba(0,0,0,0.5); backdrop-filter: blur(4px);
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; transition: opacity 0.2s ease;
+}
+.modal-overlay.show { opacity: 1; }
+.modal-box {
+  background: var(--card-solid); border-radius: var(--radius-lg);
+  padding: 28px 32px; min-width: 360px; max-width: 420px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+  transform: scale(0.9); transition: transform 0.2s ease;
+}
+.modal-overlay.show .modal-box { transform: scale(1); }
+.modal-title {
+  font-size: 17px; font-weight: 700; color: var(--text);
+  margin: 0 0 12px; display: flex; align-items: center; gap: 10px;
+}
+.modal-title.warning i { color: #f59e0b; }
+.modal-title.danger i { color: #dc2626; }
+.modal-title.info i { color: #3b82f6; }
+.modal-msg { margin: 0 0 20px; font-size: 14px; color: var(--text-secondary); line-height: 1.6; }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.modal-actions .btn {
+  padding: 8px 20px; border-radius: 8px; font-size: 14px; font-weight: 500;
+  border: 1px solid var(--border); background: var(--card-solid); color: var(--text);
+  cursor: pointer; transition: all 0.15s;
+}
+.modal-actions .btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+.modal-actions .btn.danger { background: #dc2626; color: #fff; border-color: #dc2626; }
+.modal-actions .btn:hover { opacity: 0.85; }
+.comment-sort {
+  background: none; border: none; color: var(--text-secondary);
+  font-size: 13px; cursor: pointer; padding: 2px 8px;
+  border-radius: 4px; text-decoration: none; transition: all 0.15s;
+}
+.comment-sort:hover { color: var(--primary); }
+.comment-sort.active { color: var(--primary); font-weight: 500; }
 .reply-btn { background: none; border: none; color: var(--primary); font-size: 12px; cursor: pointer; padding: 0; margin-left: 6px; }
 .reply-btn:hover { text-decoration: underline; }
 .reply-at { color: var(--primary); font-size: 12px; margin-bottom: 4px; display: inline-block; }
@@ -1155,12 +1310,7 @@ html.dark .ms-toast-close:hover { color: #d1d5db; }
 .social-bilibili:hover { background: #ec6090; color: #fff; }
 .social-csdn { background: #fc5531; color: #fff; }
 .social-csdn:hover { background: #e04a2a; color: #fff; }
-html.dark .social-github { background: #333; }
-html.dark .social-github:hover { background: #444; }
-html.dark .social-bilibili { background: #c4567a; }
-html.dark .social-bilibili:hover { background: #d4668a; }
-html.dark .social-csdn { background: #c44428; }
-html.dark .social-csdn:hover { background: #d45438; }
+html.dark .social-link { color: #fff !important; }
 
 /* ---------- 背景颜色选择器 ---------- */
 #color-picker {

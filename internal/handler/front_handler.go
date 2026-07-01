@@ -124,9 +124,25 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 
 		toc := service.ExtractTOC(article.ContentHTML)
 
+		sortOrder := c.DefaultQuery("sort", "new") // new 或 hot
+
 		var comments []model.Comment
-		h.DB.Preload("User").Preload("Parent.User").Where("article_id = ? AND status = ?", article.ID, model.CommentStatusNormal).
-			Order("created_at ASC").Find(&comments)
+		if sortOrder == "hot" {
+			h.DB.Preload("User").Preload("Parent.User").Where("article_id = ? AND status = ?", article.ID, model.CommentStatusNormal).
+				Order("like_count DESC, created_at DESC").Find(&comments)
+		} else {
+			h.DB.Preload("User").Preload("Parent.User").Where("article_id = ? AND status = ?", article.ID, model.CommentStatusNormal).
+				Order("created_at ASC").Find(&comments)
+		}
+		// 加载当前用户对每条评论的点赞状态
+		commentLikedMap := make(map[uint]bool)
+		if u := middleware.CurrentUser(c); u != nil {
+			var likedIDs []uint
+			h.DB.Model(&model.CommentLike{}).Where("user_id = ?", u.ID).Pluck("comment_id", &likedIDs)
+			for _, id := range likedIDs {
+				commentLikedMap[id] = true
+			}
+		}
 
 		// 构建评论树，展平为带深度的列表
 		type CommentItem struct {
@@ -194,6 +210,8 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 				"TOC":           toc,
 				"CommentItems":  flatList,
 				"CommentCount":  len(comments),
+				"CommentLiked":  commentLikedMap,
+				"SortOrder":     sortOrder,
 				"Liked":         liked,
 				"Subscribed":    subscribed,
 				"AIReviewHTML":    aiReviewHTML,
@@ -215,7 +233,7 @@ func (h *Handler) Search() gin.HandlerFunc {
 		var articles []model.Article
 		var total int64
 		if q != "" {
-			like := "%" + q + "%"
+			like := "%" + strings.NewReplacer("%", `\%`, "_", `\_`).Replace(q) + "%"
 			subTag := h.DB.Table("article_tags at").
 				Select("at.article_id").
 				Joins("JOIN tags t ON t.id = at.tag_id").
@@ -485,6 +503,74 @@ func (h *Handler) PostComment() gin.HandlerFunc {
 		h.DB.Create(cm)
 		h.DB.Model(&a).UpdateColumn("comment_count", a.CommentCount+1)
 		respond(200, gin.H{"ok": true, "msg": "评论发表成功"})
+	}
+}
+
+// LikeComment 评论点赞（每用户一次）
+func (h *Handler) LikeComment() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u := middleware.CurrentUser(c)
+		if u == nil {
+			c.JSON(http.StatusOK, gin.H{"code": 401, "msg": "请先登录"})
+			return
+		}
+		commentID := c.Param("comment_id")
+		var cm model.Comment
+		if err := h.DB.First(&cm, commentID).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 404, "msg": "评论不存在"})
+			return
+		}
+		var count int64
+		h.DB.Model(&model.CommentLike{}).Where("comment_id = ? AND user_id = ?", commentID, u.ID).Count(&count)
+		if count > 0 {
+			h.DB.Delete(&model.CommentLike{}, "comment_id = ? AND user_id = ?", commentID, u.ID)
+			var realCount int64
+			h.DB.Model(&model.CommentLike{}).Where("comment_id = ?", commentID).Count(&realCount)
+			h.DB.Model(&cm).UpdateColumn("like_count", int(realCount))
+			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"like_count": int(realCount), "liked": false}})
+			return
+		}
+		h.DB.Create(&model.CommentLike{CommentID: cm.ID, UserID: u.ID})
+		var realCount int64
+		h.DB.Model(&model.CommentLike{}).Where("comment_id = ?", commentID).Count(&realCount)
+		h.DB.Model(&cm).UpdateColumn("like_count", int(realCount))
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"like_count": int(realCount), "liked": true}})
+	}
+}
+
+// ReportComment 举报评论
+func (h *Handler) ReportComment() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u := middleware.CurrentUser(c)
+		if u == nil {
+			c.JSON(http.StatusOK, gin.H{"code": 401, "msg": "请先登录"})
+			return
+		}
+		commentID := c.Param("comment_id")
+		var cm model.Comment
+		if err := h.DB.First(&cm, commentID).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 404, "msg": "评论不存在"})
+			return
+		}
+		reason := strings.TrimSpace(c.PostForm("reason"))
+		if reason == "" {
+			c.JSON(http.StatusOK, gin.H{"code": 400, "msg": "请填写举报理由"})
+			return
+		}
+		var existingReport model.CommentReport
+		err := h.DB.Where("comment_id = ? AND user_id = ? AND status = ?", commentID, u.ID, 0).First(&existingReport).Error
+		if err == nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "你已经举报过了"})
+			return
+		}
+		report := &model.CommentReport{
+			CommentID: cm.ID,
+			UserID:    u.ID,
+			Reason:    reason,
+			Status:    0,
+		}
+		h.DB.Create(report)
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已提交举报"})
 	}
 }
 

@@ -7,8 +7,9 @@ import (
 )
 
 type AppConfig struct {
-	Addr string `yaml:"addr"`
-	Name string `yaml:"name"`
+	Addr   string `yaml:"addr"`
+	Name   string `yaml:"name"`
+	Domain string `yaml:"domain"`
 }
 
 type DatabaseConfig struct {
