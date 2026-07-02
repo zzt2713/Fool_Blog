@@ -147,6 +147,8 @@ func main() {
 	r.GET("/tag/:id", h.TagDetail())
 	r.GET("/archive", h.Archive())
 	r.GET("/about", h.About())
+	r.GET("/guestbook", h.Guestbook())
+	r.POST("/guestbook", middleware.AuthRequired(), h.Guestbook())
 	r.POST("/article/:id/like", h.LikeArticle())
 	r.POST("/article/:id/comment", middleware.AuthRequired(), h.PostComment())
 	r.POST("/comment/:comment_id/like", middleware.AuthRequired(), h.LikeComment())
@@ -203,6 +205,9 @@ func main() {
 
 		admin.GET("/comments", h.AdminComments())
 		admin.POST("/comments/:id/delete", h.AdminCommentDelete())
+
+		admin.GET("/messages", h.AdminMessages())
+		admin.POST("/messages/:id/delete", h.AdminMessageDelete())
 
 		admin.GET("/subscriptions", h.AdminSubscriptions())
 		admin.POST("/subscriptions/:id/delete", h.AdminSubscriptionDelete())

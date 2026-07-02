@@ -26,7 +26,7 @@
 {{ end }}
 <link rel="icon" type="image/jpeg" href="/static/favicon.jpg">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
-<link rel="stylesheet" href="/static/app.css?v=43">
+<link rel="stylesheet" href="/static/app.css?v=55">
 <link rel="stylesheet" href="/static/chroma-light.css">
 <link rel="stylesheet" href="/static/chroma-dark.css">
 <script>
@@ -175,6 +175,7 @@ function applyWallpaper(url){
       <a href="/tags"><i class="fa fa-tags"></i> 标签</a>
       <a href="/search"><i class="fa fa-search"></i> 搜索</a>
       <a href="/about"><i class="fa fa-user"></i> 关于</a>
+	      <a href="/guestbook"><i class="fa fa-commenting-o"></i> 留言板</a>
       {{ if .CurrentUser }}
         {{ if .CurrentUser.IsAdmin }}<a class="btn-mini" href="/admin"><i class="fa fa-cog"></i> 后台</a>{{ end }}
         <a href="/me" class="user-chip">
@@ -241,7 +242,7 @@ function applyWallpaper(url){
     </p>
   </div>
 </footer>
-<script src="/static/app.js?v=16" defer></script>
+<script src="/static/app.js?v=21" defer></script>
 </body>
 </html>
 {{ end }}

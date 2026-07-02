@@ -1,0 +1,55 @@
+{{ define "guestbook" }}
+{{ template "head" . }}
+{{ template "nav" . }}
+
+<section class="guestbook-form-card">
+  <h2>留言板</h2>
+  <p class="muted" style="margin:0">留下你想说的话</p>
+  {{ if .CurrentUser }}
+  <form class="form" method="post">
+    <label>
+      <span>内容</span>
+      <textarea name="content" rows="3" placeholder="写点什么..."></textarea>
+    </label>
+    <button type="submit" class="primary">发布留言</button>
+  </form>
+  {{ else }}
+  <p class="muted" style="margin:16px 0 0">请<a href="/login">登录</a>后留言。</p>
+  {{ end }}
+</section>
+
+<section class="card" style="margin-top:24px">
+  {{ if .Messages }}
+  <div class="message-list">
+  {{ range .Messages }}
+    <div class="message-item">
+      <div class="message-header">
+        <div class="message-avatar">
+          {{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">
+          {{ else }}<span class="avatar-fallback">{{ firstChar .Nickname }}</span>{{ end }}
+        </div>
+        <span class="message-author">{{ .Nickname }}</span>
+        {{ if .User }}
+        {{ if .User.IsSuperAdmin }}<span class="comment-badge comment-badge-super">超级管理员</span>{{ else if .User.IsAdmin }}<span class="comment-badge comment-badge-admin">博主</span>{{ else }}<span class="comment-badge comment-badge-user">普通用户</span>{{ end }}
+        {{ end }}
+        <span class="message-time">{{ formatTime .CreatedAt }}</span>
+      </div>
+      <div class="message-content">{{ .Content }}</div>
+    </div>
+  {{ end }}
+  </div>
+  {{ template "pagination" . }}
+  {{ else }}
+  <p class="empty">暂无留言。</p>
+  {{ end }}
+</section>
+
+{{ template "foot" . }}
+<script>
+(function(){
+  var p = new URLSearchParams(location.search);
+  if (p.get('posted') === '1') showToast('留言发布成功', 'success');
+  if (p.get('error') === '1') showToast('内容不能为空', 'error');
+})();
+</script>
+{{ end }}

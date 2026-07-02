@@ -1,0 +1,42 @@
+{{ define "admin_messages" }}
+{{ template "admin_head" . }}
+{{ template "admin_shell_open" . }}
+
+<div class="toolbar">
+  <form method="get" class="inline-form">
+    <select name="status" onchange="this.form.submit()">
+      <option value="">全部状态</option>
+      <option value="0" {{ if eq .Status "0" }}selected{{ end }}>正常</option>
+      <option value="1" {{ if eq .Status "1" }}selected{{ end }}>隐藏</option>
+    </select>
+  </form>
+</div>
+
+<table class="data-table">
+  <thead><tr><th>ID</th><th>用户</th><th>内容</th><th>IP</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
+  <tbody>
+  {{ range .Messages }}
+    <tr>
+      <td class="muted">#{{ .ID }}</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px">
+          {{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="" style="width:24px;height:24px;border-radius:50%;object-fit:cover">{{ end }}
+          {{ .Nickname }}
+        </div>
+      </td>
+      <td style="max-width:360px;white-space:pre-wrap">{{ .Content }}</td>
+      <td class="muted">{{ .IP }}</td>
+      <td>{{ if eq .Status 0 }}<span class="badge ok">正常</span>{{ else }}<span class="badge warn">隐藏</span>{{ end }}</td>
+      <td class="muted">{{ formatTime .CreatedAt }}</td>
+      <td>
+        <button class="link-btn danger" onclick="deleteItem('/admin/messages/{{ .ID }}/delete', this, '确认删除该留言？')">删除</button>
+      </td>
+    </tr>
+  {{ else }}<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">暂无留言</td></tr>{{ end }}
+  </tbody>
+</table>
+
+{{ template "pagination" . }}
+
+{{ template "admin_shell_close" . }}
+{{ end }}

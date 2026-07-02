@@ -168,6 +168,55 @@ func (h *Handler) AdminCommentDelete() gin.HandlerFunc {
 	}
 }
 
+// AdminMessages 留言管理列表
+func (h *Handler) AdminMessages() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		status := c.Query("status")
+		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		if page < 1 {
+			page = 1
+		}
+		const pageSize = 20
+
+		countDB := h.DB.Model(&model.Message{})
+		listDB := h.DB.Preload("User").Order("created_at DESC")
+		if status != "" {
+			countDB = countDB.Where("status = ?", status)
+			listDB = listDB.Where("status = ?", status)
+		}
+		var total int64
+		countDB.Count(&total)
+		page = clampPage(page, total, pageSize)
+
+		var messages []model.Message
+		listDB.Offset((page - 1) * pageSize).Limit(pageSize).Find(&messages)
+
+		c.HTML(http.StatusOK, "admin_messages", h.adminView(c, gin.H{
+			"Title":    "留言管理",
+			"Messages": messages,
+			"Page":     page,
+			"PageSize": pageSize,
+			"Total":    total,
+			"HasNext":  int64(page*pageSize) < total,
+			"HasPrev":  page > 1,
+			"Status":   status,
+		}))
+	}
+}
+
+// AdminMessageDelete 删除留言
+func (h *Handler) AdminMessageDelete() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.Param("id")
+		var msg model.Message
+		if err := h.DB.First(&msg, id).Error; err == nil {
+			h.DB.Delete(&msg)
+		}
+		h.logOp(c, "message", "delete", "message", id, "删除留言")
+		c.Redirect(http.StatusFound, "/admin/messages")
+	}
+}
+
 // Users 用户管理
 func (h *Handler) AdminUsers() gin.HandlerFunc {
 	return func(c *gin.Context) {

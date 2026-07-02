@@ -399,6 +399,62 @@ func (h *Handler) Archive() gin.HandlerFunc {
 	}
 }
 
+// Guestbook 留言板
+func (h *Handler) Guestbook() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.Method == "POST" {
+			u := middleware.CurrentUser(c)
+			if u == nil {
+				c.Redirect(http.StatusFound, "/login")
+				return
+			}
+			content := strings.TrimSpace(c.PostForm("content"))
+			if content == "" {
+				c.Redirect(http.StatusFound, "/guestbook?error=1")
+				return
+			}
+			msg := &model.Message{
+				UserID:    u.ID,
+				Nickname:  u.Nickname,
+				Content:   content,
+				IP:        c.ClientIP(),
+				Status:    model.MessageStatusNormal,
+				CreatedAt: time.Now(),
+				UpdatedAt: time.Now(),
+			}
+			h.DB.Create(msg)
+			c.Redirect(http.StatusFound, "/guestbook?posted=1")
+			return
+		}
+
+		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		if page < 1 {
+			page = 1
+		}
+		const pageSize = 20
+
+		var total int64
+		h.DB.Model(&model.Message{}).Where("status = ?", model.MessageStatusNormal).Count(&total)
+		page = clampPage(page, total, pageSize)
+
+		var messages []model.Message
+		h.DB.Preload("User").
+			Where("status = ?", model.MessageStatusNormal).
+			Order("created_at DESC").
+			Offset((page - 1) * pageSize).Limit(pageSize).Find(&messages)
+
+		c.HTML(http.StatusOK, "guestbook", h.viewData(c, gin.H{
+			"Title":    "留言板",
+			"Messages": messages,
+			"Page":     page,
+			"PageSize": pageSize,
+			"Total":    total,
+			"HasNext":  int64(page*pageSize) < total,
+			"HasPrev":  page > 1,
+		}))
+	}
+}
+
 // About 关于页面
 func (h *Handler) About() gin.HandlerFunc {
 	return func(c *gin.Context) {
