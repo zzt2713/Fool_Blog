@@ -46,6 +46,12 @@ func (h *Handler) LoginSubmit() gin.HandlerFunc {
 			return
 		}
 		middleware.ClearLoginAttempts(c.ClientIP())
+		// 登录时发放每日登录经验
+		now := time.Now()
+		if u.LastLoginAt == nil || u.LastLoginAt.Format("2006-01-02") != now.Format("2006-01-02") {
+			go service.GrantExp(h.DB, u.ID, 1, "login")
+			h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("last_login_at", now)
+		}
 		s := sessions.Default(c)
 		s.Set(middleware.SessionUserID, u.ID)
 		_ = s.Save()
@@ -102,6 +108,7 @@ func (h *Handler) RegisterSubmit() gin.HandlerFunc {
 		s := sessions.Default(c)
 		s.Set(middleware.SessionUserID, u.ID)
 		_ = s.Save()
+		go service.GrantExp(h.DB, u.ID, 5, "register")
 		c.Redirect(http.StatusFound, "/")
 	}
 }

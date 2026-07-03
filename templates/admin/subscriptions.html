@@ -22,12 +22,12 @@
       <td class="muted">{{ formatTime .CreatedAt }}</td>
       <td>
         <div class="actions">
-          <button type="button" class="link-btn danger" onclick="deleteItem('/admin/subscriptions/{{ .ID }}/delete', this, '确认取消该用户的订阅？')">取消订阅</button>
+          <button type="button" class="link-btn danger" onclick="deleteItem('/admin/subscriptions/{{ .ID }}/delete', this, '确认取消该用户的订阅？')"><i class="fa fa-ban"></i> 取消订阅</button>
         </div>
       </td>
     </tr>
   {{ else }}
-    <tr><td colspan="6" class="muted" style="text-align:center;padding:32px">暂无订阅用户</td></tr>
+    <tr><td colspan="6" class="empty-state">暂无订阅用户</td></tr>
   {{ end }}
   </tbody>
 </table>

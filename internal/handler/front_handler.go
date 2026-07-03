@@ -174,6 +174,7 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 
 		var liked bool
 		var subscribed bool
+		var favorited bool
 		if u := middleware.CurrentUser(c); u != nil {
 			var count int64
 			h.DB.Model(&model.ArticleLike{}).Where("article_id = ? AND user_id = ?", article.ID, u.ID).Count(&count)
@@ -181,6 +182,9 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 			var subCount int64
 			h.DB.Model(&model.Subscription{}).Where("user_id = ?", u.ID).Count(&subCount)
 			subscribed = subCount > 0
+			var favCount int64
+			h.DB.Model(&model.Favorite{}).Where("article_id = ? AND user_id = ?", article.ID, u.ID).Count(&favCount)
+			favorited = favCount > 0
 		}
 
 		var aiReviewHTML template.HTML
@@ -213,6 +217,7 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 				"CommentLiked":  commentLikedMap,
 				"SortOrder":     sortOrder,
 				"Liked":         liked,
+				"Favorited":     favorited,
 				"Subscribed":    subscribed,
 				"AIReviewHTML":    aiReviewHTML,
 				"RelatedArticles": relatedArticles,
@@ -271,9 +276,27 @@ func (h *Handler) TagList() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var tags []model.Tag
 		h.DB.Order("name").Find(&tags)
+
+		type _tagCount struct {
+			TagID uint
+			Count int64
+		}
+		var _tcList []_tagCount
+		h.DB.Table("article_tags").
+			Select("tag_id, COUNT(*) AS count").
+			Joins("JOIN articles ON articles.id = article_tags.article_id").
+			Where("articles.status = ?", model.ArticleStatusPublished).
+			Group("tag_id").
+			Find(&_tcList)
+		tagCounts := make(map[uint]int64)
+		for _, t := range _tcList {
+			tagCounts[t.TagID] = t.Count
+		}
+
 		c.HTML(http.StatusOK, "tags", h.viewData(c, gin.H{
-			"Title": "标签",
-			"Tags":  tags,
+			"Title":     "标签",
+			"Tags":      tags,
+			"TagCounts": tagCounts,
 		}))
 	}
 }
@@ -323,8 +346,9 @@ func (h *Handler) TagDetail() gin.HandlerFunc {
 
 // Archive 归档
 type archiveYear struct {
-	Year   int
-	Months []archiveMonth
+	Year          int
+	Months        []archiveMonth
+	TotalArticles int
 }
 
 type archiveMonth struct {
@@ -383,11 +407,31 @@ func (h *Handler) Archive() gin.HandlerFunc {
 			for _, m := range ms {
 				mList = append(mList, archiveMonth{Month: m, Articles: months[m]})
 			}
-			years = append(years, archiveYear{Year: y, Months: mList})
+			totalArticles := 0
+			for _, m := range mList {
+				totalArticles += len(m.Articles)
+			}
+			years = append(years, archiveYear{Year: y, Months: mList, TotalArticles: totalArticles})
 		}
 
 		var tags []model.Tag
 		h.DB.Order("name").Find(&tags)
+
+		type _tagCount struct {
+			TagID uint
+			Count int64
+		}
+		var _tcList []_tagCount
+		h.DB.Table("article_tags").
+			Select("tag_id, COUNT(*) AS count").
+			Joins("JOIN articles ON articles.id = article_tags.article_id").
+			Where("articles.status = ?", model.ArticleStatusPublished).
+			Group("tag_id").
+			Find(&_tcList)
+		tagCounts := make(map[uint]int64)
+		for _, t := range _tcList {
+			tagCounts[t.TagID] = t.Count
+		}
 
 		c.HTML(http.StatusOK, "archive", h.viewData(c, gin.H{
 			"Title":     "归档",
@@ -395,6 +439,7 @@ func (h *Handler) Archive() gin.HandlerFunc {
 			"Tags":      tags,
 			"TagName":   tagName,
 			"FilterTag": filterTag,
+			"TagCounts": tagCounts,
 		}))
 	}
 }
@@ -423,6 +468,7 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 				UpdatedAt: time.Now(),
 			}
 			h.DB.Create(msg)
+			go service.GrantExp(h.DB, u.ID, 1, "guestbook")
 			c.Redirect(http.StatusFound, "/guestbook?posted=1")
 			return
 		}
@@ -467,10 +513,17 @@ func (h *Handler) About() gin.HandlerFunc {
 			if site.AuthorID != nil {
 				h.DB.Where("id = ?", *site.AuthorID).First(&authorUser)
 			}
+			var favorited bool
+			if u := middleware.CurrentUser(c); u != nil && aboutArticle != nil && aboutArticle.ID > 0 {
+				var favCount int64
+				h.DB.Model(&model.Favorite{}).Where("article_id = ? AND user_id = ?", aboutArticle.ID, u.ID).Count(&favCount)
+				favorited = favCount > 0
+			}
 			c.HTML(http.StatusOK, "about", h.viewData(c, gin.H{
 				"Title":       "关于",
 				"AboutArticle": aboutArticle,
 				"AuthorUser":   authorUser,
+				"Favorited":    favorited,
 			}))
 	}
 }
@@ -501,6 +554,10 @@ func (h *Handler) LikeArticle() gin.HandlerFunc {
 		var realCount int64
 		h.DB.Model(&model.ArticleLike{}).Where("article_id = ?", a.ID).Count(&realCount)
 		h.DB.Model(&a).UpdateColumn("like_count", int(realCount))
+		if a.AuthorID > 0 && a.AuthorID != u.ID {
+			go service.GrantExp(h.DB, a.AuthorID, 3, "article_liked")
+			go service.Notify(h.DB, a.AuthorID, u.ID, model.NotifyArticleLiked, a.ID, 0)
+		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"like_count": int(realCount), "liked": true}})
 	}
 }
@@ -558,6 +615,18 @@ func (h *Handler) PostComment() gin.HandlerFunc {
 		}
 		h.DB.Create(cm)
 		h.DB.Model(&a).UpdateColumn("comment_count", a.CommentCount+1)
+		go service.GrantExp(h.DB, u.ID, 2, "comment")
+		if a.AuthorID > 0 && a.AuthorID != u.ID {
+			go service.GrantExp(h.DB, a.AuthorID, 5, "comment_received")
+		}
+		if parentID > 0 {
+			var parent model.Comment
+			if err := h.DB.First(&parent, parentID).Error; err == nil {
+				go service.Notify(h.DB, parent.UserID, u.ID, model.NotifyCommentReply, a.ID, cm.ID)
+			}
+		} else {
+			go service.Notify(h.DB, a.AuthorID, u.ID, model.NotifyCommentReceived, a.ID, cm.ID)
+		}
 		respond(200, gin.H{"ok": true, "msg": "评论发表成功"})
 	}
 }
@@ -590,6 +659,8 @@ func (h *Handler) LikeComment() gin.HandlerFunc {
 		var realCount int64
 		h.DB.Model(&model.CommentLike{}).Where("comment_id = ?", commentID).Count(&realCount)
 		h.DB.Model(&cm).UpdateColumn("like_count", int(realCount))
+		go service.GrantExp(h.DB, cm.UserID, 3, "like_received")
+		go service.Notify(h.DB, cm.UserID, u.ID, model.NotifyCommentLiked, cm.ArticleID, cm.ID)
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"like_count": int(realCount), "liked": true}})
 	}
 }
@@ -637,7 +708,11 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 		data = gin.H{}
 	}
 	data["Site"] = site
-	data["CurrentUser"] = middleware.CurrentUser(c)
+	cu := middleware.CurrentUser(c)
+	data["CurrentUser"] = cu
+	if cu != nil {
+		data["UnreadNotifications"] = service.CountUnread(h.DB, cu.ID)
+	}
 	data["Wallpaper"] = h.resolveWallpaper(site)
 	// 建站运行秒数：当前时间 - 建站时间
 	if site.SiteCreatedAt != nil {
@@ -660,6 +735,198 @@ func (h *Handler) NotFound() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.HTML(http.StatusNotFound, "404", h.viewData(c, gin.H{
 			"Title": "页面不存在",
+		}))
+	}
+}
+
+// FavoriteArticle 收藏/取消收藏文章
+func (h *Handler) FavoriteArticle() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u := middleware.CurrentUser(c)
+		if u == nil {
+			c.JSON(http.StatusOK, gin.H{"code": 401, "msg": "请先登录"})
+			return
+		}
+		id := c.Param("id")
+		var a model.Article
+		if err := h.DB.First(&a, id).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 404, "msg": "文章不存在"})
+			return
+		}
+		var count int64
+		h.DB.Model(&model.Favorite{}).Where("article_id = ? AND user_id = ?", a.ID, u.ID).Count(&count)
+		if count > 0 {
+			// 已收藏→取消
+			h.DB.Where("article_id = ? AND user_id = ?", a.ID, u.ID).Delete(&model.Favorite{})
+			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已取消收藏", "data": gin.H{"favorited": false}})
+			return
+		}
+		// 收藏
+		h.DB.Create(&model.Favorite{ArticleID: a.ID, UserID: u.ID})
+		// 收藏者 EXP（每日上限 5 次）
+		today := time.Now().Format("2006-01-02")
+		var daily int64
+		h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ? AND DATE(created_at) = ?",
+			u.ID, "favorite_article", today).Count(&daily)
+		if daily < 5 {
+			service.GrantExp(h.DB, u.ID, 2, "favorite_article", a.ID)
+		}
+		// 作者 EXP（无上限）
+		if a.AuthorID > 0 && a.AuthorID != u.ID {
+			service.GrantExp(h.DB, a.AuthorID, 3, "favorite_author", a.ID)
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "收藏成功 +2 EXP", "data": gin.H{"favorited": true}})
+	}
+}
+
+// UserProfile 用户个人主页
+func (h *Handler) UserProfile() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.Param("id")
+		var user model.User
+		if err := h.DB.First(&user, id).Error; err != nil {
+			c.String(http.StatusNotFound, "用户不存在")
+			return
+		}
+		tab := c.DefaultQuery("tab", "favorites")
+		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		if page < 1 {
+			page = 1
+		}
+		const pageSize = 20
+
+		var articles []model.Article
+		var total int64
+
+		switch tab {
+		case "favorites":
+			// 用户收藏的文章（只显示已发布）
+			h.DB.Model(&model.Article{}).
+				Joins("JOIN favorites ON favorites.article_id = articles.id").
+				Where("favorites.user_id = ? AND articles.status = ?", user.ID, model.ArticleStatusPublished).
+				Count(&total)
+			page = clampPage(page, total, pageSize)
+
+			h.DB.Preload("Tags").
+				Joins("JOIN favorites ON favorites.article_id = articles.id").
+				Where("favorites.user_id = ? AND articles.status = ?", user.ID, model.ArticleStatusPublished).
+				Order("favorites.created_at DESC").
+				Offset((page - 1) * pageSize).Limit(pageSize).
+				Find(&articles)
+
+		case "comments":
+			h.DB.Model(&model.Comment{}).
+				Where("user_id = ? AND status = ?", user.ID, model.CommentStatusNormal).
+				Count(&total)
+			page = clampPage(page, total, pageSize)
+
+			// 查文章标题
+			type commentWithTitle struct {
+				model.Comment
+				ArticleTitle string `json:"article_title"`
+			}
+			var cwtList []commentWithTitle
+			h.DB.Table("comments").
+				Select("comments.*, articles.title AS article_title").
+				Joins("JOIN articles ON articles.id = comments.article_id").
+				Where("comments.user_id = ? AND comments.status = ?", user.ID, model.CommentStatusNormal).
+				Order("comments.created_at DESC").
+				Offset((page - 1) * pageSize).Limit(pageSize).Find(&cwtList)
+
+			levelTitle := service.GetLevelTitle(h.DB, user.Level)
+			c.HTML(http.StatusOK, "user_profile", h.viewData(c, gin.H{
+				"Title":          user.Nickname + " 的个人主页",
+				"ProfileUser":    &user,
+				"LevelTitle":     levelTitle,
+				"Tab":            tab,
+				"Comments":       cwtList,
+				"Page":           page,
+				"PageSize":       pageSize,
+				"Total":          total,
+				"HasNext":        int64(page*pageSize) < total,
+				"HasPrev":        page > 1,
+			}))
+			return
+
+		case "articles":
+			// 仅管理员可查看发布的文章
+			if !user.IsAdmin() {
+				c.String(http.StatusNotFound, "页面不存在")
+				return
+			}
+			h.DB.Model(&model.Article{}).
+				Where("author_id = ? AND status = ?", user.ID, model.ArticleStatusPublished).
+				Count(&total)
+			page = clampPage(page, total, pageSize)
+
+			h.DB.Model(&model.Article{}).Preload("Tags").
+				Where("author_id = ? AND status = ?", user.ID, model.ArticleStatusPublished).
+				Order("published_at DESC, created_at DESC").
+				Offset((page - 1) * pageSize).Limit(pageSize).
+				Find(&articles)
+		}
+
+		levelTitle := service.GetLevelTitle(h.DB, user.Level)
+		c.HTML(http.StatusOK, "user_profile", h.viewData(c, gin.H{
+			"Title":       user.Nickname + " 的个人主页",
+			"ProfileUser": &user,
+			"LevelTitle":  levelTitle,
+			"Tab":         tab,
+			"Articles":    articles,
+			"Page":        page,
+			"PageSize":    pageSize,
+			"Total":       total,
+			"HasNext":     int64(page*pageSize) < total,
+			"HasPrev":     page > 1,
+		}))
+	}
+}
+
+// NotificationsPage 当前用户的站内通知列表，打开即标记全部已读
+func (h *Handler) NotificationsPage() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u := middleware.CurrentUser(c)
+		if u == nil {
+			c.Redirect(http.StatusFound, "/login")
+			return
+		}
+		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		if page < 1 {
+			page = 1
+		}
+		const pageSize = 20
+
+		var total int64
+		h.DB.Model(&model.Notification{}).Where("user_id = ?", u.ID).Count(&total)
+		page = clampPage(page, total, pageSize)
+
+		type notifyView struct {
+			model.Notification
+			ActorNickname string `json:"actor_nickname"`
+			ActorAvatar   string `json:"actor_avatar"`
+			ArticleTitle  string `json:"article_title"`
+			ArticleSlug   string `json:"article_slug"`
+		}
+		var list []notifyView
+		h.DB.Table("notifications").
+			Select("notifications.*, users.nickname AS actor_nickname, users.avatar AS actor_avatar, articles.title AS article_title, articles.slug AS article_slug").
+			Joins("LEFT JOIN users ON users.id = notifications.actor_id").
+			Joins("LEFT JOIN articles ON articles.id = notifications.article_id").
+			Where("notifications.user_id = ?", u.ID).
+			Order("notifications.created_at DESC").
+			Offset((page - 1) * pageSize).Limit(pageSize).Find(&list)
+
+		// 拉取后统一标记已读
+		h.DB.Model(&model.Notification{}).Where("user_id = ? AND is_read = ?", u.ID, false).Update("is_read", true)
+
+		c.HTML(http.StatusOK, "notifications", h.viewData(c, gin.H{
+			"Title":         "我的通知",
+			"Notifications": list,
+			"Page":          page,
+			"PageSize":      pageSize,
+			"Total":         total,
+			"HasNext":       int64(page*pageSize) < total,
+			"HasPrev":       page > 1,
 		}))
 	}
 }

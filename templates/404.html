@@ -2,11 +2,18 @@
 {{ template "head" . }}
 {{ template "nav" . }}
 
-<div class="card" style="text-align:center;padding:60px 20px">
-  <h1 style="font-size:72px;margin:0;color:var(--text-secondary)">404</h1>
-  <p style="font-size:18px;color:var(--text-secondary);margin:16px 0 24px">页面不存在</p>
+<div class="card" style="text-align:center;padding:80px 20px">
+  <div style="font-size:96px;line-height:1;margin-bottom:8px;color:var(--text-secondary);font-weight:900;font-family:var(--serif)">4<span style="display:inline-block;animation:float404 2s ease-in-out infinite">⚇</span>4</div>
+  <p style="font-size:18px;color:var(--text-secondary);margin:8px 0 4px">这片区域还没有探索</p>
+  <p style="font-size:13px;color:var(--text-secondary);margin:0 0 28px;opacity:0.6">页面不存在，或已被移除</p>
   <a href="/" class="btn-mini primary" style="font-size:16px;padding:10px 28px">返回首页</a>
 </div>
+<style>
+@keyframes float404 {
+  0%,100%{transform:translateY(0)}
+  50%{transform:translateY(-8px)}
+}
+</style>
 
 {{ template "foot" . }}
 {{ end }}

@@ -16,7 +16,53 @@
       <input type="file" id="avatar-input" accept="image/*" style="display:none">
       <button type="button" class="primary" onclick="document.getElementById('avatar-input').click()">上传头像</button>
       <button type="button" class="primary" id="random-avatar-btn" style="margin-top:8px">随机头像</button>
-      <p class="muted" style="margin-top:8px">用户名: {{ .Me.Username }}</p>
+      <div class="checkin-section">
+        <div class="checkin-header">
+          <span class="checkin-streak">连续签到 <strong id="streak-count">{{ .Me.ConsecutiveCheckIn }}</strong> 天</span>
+          {{ if .CheckedInToday }}
+          <button type="button" class="checkin-btn" id="checkin-btn">已签到</button>
+          {{ else }}
+          <button type="button" class="checkin-btn" id="checkin-btn">签到打卡</button>
+          {{ end }}
+        </div>
+        <div class="checkin-calendar" id="checkin-calendar" style="display:none">
+          <div class="cal-header">
+            <button type="button" class="cal-nav" onclick="calPrevMonth()">&lsaquo;</button>
+            <span class="cal-title" id="cal-title"></span>
+            <button type="button" class="cal-nav" onclick="calNextMonth()">&rsaquo;</button>
+          </div>
+          <div class="cal-weekdays">
+            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+          </div>
+          <div class="cal-grid" id="cal-grid"></div>
+        </div>
+      </div>
+      <div style="margin-top:16px;width:100%">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+          <span style="font-weight:600;color:var(--primary)">Lv.{{ .Me.Level }}</span>
+          <span style="font-size:13px;color:var(--text-secondary)">{{ .LevelTitle }}</span>
+        </div>
+        <div style="background:var(--border);border-radius:4px;height:8px;overflow:hidden">
+          <div style="height:100%;border-radius:4px;background:var(--primary);transition:width 0.3s;width:{{ .ExpPercent }}%"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:12px;color:var(--text-secondary)">
+          <span>{{ .Me.Exp }} EXP</span>
+          <span>{{ if gt .NextLevelExp 0 }}下一级 {{ .NextLevelExp }} EXP ({{ .ExpPercent }}%){{ else }}已满级{{ end }}</span>
+        </div>
+        {{ if .ExpLogs }}
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+          <div style="font-size:12px;color:var(--text-secondary);margin-bottom:6px">最近经验记录</div>
+          {{ range .ExpLogs }}
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:2px 0">
+            <span style="color:var(--text-secondary)">{{ expSourceDesc .Source }}</span>
+            <span style="color:var(--success);font-weight:600">+{{ .Amount }} EXP</span>
+          </div>
+          {{ end }}
+        </div>
+        {{ else }}
+        <p class="muted" style="margin:12px 0 0;font-size:12px">暂无经验记录</p>
+        {{ end }}
+      </div>
     </div>
 
     <form method="post" action="/me" class="form">
@@ -25,6 +71,9 @@
       </label>
       <label>邮箱
         <input type="email" name="email" value="{{ .Me.Email }}">
+      </label>
+      <label>个人简介
+        <textarea name="bio" rows="3" style="resize:vertical;min-height:60px">{{ .Me.Bio }}</textarea>
       </label>
       <hr style="border:none;border-top:1px solid var(--border);margin:6px 0">
       <p class="muted">不修改密码请留空</p>
@@ -49,6 +98,9 @@
   </div>
 </section>
 
+<script>
+var _initialCheckinDates = [{{ range $i, $d := .CheckInDates }}{{ if $i }},{{ end }}"{{ $d }}"{{ end }}];
+</script>
 <script>
 document.getElementById('avatar-input').addEventListener('change', async (e) => {
   const f = e.target.files[0];
@@ -77,6 +129,110 @@ document.getElementById('random-avatar-btn').addEventListener('click', async () 
       alert(data.msg || '获取失败');
     }
   } catch (err) { alert('获取失败'); }
+});
+
+/* ── Check-in Calendar ── */
+var _dates = {}; // format { "2026-07-03": true, ... }
+_initialCheckinDates.forEach(function(d) { _dates[d] = true; });
+
+var now = new Date();
+var calYear = now.getFullYear();
+var calMonth = now.getMonth(); // 0-indexed
+
+function calRender() {
+  var title = document.getElementById('cal-title');
+  title.textContent = calYear + '年' + (calMonth + 1) + '月';
+
+  var grid = document.getElementById('cal-grid');
+  grid.innerHTML = '';
+
+  var firstDay = new Date(calYear, calMonth, 1).getDay(); // 0=Sun
+  // Convert to Mon=0: (firstDay + 6) % 7
+  var startOffset = (firstDay + 6) % 7;
+  var daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  var todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+
+  // Empty cells before first day
+  for (var i = 0; i < startOffset; i++) {
+    var empty = document.createElement('span');
+    empty.className = 'cal-day cal-day-empty';
+    grid.appendChild(empty);
+  }
+
+  for (var d = 1; d <= daysInMonth; d++) {
+    var dateStr = calYear + '-' + String(calMonth + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    var cell = document.createElement('span');
+    cell.className = 'cal-day';
+    if (dateStr === todayStr) cell.classList.add('cal-today');
+    if (_dates[dateStr]) cell.classList.add('cal-checked');
+    cell.textContent = d;
+    grid.appendChild(cell);
+  }
+}
+
+function calLoadMonth(year, month) {
+  calYear = year;
+  calMonth = month;
+  var ym = year + '-' + (month + 1);
+  fetch('/me/checkin/calendar?ym=' + encodeURIComponent(ym))
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.code === 0) {
+        _dates = {};
+        data.dates.forEach(function(d) { _dates[d] = true; });
+        calRender();
+      }
+    });
+}
+
+function calPrevMonth() {
+  var y = calYear, m = calMonth - 1;
+  if (m < 0) { m = 11; y--; }
+  calLoadMonth(y, m);
+}
+
+function calNextMonth() {
+  var y = calYear, m = calMonth + 1;
+  if (m > 11) { m = 0; y++; }
+  calLoadMonth(y, m);
+}
+
+// Init calendar
+calRender();
+
+// Check-in button — show calendar, then check in if needed
+document.getElementById('checkin-btn').addEventListener('click', async function() {
+  var cal = document.getElementById('checkin-calendar');
+  cal.style.display = 'block';
+
+  if (this.disabled) return; // already checked in, just show calendar
+
+  this.disabled = true;
+  this.textContent = '签到中...';
+  try {
+    const r = await fetch('/me/checkin', { method: 'POST' });
+    const data = await r.json();
+    if (data.code === 0) {
+      if (typeof showToast === 'function') showToast(data.msg, 'success');
+      // Update streak
+      if (data.data && data.data.consecutive > 0) {
+        document.getElementById('streak-count').textContent = data.data.consecutive;
+      }
+      this.textContent = '已签到';
+      this.disabled = true;
+      // Refresh current month calendar
+      calLoadMonth(calYear, calMonth);
+    } else {
+      this.textContent = '签到打卡';
+      this.disabled = false;
+      if (typeof showToast === 'function') showToast(data.msg, 'warning');
+      else alert(data.msg);
+    }
+  } catch (err) {
+    this.textContent = '签到打卡';
+    this.disabled = false;
+    alert('签到失败，请重试');
+  }
 });
 </script>
 

@@ -154,7 +154,22 @@ a:hover { color: var(--primary-light); }
 }
 .icon-btn:hover { background: var(--border); color: var(--text); }
 
-.admin-body { padding: 24px 28px; flex: 1; }
+.admin-body { padding: 24px 28px; flex: 1; animation: adminFadeIn 0.35s ease; }
+@keyframes adminFadeIn { from { opacity:0; transform:translateY(6px) } to { opacity:1; transform:translateY(0) } }
+
+.empty-state { text-align:center; padding:32px; color:var(--text-secondary); font-size:14px; }
+
+/* 等级徽章 */
+.level-badge {
+  display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px;
+  border-radius: 10px; line-height: 1.6; vertical-align: middle;
+}
+.level-badge-1 { background: #e5e7eb; color: #6b7280; }
+.level-badge-2 { background: #dbeafe; color: #2563eb; }
+.level-badge-3 { background: #d1fae5; color: #059669; }
+.level-badge-4 { background: #fef3c7; color: #d97706; }
+.level-badge-5 { background: #fce7f3; color: #db2777; }
+.level-badge-6 { background: #ede9fe; color: #7c3aed; }
 
 /* ---------- 统计卡 ---------- */
 .stat-grid {

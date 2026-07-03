@@ -1,0 +1,38 @@
+{{ define "admin_levels" }}
+{{ template "admin_head" . }}
+{{ template "admin_shell_open" . }}
+
+<div class="toolbar">
+  <span style="color:var(--text-secondary);font-size:14px">等级称号配置（共 6 级）</span>
+</div>
+
+<form method="post">
+<table class="data-table">
+  <thead>
+    <tr><th>等级</th><th>称号</th><th>所需经验</th></tr>
+  </thead>
+  <tbody>
+  {{ range .Levels }}
+    <tr>
+      <td><span class="level-badge level-badge-{{ .Level }}">Lv.{{ .Level }}</span></td>
+      <td><input type="text" name="title_{{ .Level }}" value="{{ .Title }}" style="padding:4px 8px;border:1px solid var(--border);border-radius:4px;width:160px"></td>
+      <td><input type="number" name="exp_{{ .Level }}" value="{{ .ExpThreshold }}" style="padding:4px 8px;border:1px solid var(--border);border-radius:4px;width:100px"></td>
+    </tr>
+  {{ else }}
+    <tr><td colspan="3" class="empty-state">请先初始化等级配置</td></tr>
+  {{ end }}
+  </tbody>
+</table>
+<div style="margin-top:16px">
+  <button type="submit" class="btn" style="background:var(--primary);color:#fff;padding:8px 24px;border:none;border-radius:6px;cursor:pointer">保存</button>
+</div>
+</form>
+
+{{ if .Saved }}
+<script>
+if (typeof showToast === 'function') showToast('保存成功', 'success');
+</script>
+{{ end }}
+
+{{ template "admin_shell_close" . }}
+{{ end }}

@@ -58,9 +58,7 @@ func Authenticate(db *gorm.DB, username, password string) (*model.User, error) {
 	if !util.CheckPassword(u.PasswordHash, password) {
 		return nil, errors.New("密码错误")
 	}
-	now := time.Now()
-	u.LastLoginAt = &now
-	db.Model(&u).Update("last_login_at", now)
+	// LastLoginAt 在 LoadCurrentUser 中间件统一更新，以便配合每日登录经验
 	return &u, nil
 }
 

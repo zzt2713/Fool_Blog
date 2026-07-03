@@ -1,0 +1,107 @@
+{{ define "user_profile" }}
+{{ template "head" . }}
+{{ template "nav" . }}
+
+<div class="profile-page">
+  <div class="profile-page-header card">
+    <div class="profile-page-avatar">
+      {{ if .ProfileUser.Avatar }}<img src="{{ .ProfileUser.Avatar }}" alt="">{{ else }}<span class="avatar-fallback" style="width:80px;height:80px;font-size:28px;border-radius:50%">{{ firstChar .ProfileUser.Nickname }}</span>{{ end }}
+    </div>
+    <div class="profile-page-info">
+      <h1>{{ .ProfileUser.Nickname }}</h1>
+      <div class="profile-page-level">
+        <span class="level-badge level-badge-{{ .ProfileUser.Level }}">Lv.{{ .ProfileUser.Level }} {{ .LevelTitle }}</span>
+      </div>
+      {{ if .ProfileUser.Bio }}<p class="profile-page-bio">{{ .ProfileUser.Bio }}</p>{{ end }}
+      <div class="profile-page-meta">
+        <span><i class="fa fa-calendar"></i> {{ formatTime .ProfileUser.CreatedAt }} 加入</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="profile-tabs card">
+    {{ $self := false }}{{ if .CurrentUser }}{{ if eq .CurrentUser.ID .ProfileUser.ID }}{{ $self = true }}{{ end }}{{ end }}
+    <nav class="profile-tab-nav">
+      <a href="?tab=favorites" class="{{ if eq .Tab "favorites" }}active{{ end }}"><i class="fa fa-bookmark"></i> {{ if $self }}我的收藏{{ else }}TA 的收藏{{ end }}</a>
+      <a href="?tab=comments" class="{{ if eq .Tab "comments" }}active{{ end }}"><i class="fa fa-comment"></i> {{ if $self }}我的回复{{ else }}TA 的回复{{ end }}</a>
+      {{ if .ProfileUser.IsAdmin }}<a href="?tab=articles" class="{{ if eq .Tab "articles" }}active{{ end }}"><i class="fa fa-file-text"></i> {{ if $self }}我的文章{{ else }}TA 的文章{{ end }}</a>{{ end }}
+    </nav>
+
+    <div class="profile-tab-content">
+      {{ if eq .Tab "favorites" }}
+        {{ if .Articles }}
+          <ul class="article-list">
+          {{ range .Articles }}
+            <li class="article-item" onclick="location.href='/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}'">
+              <div class="article-item-content">
+                <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
+                <div class="meta">
+                  <span>{{ formatTime .CreatedAt }}</span><span class="dot">·</span>
+                  <span>浏览 {{ .ViewCount }}</span><span class="dot">·</span>
+                  <span>点赞 {{ .LikeCount }}</span>
+                </div>
+                <div class="tags-row">
+                  {{ range .Tags }}<a class="tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
+                </div>
+              </div>
+            </li>
+          {{ end }}
+          </ul>
+        {{ else }}
+          <div class="empty">暂无收藏的文章</div>
+        {{ end }}
+
+      {{ else if eq .Tab "comments" }}
+        {{ if .Comments }}
+          <div class="comment-list">
+          {{ range .Comments }}
+            <div class="comment-item">
+              <div class="comment-content">
+                <div class="comment-head">
+                  <strong>{{ $.ProfileUser.Nickname }}</strong>
+                  <span class="muted">{{ formatTime .CreatedAt }}</span>
+                </div>
+                <div class="comment-body">{{ .Content }}</div>
+                <div class="comment-article-link">
+                  <i class="fa fa-reply"></i> 回复于：<a href="/article/{{ .ArticleID }}#comments">{{ .ArticleTitle }}</a>
+                </div>
+              </div>
+            </div>
+          {{ end }}
+          </div>
+        {{ else }}
+          <div class="empty">暂无回复</div>
+        {{ end }}
+
+      {{ else if eq .Tab "articles" }}
+        {{ if .Articles }}
+          <ul class="article-list">
+          {{ range .Articles }}
+            <li class="article-item" onclick="location.href='/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}'">
+              <div class="article-item-content">
+                <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
+                <div class="meta">
+                  <span>{{ formatTime .CreatedAt }}</span><span class="dot">·</span>
+                  <span>浏览 {{ .ViewCount }}</span><span class="dot">·</span>
+                  <span>点赞 {{ .LikeCount }}</span><span class="dot">·</span>
+                  <span>评论 {{ .CommentCount }}</span>
+                </div>
+                <div class="tags-row">
+                  {{ range .Tags }}<a class="tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
+                </div>
+              </div>
+            </li>
+          {{ end }}
+          </ul>
+        {{ else }}
+          <div class="empty">暂无发布的文章</div>
+        {{ end }}
+      {{ end }}
+    </div>
+
+    {{ template "pagination" . }}
+  </div>
+</div>
+
+{{ template "foot" . }}
+{{ end }}

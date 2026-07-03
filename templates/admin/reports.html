@@ -19,15 +19,15 @@
       <td class="muted">{{ formatTime .CreatedAt }}</td>
       <td class="actions">
         {{ if eq .Status 0 }}
-        <button type="button" class="link-btn" onclick="handleReport('/admin/reports/{{ .ID }}/handle', 'ignore')">忽略</button>
-        <button type="button" class="link-btn danger" onclick="confirmDeleteReport('/admin/reports/{{ .ID }}/handle')">删除评论</button>
+        <button type="button" class="link-btn" onclick="handleReport('/admin/reports/{{ .ID }}/handle', 'ignore')"><i class="fa fa-eye-slash"></i> 忽略</button>
+        <button type="button" class="link-btn danger" onclick="confirmDeleteReport('/admin/reports/{{ .ID }}/handle')"><i class="fa fa-trash-o"></i> 删除评论</button>
         {{ else }}
         <span class="badge ok">已处理</span>
         {{ end }}
       </td>
     </tr>
   {{ else }}
-    <tr><td colspan="7" class="muted" style="text-align:center;padding:32px">暂无举报</td></tr>
+    <tr><td colspan="7" class="empty-state">暂无举报</td></tr>
   {{ end }}
   </tbody>
 </table>

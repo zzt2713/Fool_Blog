@@ -3,26 +3,82 @@
 {{ template "nav" . }}
 
 <section class="card">
-  <h2>标签</h2>
+  <h2>标签云</h2>
   <div class="tag-cloud">
-    {{ range .Tags }}<a class="tag" href="/archive?tag={{ .ID }}">{{ .Name }}</a>{{ else }}<span class="muted">暂无标签</span>{{ end }}
+    {{ range .Tags }}<a class="tag" href="/archive?tag={{ .ID }}">{{ .Name }}<span class="tag-count">{{ index $.TagCounts .ID }}</span></a>{{ else }}<span class="muted">暂无标签</span>{{ end }}
   </div>
 </section>
 
 <section class="card">
-  <h2>归档{{ if .TagName }} · {{ .TagName }}{{ end }}{{ if .FilterTag }}<a href="/archive" style="font-size:13px;margin-left:10px">清除筛选</a>{{ end }}</h2>
-  {{ range .Years }}
-  <h3 class="archive-year">{{ .Year }}</h3>
-  {{ range .Months }}
-  <div class="archive-month">{{ printf "%02d" .Month }} 月</div>
-  <ul class="archive-list">
-  {{ range .Articles }}
-    <li><span class="muted">{{ formatDateOnly .CreatedAt }}</span><a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a></li>
+  <h2>归档{{ if .TagName }} · {{ .TagName }}{{ end }}{{ if .FilterTag }}<a href="/archive" class="archive-clear">清除筛选</a>{{ end }}</h2>
+  {{ if not .Years }}
+  <p class="empty">还没有文章。</p>
+  {{ else }}
+  <div class="archive-timeline">
+  {{ range $yi, $y := .Years }}
+  <div class="archive-year-block{{ if gt $yi 0 }} collapsed{{ end }}">
+    <div class="archive-year-toggle" onclick="toggleYear(this)">
+      <span class="archive-year-title">{{ $y.Year }} 年</span>
+      <span class="archive-year-count">{{ $y.TotalArticles }} 篇</span>
+      <span class="archive-chevron">{{ if eq $yi 0 }}−{{ else }}+{{ end }}</span>
+    </div>
+    <div class="archive-year-body"{{ if eq $yi 0 }} style="display:block"{{ else }} style="display:none"{{ end }}>
+    {{ range $y.Months }}
+      <div class="archive-month-block">
+        <div class="archive-month-toggle" onclick="toggleMonth(this)">
+          <span class="archive-month-title">{{ printf "%02d" .Month }} 月</span>
+          <span class="archive-month-count">{{ len .Articles }} 篇</span>
+          <span class="archive-month-chevron">−</span>
+        </div>
+        <div class="archive-month-body" style="display:block">
+          <ul class="archive-list">
+          {{ range .Articles }}
+            <li>
+              <span class="archive-date">{{ formatDateOnly .CreatedAt }}</span>
+              <div class="archive-article-info">
+                <a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
+                {{ if .Summary }}<div class="archive-summary">{{ .Summary }}</div>{{ end }}
+              </div>
+            </li>
+          {{ end }}
+          </ul>
+        </div>
+      </div>
+    {{ end }}
+    </div>
+  </div>
   {{ end }}
-  </ul>
+  </div>
   {{ end }}
-  {{ else }}<p class="empty">还没有文章。</p>{{ end }}
 </section>
 
 {{ template "foot" . }}
+<script>
+function toggleYear(el) {
+  var block = el.closest('.archive-year-block');
+  var body = block.querySelector('.archive-year-body');
+  var chevron = block.querySelector('.archive-chevron');
+  if (body.style.display === 'none' || body.style.display === '') {
+    body.style.display = 'block';
+    chevron.textContent = '−';
+    block.classList.remove('collapsed');
+  } else {
+    body.style.display = 'none';
+    chevron.textContent = '+';
+    block.classList.add('collapsed');
+  }
+}
+function toggleMonth(el) {
+  var block = el.closest('.archive-month-block');
+  var body = block.querySelector('.archive-month-body');
+  var chevron = block.querySelector('.archive-month-chevron');
+  if (body.style.display === 'none' || body.style.display === '') {
+    body.style.display = 'block';
+    chevron.textContent = '−';
+  } else {
+    body.style.display = 'none';
+    chevron.textContent = '+';
+  }
+}
+</script>
 {{ end }}

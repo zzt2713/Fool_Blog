@@ -54,15 +54,15 @@
       <td class="muted">{{ formatTime .CreatedAt }}</td>
       <td>
         <div class="actions">
-          <a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}" target="_blank">预览</a>
-          {{ if and (eq .Status 1) $.CurrentUser.IsSuperAdmin }}<button type="button" class="link-btn" onclick="notifyArticle('/admin/articles/{{ .ID }}/notify', this)" title="通知订阅者">通知</button>{{ end }}
-          <a href="/admin/articles/{{ .ID }}/export">导出</a>
-          <button type="button" class="link-btn danger" onclick="deleteItem('/admin/articles/{{ .ID }}/delete', this, '确认删除该文章？')">删除</button>
+          <a href="/admin/articles/{{ .ID }}/preview" target="_blank"><i class="fa fa-external-link"></i> 预览</a>
+          {{ if and (eq .Status 1) $.CurrentUser.IsSuperAdmin }}<button type="button" class="link-btn" onclick="notifyArticle('/admin/articles/{{ .ID }}/notify', this)" title="通知订阅者"><i class="fa fa-bell-o"></i> 通知</button>{{ end }}
+          <a href="/admin/articles/{{ .ID }}/export"><i class="fa fa-download"></i> 导出</a>
+          <button type="button" class="link-btn danger" onclick="deleteItem('/admin/articles/{{ .ID }}/delete', this, '确认删除该文章？')"><i class="fa fa-trash-o"></i> 删除</button>
         </div>
       </td>
     </tr>
   {{ else }}
-    <tr><td colspan="9" class="muted" style="text-align:center;padding:32px">暂无文章</td></tr>
+    <tr><td colspan="9" class="empty-state">暂无文章</td></tr>
   {{ end }}
   </tbody>
 </table>

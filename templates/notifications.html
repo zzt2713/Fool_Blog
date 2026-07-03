@@ -1,0 +1,37 @@
+{{ define "notifications" }}
+{{ template "head" . }}
+{{ template "nav" . }}
+
+<section class="card">
+  <h2>我的通知</h2>
+  {{ if .Notifications }}
+  <ul class="notify-list">
+    {{ range .Notifications }}
+    {{ $link := printf "/article/%d#comments" .ArticleID }}{{ if .ArticleSlug }}{{ $link = printf "/article/%s#comments" .ArticleSlug }}{{ end }}
+    <li class="notify-item{{ if not .IsRead }} notify-unread{{ end }}">
+      <a class="notify-avatar" href="/user/{{ .ActorID }}" title="{{ .ActorNickname }}">
+        {{ if .ActorAvatar }}<img src="{{ .ActorAvatar }}" alt="">{{ else }}<span class="avatar-fallback">{{ firstChar .ActorNickname }}</span>{{ end }}
+      </a>
+      <div class="notify-body">
+        <a class="notify-text" href="{{ $link }}">
+          <strong>{{ .ActorNickname }}</strong>
+          {{ if eq .Type "comment_reply" }}回复了你的评论
+          {{ else if eq .Type "comment_received" }}评论了你的文章
+          {{ else if eq .Type "article_liked" }}赞了你的文章
+          {{ else if eq .Type "comment_liked" }}赞了你的评论
+          {{ else }}给你发来一条通知{{ end }}
+          {{ if .ArticleTitle }}<span class="notify-article">《{{ .ArticleTitle }}》</span>{{ end }}
+        </a>
+        <span class="notify-time">{{ formatTime .CreatedAt }}</span>
+      </div>
+    </li>
+    {{ end }}
+  </ul>
+  {{ template "pagination" . }}
+  {{ else }}
+  <p class="empty">暂无通知。</p>
+  {{ end }}
+</section>
+
+{{ template "foot" . }}
+{{ end }}

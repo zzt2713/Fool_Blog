@@ -7,6 +7,8 @@ import (
 	"gorm.io/gorm"
 
 	"fool_blog_go/internal/model"
+
+	"fool_blog_go/internal/service"
 )
 
 // VisitorStatsData 传递给模板的访问统计
@@ -44,6 +46,12 @@ func TrackVisitor(db *gorm.DB) gin.HandlerFunc {
 					"total_count": currentTotalCount(db) + 1,
 					"updated_at":  time.Now(),
 				})
+			}
+			// 每日唯一访客给所有管理员加 1 经验
+			var admins []model.User
+			db.Where("role >= ?", model.RoleAdmin).Find(&admins)
+			for _, admin := range admins {
+				go service.GrantExp(db, admin.ID, 1, "visitor")
 			}
 		}
 

@@ -10,14 +10,20 @@
 </form>
 
 <table class="data-table">
-  <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
+  <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>等级</th><th>邮箱</th><th>角色</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
   <tbody>
   {{ range .Users }}
     {{ $canManage := or $isSuperAdmin (and (eq .Role 0) (ne .ID $me.ID)) }}
     <tr>
       <td class="muted">#{{ .ID }}</td>
-      <td>{{ .Username }}</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px">
+          {{ if .Avatar }}<img src="{{ .Avatar }}" alt="" style="width:24px;height:24px;border-radius:50%;object-fit:cover">{{ end }}
+          {{ .Username }}
+        </div>
+      </td>
       <td>{{ .Nickname }}</td>
+      <td><span class="level-badge level-badge-{{ .Level }}">Lv.{{ .Level }} {{ levelTitle .Level }}</span> <span class="muted">{{ .Exp }}EXP</span></td>
       <td class="muted">{{ .Email }}</td>
       <td>
         {{ if $isSuperAdmin }}
@@ -49,16 +55,16 @@
       <td class="muted">{{ formatTime .CreatedAt }}</td>
       <td>
         <div class="actions">
-          <a href="/admin/comments?user_id={{ .ID }}">评论</a>
+          <a href="/admin/comments?user_id={{ .ID }}"><i class="fa fa-comment-o"></i> 评论</a>
           {{ if $isSuperAdmin }}
-          <button class="link-btn" onclick="resetPwd({{ .ID }}, '{{ .Username }}')">重置密码</button>
-          {{ if .Email }}<button class="link-btn" onclick="notifyUser({{ .ID }}, '{{ .Username }}')">通知</button>{{ end }}
+          <button class="link-btn" onclick="resetPwd({{ .ID }}, '{{ .Username }}')"><i class="fa fa-key"></i> 重置密码</button>
+          {{ if .Email }}<button class="link-btn" onclick="notifyUser({{ .ID }}, '{{ .Username }}')"><i class="fa fa-bell-o"></i> 通知</button>{{ end }}
           {{ end }}
-          {{ if $canManage }}<button class="link-btn danger" onclick="deleteItem('/admin/users/{{ .ID }}/delete', this, '确认删除该用户及其所有评论？')">删除</button>{{ end }}
+          {{ if $canManage }}<button class="link-btn danger" onclick="deleteItem('/admin/users/{{ .ID }}/delete', this, '确认删除该用户及其所有评论？')"><i class="fa fa-trash-o"></i> 删除</button>{{ end }}
         </div>
       </td>
     </tr>
-  {{ else }}<tr><td colspan="8" class="muted" style="text-align:center;padding:32px">无用户</td></tr>{{ end }}
+  {{ else }}<tr><td colspan="9" class="empty-state">无用户</td></tr>{{ end }}
   </tbody>
 </table>
 

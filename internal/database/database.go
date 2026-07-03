@@ -60,6 +60,10 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 		&model.VisitorLog{},
 		&model.Subscription{},
 		&model.Message{},
+		&model.LevelConfig{},
+		&model.ExpLog{},
+		&model.Favorite{},
+		&model.Notification{},
 	); err != nil {
 		return nil, err
 	}
@@ -123,5 +127,24 @@ func ensureDefaults(db *gorm.DB, cfg *config.Config) error {
 			db.Model(&s).Update("site_created_at", s.CreatedAt)
 		}
 	}
+
+	// 初始化等级称号配置（确保至少 6 条）
+	var levelCount int64
+	db.Model(&model.LevelConfig{}).Count(&levelCount)
+	if levelCount == 0 {
+		defaults := []model.LevelConfig{
+			{Level: 1, Title: "初来乍到", ExpThreshold: 0},
+			{Level: 2, Title: "略有小成", ExpThreshold: 100},
+			{Level: 3, Title: "渐入佳境", ExpThreshold: 500},
+			{Level: 4, Title: "炉火纯青", ExpThreshold: 1000},
+			{Level: 5, Title: "登峰造极", ExpThreshold: 2000},
+			{Level: 6, Title: "一代宗师", ExpThreshold: 5000},
+		}
+		for _, lc := range defaults {
+			db.Create(&lc)
+		}
+	}
+	model.LoadLevelThresholds(db)
+
 	return nil
 }

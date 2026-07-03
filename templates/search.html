@@ -17,6 +17,7 @@
         <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
         <div class="meta">
           {{ formatTime .CreatedAt }}
+          {{ if .ContentMD }}<span class="dot">·</span> {{ readTime (wordCount .ContentMD) }}{{ end }}
         </div>
         <div class="tags-row">
           {{ range .Tags }}<a class="tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
@@ -31,4 +32,17 @@
 </section>
 
 {{ template "foot" . }}
+{{ if .Q }}<script>
+(function(){
+  var q = {{ .Q }};
+  try {
+    var escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    var re = new RegExp('(' + escaped + ')', 'gi');
+    document.querySelectorAll('.title, .summary').forEach(function(el) {
+      if (el.children.length) return;
+      el.innerHTML = el.textContent.replace(re, '<mark>$1</mark>');
+    });
+  } catch(e) {}
+})();
+</script>{{ end }}
 {{ end }}

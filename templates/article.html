@@ -53,11 +53,12 @@
       <div class="meta">
         {{ if .Article.Author }}
         <span class="article-author">
-          <span class="article-author-avatar">
+          <a href="/user/{{ .Article.Author.ID }}" class="avatar-link article-author-avatar" title="查看 {{ .Article.Author.Nickname }} 的主页">
             {{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}" alt="">
             {{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}
-          </span>
-          <span>{{ .Article.Author.Nickname }}</span>
+          </a>
+          <a href="/user/{{ .Article.Author.ID }}" class="author-name-link">{{ .Article.Author.Nickname }}</a>
+          <span class="level-badge level-badge-{{ .Article.Author.Level }}">Lv.{{ .Article.Author.Level }} {{ levelTitle .Article.Author.Level }}</span>
         </span><span class="dot">·</span>
         {{ end }}
         <span>{{ formatTime .Article.CreatedAt }}</span><span class="dot">·</span>
@@ -78,6 +79,9 @@
       <div class="actions">
         <button id="like-btn" data-url="/article/{{ .Article.ID }}/like" {{ if .Liked }}disabled{{ end }}>
           {{ if .Liked }}已赞 {{ else }}赞 {{ end }}<span id="like-count">{{ .Article.LikeCount }}</span>
+        </button>
+        <button id="fav-btn" class="{{ if .Favorited }}favorited{{ end }}" onclick="toggleFav(this)" data-url="/article/{{ .Article.ID }}/favorite" data-favorited="{{ .Favorited }}">
+          <i class="fa {{ if .Favorited }}fa-bookmark{{ else }}fa-bookmark-o{{ end }}"></i> <span>{{ if .Favorited }}已收藏{{ else }}收藏{{ end }}</span>
         </button>
         <div class="share-buttons">
           <span class="share-label"><i class="fa fa-share-alt"></i></span>
@@ -111,7 +115,10 @@
       {{ else if .CurrentUser }}
       <form action="/article/{{ .Article.ID }}/comment" method="post" class="comment-form" onsubmit="return false">
         <textarea name="content" placeholder="说点什么吧…（Enter 发送，Shift+Enter 换行）" id="comment-input"></textarea>
-        <button type="submit">发表评论</button>
+        <div class="comment-form-actions" style="display:flex;gap:8px;align-items:center">
+          <span class="emoji-picker-wrap"><button type="button" class="emoji-toggle" onclick="toggleEmojiPicker(event)" title="插入表情"><i class="fa fa-smile-o"></i></button><div class="emoji-picker" id="emoji-picker"><div class="emoji-picker-grid"><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😊</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😂</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🤣</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😍</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🥰</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😘</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😜</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😎</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🥳</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😢</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😭</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🥺</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😱</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🤔</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🤗</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😤</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😡</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🤬</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😈</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">👿</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">👻</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">👽</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">👍</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">👎</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">👊</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">✊</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🤝</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🙏</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💪</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🤞</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">❤️</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🧡</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💛</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💚</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💙</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💜</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💕</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🎉</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🔥</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💡</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🌟</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">⭐</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🎁</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🎊</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💯</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">✅</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">❌</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💤</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💢</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💣</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💥</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💦</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">☀️</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🌈</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🌙</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🌊</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🍀</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🌸</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🎈</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">✨</button></div></div></span>
+          <button type="submit">发表评论</button>
+        </div>
       </form>
       {{ else }}
       <p class="muted"><a href="/login?next=/article/{{ .Article.ID }}">登录</a> 后才能评论。</p>
@@ -120,13 +127,13 @@
       {{ range .CommentItems }}
         <li class="comment-item" style="padding-left:{{ mul .Depth 32 }}px">
           <div class="comment-avatar">
-            {{ if and .Comment.User .Comment.User.Avatar }}<img src="{{ .Comment.User.Avatar }}" alt="">
-            {{ else if .Comment.User }}{{ firstChar .Comment.User.Nickname }}{{ end }}
+            {{ if .Comment.User }}<a href="/user/{{ .Comment.User.ID }}" class="avatar-link" title="查看 {{ .Comment.User.Nickname }} 的主页">{{ if .Comment.User.Avatar }}<img src="{{ .Comment.User.Avatar }}" alt="">{{ else }}{{ firstChar .Comment.User.Nickname }}{{ end }}</a>{{ end }}
           </div>
           <div class="comment-content">
             <div class="comment-head">
               <strong>{{ if .Comment.User }}{{ .Comment.User.Nickname }}{{ end }}</strong>
-              {{ if and .Comment.User .Comment.User.IsSuperAdmin }}<span class="comment-badge comment-badge-super">超级管理员</span>{{ else if and .Comment.User .Comment.User.IsAdmin }}<span class="comment-badge comment-badge-admin">网站管理员</span>{{ else }}<span class="comment-badge comment-badge-user">普通用户</span>{{ end }}
+              <span class="level-badge level-badge-{{ if .Comment.User }}{{ .Comment.User.Level }}{{ else }}1{{ end }}">Lv.{{ if .Comment.User }}{{ .Comment.User.Level }}{{ else }}1{{ end }} {{ with .Comment.User }}{{ levelTitle .Level }}{{ else }}{{ levelTitle 1 }}{{ end }}</span>
+              {{ if and .Comment.User .Comment.User.IsSuperAdmin }}<span class="comment-badge comment-badge-super">超级管理员</span>{{ else if and .Comment.User .Comment.User.IsAdmin }}<span class="comment-badge comment-badge-admin">网站管理员</span>{{ end }}
               <span class="muted">{{ formatTime .Comment.CreatedAt }}</span>
               {{ if $.CurrentUser }}<button class="reply-btn" onclick="showReplyForm({{ .Comment.ID }})">回复</button>{{ end }}
             </div>
@@ -549,9 +556,11 @@ function shareTo(type){
   switch(type){
     case "weibo":
       window.open("https://service.weibo.com/share/share.php?url="+url+"&title="+title, "_blank", "width=600,height=500");
+      trackShare();
       break;
     case "twitter":
       window.open("https://twitter.com/intent/tweet?url="+url+"&text="+title, "_blank", "width=600,height=400");
+      trackShare();
       break;
     case "copy":
       var inp = document.createElement("input");
@@ -559,7 +568,7 @@ function shareTo(type){
       inp.style.position = "fixed"; inp.style.left = "-9999px";
       document.body.appendChild(inp);
       inp.select();
-      try{ document.execCommand("copy"); showToast("链接已复制", "success"); }
+      try{ document.execCommand("copy"); showToast("链接已复制", "success"); trackShare(); }
       catch(e){ showToast("复制失败", "error"); }
       document.body.removeChild(inp);
       break;
@@ -575,9 +584,17 @@ function shareWechat(){
   qr.appendChild(img);
   document.getElementById("qr-modal-url").textContent = url;
   document.getElementById("qr-modal").classList.add("show");
+  trackShare();
 }
 function closeQR(){
   document.getElementById("qr-modal").classList.remove("show");
+}
+function trackShare(){
+  var card=document.getElementById('ai-review');
+  if(!card)return;
+  var id=card.getAttribute('data-article-id');
+  if(!id)return;
+  fetch('/article/'+id+'/share',{method:'POST'}).catch(function(){});
 }
 // 分享按钮点击事件
 (function(){
@@ -613,6 +630,24 @@ function closeQR(){
 })();
 
 // 图片点击放大预览：已从 app.js 全局加载，此处不再重复定义
+// 表情选择器
+function toggleEmojiPicker(e){e.stopPropagation();var p=document.getElementById("emoji-picker");if(!p)return;if(p.style.display!=="none"){p.style.display="none";return}p.style.display="block";setTimeout(function(){document.addEventListener("click",closeEmojiPicker,{once:true})},10)}function closeEmojiPicker(){var p=document.getElementById("emoji-picker");if(p)p.style.display="none"}
+function insertEmoji(btn){var ta=document.getElementById("comment-input");if(!ta)return;var emoji=btn.textContent;var start=ta.selectionStart;var end=ta.selectionEnd;ta.value=ta.value.substring(0,start)+emoji+ta.value.substring(end);ta.selectionStart=ta.selectionEnd=start+emoji.length;ta.focus()}
+
+// 阅读计时：浏览 30 秒后记录阅读经验
+(function(){
+  var card=document.getElementById('ai-review');
+  if(!card)return;
+  var articleId=card.getAttribute('data-article-id');
+  if(!articleId)return;
+  var key='article_read_'+articleId;
+  if(sessionStorage.getItem(key))return;
+  sessionStorage.setItem(key,'1');
+  setTimeout(function(){
+    fetch('/article/'+articleId+'/read',{method:'POST'}).catch(function(){});
+  }, 30000);
+})();
+
 </script>
 
 {{ template "foot" . }}

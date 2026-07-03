@@ -663,3 +663,44 @@ func (h *Handler) AdminReportHandle() gin.HandlerFunc {
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	}
 }
+
+// AdminLevels 等级称号管理
+func (h *Handler) AdminLevels() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.Method == "POST" {
+			var configs []model.LevelConfig
+			h.DB.Order("level ASC").Find(&configs)
+			for _, lc := range configs {
+				if title := c.PostForm("title_" + strconv.Itoa(lc.Level)); title != "" {
+					h.DB.Model(&model.LevelConfig{}).Where("level = ?", lc.Level).Update("title", title)
+				}
+				if exp := c.PostForm("exp_" + strconv.Itoa(lc.Level)); exp != "" {
+					v, _ := strconv.Atoi(exp)
+					h.DB.Model(&model.LevelConfig{}).Where("level = ?", lc.Level).Update("exp_threshold", v)
+				}
+			}
+			// 重新加载全局阈值
+			model.LoadLevelThresholds(h.DB)
+			h.logOp(c, "level", "update", "level", "", "更新等级配置")
+			c.Redirect(http.StatusFound, "/admin/levels?ok=1")
+			return
+		}
+		levels := service.GetAllLevelTitles(h.DB)
+		// 兜底：如果数据库为空，显示默认配置
+		if len(levels) == 0 {
+			levels = []model.LevelConfig{
+				{Level: 1, Title: "初来乍到", ExpThreshold: 0},
+				{Level: 2, Title: "略有小成", ExpThreshold: 100},
+				{Level: 3, Title: "渐入佳境", ExpThreshold: 500},
+				{Level: 4, Title: "炉火纯青", ExpThreshold: 1000},
+				{Level: 5, Title: "登峰造极", ExpThreshold: 2000},
+				{Level: 6, Title: "一代宗师", ExpThreshold: 5000},
+			}
+		}
+		c.HTML(http.StatusOK, "admin_levels", h.adminView(c, gin.H{
+			"Title": "等级管理",
+			"Levels": levels,
+			"Saved": c.Query("ok") == "1",
+		}))
+	}
+}

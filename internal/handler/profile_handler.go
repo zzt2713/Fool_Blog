@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -13,6 +14,7 @@ import (
 
 	"fool_blog_go/internal/middleware"
 	"fool_blog_go/internal/model"
+	"fool_blog_go/internal/service"
 	"fool_blog_go/internal/util"
 )
 
@@ -20,9 +22,52 @@ import (
 func (h *Handler) ProfilePage() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		u := middleware.CurrentUser(c)
+		levelTitle := service.GetLevelTitle(h.DB, u.Level)
+		nextExp := model.NextLevelExp(u.Level)
+		var expPercent int
+		if nextExp > 0 {
+			prevExp := model.LevelThresholds[u.Level]
+			need := nextExp - prevExp
+			has := u.Exp - prevExp
+			if need > 0 {
+				expPercent = has * 100 / need
+				if expPercent > 100 {
+					expPercent = 100
+				}
+			} else {
+				expPercent = 100
+			}
+		} else {
+			expPercent = 100
+		}
+		var expLogs []model.ExpLog
+		h.DB.Where("user_id = ?", u.ID).Order("created_at DESC").Limit(10).Find(&expLogs)
+
+		// 判断今天是否已签到
+		checkedInToday := false
+		if u.LastCheckInAt != nil && u.LastCheckInAt.Format("2006-01-02") == time.Now().Format("2006-01-02") {
+			checkedInToday = true
+		}
+
+		// 查询本月签到日期
+		now := time.Now()
+		monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+		monthEnd := monthStart.AddDate(0, 1, 0)
+		var checkinDates []string
+		h.DB.Model(&model.ExpLog{}).
+			Where("user_id = ? AND source = ? AND created_at >= ? AND created_at < ?",
+				u.ID, "checkin", monthStart, monthEnd).
+			Pluck("DATE_FORMAT(created_at, '%Y-%m-%d')", &checkinDates)
+
 		c.HTML(http.StatusOK, "profile", h.viewData(c, gin.H{
-			"Title": "个人中心",
-			"Me":    u,
+			"Title":          "个人中心",
+			"Me":             u,
+			"LevelTitle":     levelTitle,
+			"NextLevelExp":   nextExp,
+			"ExpPercent":     expPercent,
+			"ExpLogs":        expLogs,
+			"CheckedInToday": checkedInToday,
+			"CheckInDates":   checkinDates,
 		}))
 	}
 }
@@ -37,6 +82,7 @@ func (h *Handler) ProfileUpdate() gin.HandlerFunc {
 		}
 		nickname := strings.TrimSpace(c.PostForm("nickname"))
 		email := strings.TrimSpace(c.PostForm("email"))
+		bio := strings.TrimSpace(c.PostForm("bio"))
 		oldPwd := c.PostForm("old_password")
 		newPwd := c.PostForm("new_password")
 
@@ -46,6 +92,7 @@ func (h *Handler) ProfileUpdate() gin.HandlerFunc {
 			updates["nickname"] = nickname
 		}
 		updates["email"] = email
+		updates["bio"] = bio
 		if newPwd != "" {
 			if len(newPwd) < 6 {
 				errMsg = "新密码至少 6 位"
@@ -62,14 +109,59 @@ func (h *Handler) ProfileUpdate() gin.HandlerFunc {
 		}
 		if errMsg == "" {
 			h.DB.Model(&model.User{}).Where("id = ?", u.ID).Updates(updates)
+		// 首次设置昵称奖励
+		if nickname != "" && u.Nickname == "" {
+			var cnt int64
+			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ?", u.ID, "profile_nickname").Count(&cnt)
+			if cnt == 0 {
+				service.GrantExp(h.DB, u.ID, 3, "profile_nickname")
+			}
+		}
+		// 首次填写简介奖励
+		if bio != "" && u.Bio == "" {
+			var cnt int64
+			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ?", u.ID, "profile_bio").Count(&cnt)
+			if cnt == 0 {
+				service.GrantExp(h.DB, u.ID, 3, "profile_bio")
+			}
+		}
 			msg = "保存成功"
 		}
 		h.DB.First(u, u.ID)
+		levelTitle := service.GetLevelTitle(h.DB, u.Level)
+		nextExp := model.NextLevelExp(u.Level)
+		var expPercent int
+		if nextExp > 0 {
+			prevExp := model.LevelThresholds[u.Level]
+			need := nextExp - prevExp
+			has := u.Exp - prevExp
+			if need > 0 {
+				expPercent = has * 100 / need
+				if expPercent > 100 {
+					expPercent = 100
+				}
+			} else {
+				expPercent = 100
+			}
+		} else {
+			expPercent = 100
+		}
+		var expLogs []model.ExpLog
+		h.DB.Where("user_id = ?", u.ID).Order("created_at DESC").Limit(10).Find(&expLogs)
+		checkedInToday := false
+		if u.LastCheckInAt != nil && u.LastCheckInAt.Format("2006-01-02") == time.Now().Format("2006-01-02") {
+			checkedInToday = true
+		}
 		c.HTML(http.StatusOK, "profile", h.viewData(c, gin.H{
-			"Title":   "个人中心",
-			"Me":      u,
-			"Message": msg,
-			"Error":   errMsg,
+			"Title":          "个人中心",
+			"Me":             u,
+			"LevelTitle":     levelTitle,
+			"NextLevelExp":   nextExp,
+			"ExpPercent":     expPercent,
+			"ExpLogs":        expLogs,
+			"CheckedInToday": checkedInToday,
+			"Message":        msg,
+			"Error":          errMsg,
 		}))
 	}
 }
@@ -94,11 +186,115 @@ func (h *Handler) UploadAvatar() gin.HandlerFunc {
 			return
 		}
 		h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("avatar", url)
+		// 首次设置头像奖励
+		if u.Avatar == "" {
+			var count int64
+			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ?", u.ID, "profile_avatar").Count(&count)
+			if count == 0 {
+				service.GrantExp(h.DB, u.ID, 5, "profile_avatar")
+			}
+		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"url": url}})
 	}
 }
 
 // RandomAvatar 随机头像
+// CheckIn 签到打卡
+func (h *Handler) CheckIn() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u := middleware.CurrentUser(c)
+		if u == nil {
+			c.JSON(http.StatusOK, gin.H{"code": 401, "msg": "未登录"})
+			return
+		}
+		now := time.Now()
+		today := now.Format("2006-01-02")
+
+		var checkedInToday bool
+		if u.LastCheckInAt != nil && u.LastCheckInAt.Format("2006-01-02") == today {
+			checkedInToday = true
+		}
+
+		if checkedInToday {
+			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "今天已签到", "data": gin.H{"consecutive": u.ConsecutiveCheckIn}})
+			return
+		}
+
+		// 计算连续签到天数
+		consecutive := 1
+		if u.LastCheckInAt != nil {
+			last := u.LastCheckInAt
+			diff := now.Sub(*last).Hours() / 24
+			if diff <= 1 {
+				consecutive = u.ConsecutiveCheckIn + 1
+			} else if diff > 1 {
+				consecutive = 1
+			}
+		}
+
+		nowT := time.Now()
+		h.DB.Model(&model.User{}).Where("id = ?", u.ID).Updates(map[string]any{
+			"last_check_in_at":      &nowT,
+			"consecutive_check_in": consecutive,
+		})
+		expAmount := consecutive
+		if expAmount > 7 {
+			expAmount = 7
+		}
+		service.GrantExp(h.DB, u.ID, expAmount, "checkin")
+
+		// 签到连续里程碑奖励
+		msg := fmt.Sprintf("签到成功，+%d EXP", expAmount)
+		switch consecutive {
+		case 3:
+			service.GrantExp(h.DB, u.ID, 3, "checkin_streak_3")
+			msg += "，连续3天 +3 EXP"
+		case 7:
+			service.GrantExp(h.DB, u.ID, 7, "checkin_streak_7")
+			msg += "，连续7天 +7 EXP"
+		case 14:
+			service.GrantExp(h.DB, u.ID, 14, "checkin_streak_14")
+			msg += "，连续14天 +14 EXP"
+		case 30:
+			service.GrantExp(h.DB, u.ID, 30, "checkin_streak_30")
+			msg += "，连续30天 +30 EXP"
+		}
+
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": msg, "data": gin.H{"consecutive": consecutive, "exp": expAmount}})
+	}
+
+}
+
+	// CheckInCalendar returns check-in dates for a given year-month as JSON
+func (h *Handler) CheckInCalendar() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u := middleware.CurrentUser(c)
+		if u == nil {
+			c.JSON(http.StatusOK, gin.H{"code": 401, "msg": "未登录"})
+			return
+		}
+		var year, month int
+		ym := c.DefaultQuery("ym", "")
+		if ym != "" {
+			fmt.Sscanf(ym, "%d-%d", &year, &month)
+		}
+		if year == 0 {
+			year = time.Now().Year()
+		}
+		if month == 0 {
+			month = int(time.Now().Month())
+		}
+		monthStart := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.Local)
+		monthEnd := monthStart.AddDate(0, 1, 0)
+		var dates []string
+		h.DB.Model(&model.ExpLog{}).
+			Where("user_id = ? AND source = ? AND created_at >= ? AND created_at < ?",
+				u.ID, "checkin", monthStart, monthEnd).
+			Pluck("DATE_FORMAT(created_at, '%Y-%m-%d')", &dates)
+		c.JSON(http.StatusOK, gin.H{"code": 0, "dates": dates})
+	}
+}
+
 func (h *Handler) RandomAvatar() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		u := middleware.CurrentUser(c)
@@ -146,6 +342,14 @@ func (h *Handler) RandomAvatar() gin.HandlerFunc {
 
 		url := "/" + filepath.ToSlash(dst)
 		h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("avatar", url)
+		// 首次设置头像奖励
+		if u.Avatar == "" {
+			var count int64
+			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ?", u.ID, "profile_avatar").Count(&count)
+			if count == 0 {
+				service.GrantExp(h.DB, u.ID, 5, "profile_avatar")
+			}
+		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"url": url}})
 	}
 }

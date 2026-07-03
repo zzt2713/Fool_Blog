@@ -91,6 +91,11 @@ func (h *Handler) AdminArticleCreate() gin.HandlerFunc {
 		}
 		article.CreatedAt = time.Now()
 		article.UpdatedAt = time.Now()
+		// 定时发布：设置了未来时间则强制存为草稿，到点由后台任务发布
+		scheduled := article.PublishAt != nil && article.PublishAt.After(time.Now())
+		if scheduled {
+			article.Status = model.ArticleStatusDraft
+		}
 		if article.Status == model.ArticleStatusPublished && article.PublishedAt == nil {
 			now := time.Now()
 			article.PublishedAt = &now
@@ -103,6 +108,9 @@ func (h *Handler) AdminArticleCreate() gin.HandlerFunc {
 		if article.Status == model.ArticleStatusPublished {
 			go h.generateAIReview(article)
 			go h.NotifySubscribers(getRealHost(c), article.Title, article.Summary, article.Slug, article.ID)
+		}
+		if u != nil {
+			go service.GrantExp(h.DB, u.ID, 10, "article")
 		}
 		h.logOp(c, "article", "create", "article", strconv.Itoa(int(article.ID)), "新增文章: "+article.Title)
 		c.Redirect(http.StatusFound, "/admin/articles")
@@ -151,6 +159,7 @@ func (h *Handler) AdminArticleUpdate() gin.HandlerFunc {
 			return
 		}
 		oldStatus := article.Status
+		contentChanged := parsed.ContentMD != article.ContentMD
 		article.Title = parsed.Title
 		article.Slug = parsed.Slug
 		article.Summary = parsed.Summary
@@ -163,8 +172,13 @@ func (h *Handler) AdminArticleUpdate() gin.HandlerFunc {
 		article.PinLocked = parsed.PinLocked
 		article.PinHidden = parsed.PinHidden
 		article.PinBottom = parsed.PinBottom
+		article.PublishAt = parsed.PublishAt
 		article.UpdatedAt = time.Now()
-		contentChanged := parsed.ContentMD != article.ContentMD
+		// 定时发布：设置了未来时间则强制存为草稿，到点由后台任务发布
+		scheduled := article.PublishAt != nil && article.PublishAt.After(time.Now())
+		if scheduled {
+			article.Status = model.ArticleStatusDraft
+		}
 		if article.Status == model.ArticleStatusPublished && article.PublishedAt == nil {
 			now := time.Now()
 			article.PublishedAt = &now
@@ -324,6 +338,11 @@ func (h *Handler) bindArticleForm(c *gin.Context) (*model.Article, []uint, error
 			a.PinExpireAt = &t
 		}
 	}
+	if v := c.PostForm("publish_at"); v != "" {
+		if t, err := time.ParseInLocation("2006-01-02T15:04", v, time.Local); err == nil {
+			a.PublishAt = &t
+		}
+	}
 
 	var tagIDs []uint
 	for _, v := range c.PostFormArray("tag_ids") {
@@ -363,6 +382,16 @@ func (h *Handler) generateAIReview(article *model.Article) {
 	log.Printf("[AI] 文章点评已保存 article=%d", article.ID)
 }
 
+// PublishHooks 定时发布或手动发布后触发：生成 AI 点评 + 通知订阅者
+func (h *Handler) PublishHooks(article *model.Article) {
+	h.generateAIReview(article)
+	host := h.Cfg.App.Domain
+	if host == "" {
+		host = "localhost"
+	}
+	h.NotifySubscribers(host, article.Title, article.Summary, article.Slug, article.ID)
+}
+
 // AdminArticleNotify 手动通知所有订阅者
 func (h *Handler) AdminArticleNotify() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -375,6 +404,34 @@ func (h *Handler) AdminArticleNotify() gin.HandlerFunc {
 		go h.NotifySubscribers(getRealHost(c), article.Title, article.Summary, article.Slug, article.ID)
 		h.logOp(c, "article", "notify", "article", id, "手动通知订阅者: "+article.Title)
 		c.JSON(http.StatusOK, gin.H{"ok": true})
+	}
+}
+
+// AdminArticlePreview 管理员草稿预览（不限 status，不自增 view_count）
+func (h *Handler) AdminArticlePreview() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.Param("id")
+		var article model.Article
+		if err := h.DB.Preload("Author").Preload("Tags").First(&article, id).Error; err != nil {
+			c.String(http.StatusNotFound, "文章不存在")
+			return
+		}
+		toc := service.ExtractTOC(article.ContentHTML)
+		c.HTML(http.StatusOK, "article", h.viewData(c, gin.H{
+			"Title":           article.Title,
+			"Article":         &article,
+			"TOC":             toc,
+			"CommentItems":    []interface{}{},
+			"CommentCount":    0,
+			"CommentLiked":    map[uint]bool{},
+			"SortOrder":       "desc",
+			"Liked":           false,
+			"Favorited":       false,
+			"Subscribed":      false,
+			"AIReviewHTML":    article.AIReview,
+			"RelatedArticles": []model.Article{},
+			"Preview":         true,
+		}))
 	}
 }
 
@@ -414,6 +471,92 @@ func (h *Handler) AdminArticlePin() gin.HandlerFunc {
 		h.DB.Save(&article)
 		h.logOp(c, "article", "pin_update", "article", id, "更新置顶设置: "+field+"="+value)
 		c.JSON(http.StatusOK, gin.H{"ok": true})
+	}
+}
+
+// ReadArticle 记录用户阅读文章（浏览超过 30 秒后调用），每日每篇文章限一次
+func (h *Handler) ReadArticle() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u := middleware.CurrentUser(c)
+		if u == nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "请先登录"})
+			return
+		}
+		id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "无效的文章 ID"})
+			return
+		}
+		var article model.Article
+		if err := h.DB.First(&article, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "文章不存在"})
+			return
+		}
+		// 作者自己阅读不给经验
+		if article.AuthorID == u.ID {
+			c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "作者阅读不计"})
+			return
+		}
+		// 检查今日是否已读过该文章
+		today := time.Now().Format("2006-01-02")
+		var count int64
+		h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ? AND article_id = ? AND DATE(created_at) = ?",
+			u.ID, "read_article", article.ID, today).Count(&count)
+		if count > 0 {
+			c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "今日已阅读过该文章"})
+			return
+		}
+		// 每日阅读文章数量上限（5 篇）
+		var dailyCount int64
+		h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ? AND DATE(created_at) = ?",
+			u.ID, "read_article", today).Count(&dailyCount)
+		if dailyCount >= 5 {
+			c.JSON(http.StatusOK, gin.H{"ok": false, "msg": "今日阅读经验已达上限"})
+			return
+		}
+		go service.GrantExp(h.DB, u.ID, 2, "read_article", article.ID)
+		c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "阅读 +2 EXP"})
+	}
+}
+
+// ShareArticle 记录用户分享文章，分享者获得 5 EXP，每日每篇文章限一次
+func (h *Handler) ShareArticle() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u := middleware.CurrentUser(c)
+		if u == nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "请先登录"})
+			return
+		}
+		id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "无效的文章 ID"})
+			return
+		}
+		var article model.Article
+		if err := h.DB.First(&article, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "文章不存在"})
+			return
+		}
+		// 作者自己分享不计
+		if article.AuthorID == u.ID {
+			c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "作者分享不计"})
+			return
+		}
+		// 每日每篇文章限一次
+		today := time.Now().Format("2006-01-02")
+		var count int64
+		h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ? AND article_id = ? AND DATE(created_at) = ?",
+			u.ID, "article_shared", article.ID, today).Count(&count)
+		if count > 0 {
+			c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "今日已分享过该文章"})
+			return
+		}
+		go service.GrantExp(h.DB, u.ID, 5, "article_shared", article.ID)
+		// 作者被分享经验，无每日上限
+		if article.AuthorID != u.ID {
+			service.GrantExp(h.DB, article.AuthorID, 5, "article_shared_author", article.ID)
+		}
+		c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "分享 +5 EXP"})
 	}
 }
 

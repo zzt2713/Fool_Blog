@@ -26,7 +26,7 @@
 {{ end }}
 <link rel="icon" type="image/jpeg" href="/static/favicon.jpg">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
-<link rel="stylesheet" href="/static/app.css?v=55">
+<link rel="stylesheet" href="/static/app.css?v=61">
 <link rel="stylesheet" href="/static/chroma-light.css">
 <link rel="stylesheet" href="/static/chroma-dark.css">
 <script>
@@ -47,81 +47,28 @@ function showToast(msg, type) {
     setTimeout(function() { t.remove(); }, 350);
   }, 2000);
 }
+// 收藏切换（全站复用）
+function toggleFav(btn){
+  var url = btn.getAttribute('data-url');
+  fetch(url, { method:'POST', body:new FormData() })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if(d.code === 0){
+        var fav = d.data.favorited;
+        btn.classList.toggle('favorited', fav);
+        btn.querySelector('i').className = 'fa ' + (fav ? 'fa-bookmark' : 'fa-bookmark-o');
+        btn.querySelector('span').textContent = fav ? '已收藏' : '收藏';
+        btn.setAttribute('data-favorited', fav ? 'true' : 'false');
+        if(d.msg) showToast(d.msg, 'success');
+      } else if(d.code === 401){
+        showToast('请先登录', 'warning');
+      } else if(d.msg){
+        showToast(d.msg, 'error');
+      }
+    })
+    .catch(function(){ showToast('操作失败', 'error'); });
+}
 </script>
-<style id="dark-overrides">
-html.dark{color-scheme:dark}
-html.dark body{background:#111827;color:#f9fafb}
-html.dark .site-header{background:rgba(17,24,39,0.6);border-bottom-color:rgba(255,255,255,0.08)}
-html.dark .card,html.dark .hero{background:rgba(31,41,55,0.55);border-color:rgba(255,255,255,0.06);box-shadow:0 2px 12px rgba(0,0,0,0.3)}
-html.dark .card.narrow{background:rgba(31,41,55,0.7)}
-html.dark .article-item{background:rgba(31,41,55,0.6);border-color:rgba(255,255,255,0.06)}
-html.dark .article-item:hover{box-shadow:0 4px 16px rgba(0,0,0,0.25)}
-html.dark a{color:#60a5fa}
-html.dark a:hover{color:#93bbfd}
-html.dark .brand{color:#f9fafb}
-html.dark .nav-links>a{color:#9ca3af}
-html.dark .nav-links>a:hover{color:#f9fafb;background:rgba(255,255,255,0.08)}
-html.dark .nav-links>a.active{color:#60a5fa;background:rgba(96,165,250,0.12)}
-html.dark .user-chip{background:#1f2937;border-color:#374151;color:#9ca3af}
-html.dark .btn-mini{background:#1f2937;border-color:#374151;color:#9ca3af}
-html.dark .card h2{border-bottom-color:#374151}
-html.dark .article-item .title{color:#f9fafb}
-html.dark .article-item .meta{color:#9ca3af}
-html.dark .article-item .summary{color:#9ca3af}
-html.dark .tag{background:rgba(96,165,250,0.12);color:#60a5fa}
-html.dark .tag:hover{background:#2563eb;color:#fff}
-html.dark .pagination a{border-color:#374151;color:#9ca3af}
-html.dark .pagination a:hover{border-color:#60a5fa;color:#60a5fa}
-html.dark .search-form input{background:transparent;border-bottom-color:#4b5563;color:#f9fafb}
-html.dark .search-form input:focus{border-bottom-color:#f9fafb}
-html.dark .form input,html.dark .form textarea,html.dark .form select{background:transparent;border-bottom-color:#4b5563;color:#f9fafb}
-html.dark .form input:focus,html.dark .form textarea:focus,html.dark .form select:focus{border-bottom-color:#f9fafb}
-html.dark .form label{color:#9ca3af}
-html.dark .alert{background:rgba(220,38,38,0.1);color:#f87171}
-html.dark .notice{background:rgba(96,165,250,0.1);color:#60a5fa}
-html.dark .comment-form textarea{background:transparent;border-bottom-color:#4b5563;color:#f9fafb}
-html.dark .comment-form textarea:focus{border-bottom-color:#f9fafb}
-html.dark .comment-body{color:#9ca3af}
-html.dark .muted{color:#6b7280}
-html.dark .article-toc .toc-title{color:#f9fafb;border-bottom-color:#374151}
-html.dark .article-toc a{color:#9ca3af}
-html.dark .article-toc li.active{border-left-color:#60a5fa}
-html.dark .article-toc li.active a{color:#60a5fa}
-html.dark .markdown-body{color:#e5e7eb}
-html.dark .markdown-body pre{background:#282a36 !important;border-color:#1e293b}
-html.dark .markdown-body code{background:#334155;color:#f472b6}
-html.dark .markdown-body pre code{background:transparent!important;color:#e2e8f0}
-/* 覆盖 Chroma inline style 颜色 (浅色→深色) */
-html.dark .markdown-body pre code span[style*="color:#0550ae"]{color:#61afef!important}
-html.dark .markdown-body pre code span[style*="color:#1f2328"]{color:#e2e8f0!important}
-html.dark .markdown-body pre code span[style*="color:#cf222e"]{color:#c678dd!important}
-html.dark .markdown-body pre code span[style*="color:#0a3069"]{color:#98c379!important}
-html.dark .markdown-body pre code span[style*="color:#57606a"]{color:#5c6370!important}
-html.dark .markdown-body pre code span[style*="color:#900"]{color:#d19a66!important}
-html.dark .markdown-body pre code span[style*="font-weight:bold"]{color:#d19a66!important}
-html.dark .markdown-body th{background:#1f2937}
-html.dark .markdown-body th,html.dark .markdown-body td{border-color:#374151}
-html.dark .markdown-body blockquote{background:rgba(239,112,96,0.08);border-left-color:#ef7060}
-html.dark .markdown-body a{color:#ef7060;border-bottom-color:#ef7060}
-html.dark .markdown-body h2{border-bottom-color:#ef7060}
-html.dark .markdown-body h2::before{color:#ef7060}
-html.dark .markdown-body table tr{border-top-color:#374151}
-html.dark .markdown-body table tr:nth-child(2n){background:rgba(255,255,255,0.02)}
-html.dark .archive-list li{border-bottom-color:#374151}
-html.dark .site-footer{border-top-color:#374151}
-html.dark .link-btn{color:#9ca3af}
-html.dark .link-btn:hover{color:#f9fafb}
-html.dark .icon-btn{color:#9ca3af}
-html.dark .icon-btn:hover{background:rgba(255,255,255,0.08)}
-html.dark .nav-links .menu-toggle{color:#f9fafb}
-html.dark .ai-review-card{background:rgba(31,41,55,0.55);border-color:rgba(255,255,255,0.06)}
-html.dark .ai-review-content{color:#9ca3af}
-html.dark button.primary,html.dark .form .primary,html.dark .form-row button,html.dark .comment-form button,html.dark .search-form button{background:#2563eb}
-html.dark button.primary:hover,html.dark .form .primary:hover,html.dark .form-row button:hover,html.dark .comment-form button:hover,html.dark .search-form button:hover{background:#3b82f6}
-html.dark #like-btn{background:#2563eb}
-html.dark #like-btn:disabled{background:#dc2626}
-html.dark .form .primary:disabled,html.dark button.primary:disabled{background:#4b5563}
-</style>
 <script>
 var WALLPAPER_CONFIG = {
   enabled: {{ if .Wallpaper }}true{{ else }}false{{ end }},
@@ -177,13 +124,21 @@ function applyWallpaper(url){
       <a href="/about"><i class="fa fa-user"></i> 关于</a>
 	      <a href="/guestbook"><i class="fa fa-commenting-o"></i> 留言板</a>
       {{ if .CurrentUser }}
-        {{ if .CurrentUser.IsAdmin }}<a class="btn-mini" href="/admin"><i class="fa fa-cog"></i> 后台</a>{{ end }}
-        <a href="/me" class="user-chip">
-          {{ if .CurrentUser.Avatar }}<img src="{{ .CurrentUser.Avatar }}" alt="">{{ else }}<span class="avatar-fallback">{{ firstChar .CurrentUser.Nickname }}</span>{{ end }}
-          {{ .CurrentUser.Nickname }}
-        </a>
-        <form action="/logout" method="post" class="inline-form"><button class="link-btn">退出</button></form>
-      {{ else }}
+	        <a href="/me/notifications" class="nav-bell" title="通知"><i class="fa fa-bell-o"></i>{{ if .UnreadNotifications }}<span class="nav-badge">{{ if gt .UnreadNotifications 99 }}99+{{ else }}{{ .UnreadNotifications }}{{ end }}</span>{{ end }}</a>
+	        	        <div class="user-dropdown">
+	          <a href="/me" class="user-chip" id="userChip">
+	            {{ if .CurrentUser.Avatar }}<img src="{{ .CurrentUser.Avatar }}" alt="">{{ else }}<span class="avatar-fallback">{{ firstChar .CurrentUser.Nickname }}</span>{{ end }}
+	            {{ .CurrentUser.Nickname }}
+	          </a>
+	          <div class="dropdown-menu" id="dropdownMenu">
+	            <a href="/user/{{ .CurrentUser.ID }}"><i class="fa fa-user"></i> 个人主页</a>
+	            <a href="/me"><i class="fa fa-cog"></i> 个人中心</a>
+	            {{ if .CurrentUser.IsAdmin }}<a href="/admin"><i class="fa fa-dashboard"></i> 后台管理</a>{{ end }}
+	            <hr>
+	            <form action="/logout" method="post" class="inline-form"><button class="link-btn dropdown-btn"><i class="fa fa-sign-out"></i> 退出登录</button></form>
+	          </div>
+	        </div>
+	      {{ else }}
         <a href="/login">登录</a>
         <a href="/register" class="btn-mini">注册</a>
       {{ end }}

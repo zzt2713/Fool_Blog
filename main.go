@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"time"
 	"unicode"
 
@@ -18,6 +19,7 @@ import (
 	"fool_blog_go/internal/database"
 	"fool_blog_go/internal/handler"
 	"fool_blog_go/internal/middleware"
+	"fool_blog_go/internal/model"
 )
 
 func main() {
@@ -30,6 +32,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("初始化数据库失败: %v", err)
 	}
+	model.LoadLevelThresholds(db)
 
 	r := gin.New()
 	r.Use(gin.Recovery(), gzip.Gzip(gzip.DefaultCompression), middleware.RequestLogger())
@@ -112,7 +115,41 @@ func main() {
 			runes := []rune(s)
 			return string(runes[0])
 		},
-		"wordCount": func(s string) int {
+		"levelTitle": func(level int) string {
+				var lc model.LevelConfig
+				if err := database.DB.Where("level = ?", level).First(&lc).Error; err == nil {
+					return lc.Title
+				}
+				return ""
+			},
+			"expSourceDesc": func(s string) string {
+				switch s {
+				case "login": return "登录"
+				case "comment": return "发表评论"
+				case "guestbook": return "留言"
+				case "article": return "发布文章"
+				case "like_received": return "评论被点赞"
+				case "checkin": return "签到打卡"
+				case "comment_received": return "文章被评论"
+				case "article_liked": return "文章被点赞"
+				case "register": return "注册账号"
+				case "read_article": return "阅读文章"
+				case "article_shared": return "分享文章"
+				case "article_shared_author": return "文章被分享"
+				case "checkin_streak_3": return "连续签到 3 天"
+				case "checkin_streak_7": return "连续签到 7 天"
+				case "checkin_streak_14": return "连续签到 14 天"
+				case "checkin_streak_30": return "连续签到 30 天"
+				case "profile_avatar": return "设置头像"
+				case "profile_nickname": return "设置昵称"
+				case "profile_bio": return "填写个人简介"
+				case "favorite_article": return "收藏文章"
+									case "favorite_author": return "文章被收藏"
+					case "visitor": return "每日访问"
+					default: return s
+				}
+			},
+			"wordCount": func(s string) int {
 			count := 0
 			inWord := false
 			for _, r := range s {
@@ -129,6 +166,16 @@ func main() {
 				}
 			}
 			return count
+		},
+		"readTime": func(words int) string {
+			if words <= 0 {
+				return ""
+			}
+			min := (words + 199) / 200
+			if min < 1 {
+				min = 1
+			}
+			return "预计 " + strconv.Itoa(min) + " 分钟"
 		},
 	})
 	loadTemplates(r)
@@ -148,14 +195,18 @@ func main() {
 	r.GET("/archive", h.Archive())
 	r.GET("/about", h.About())
 	r.GET("/guestbook", h.Guestbook())
+		r.GET("/user/:id", h.UserProfile())
 	r.POST("/guestbook", middleware.AuthRequired(), h.Guestbook())
 	r.POST("/article/:id/like", h.LikeArticle())
+		r.POST("/article/:id/favorite", middleware.AuthRequired(), h.FavoriteArticle())
 	r.POST("/article/:id/comment", middleware.AuthRequired(), h.PostComment())
 	r.POST("/comment/:comment_id/like", middleware.AuthRequired(), h.LikeComment())
 	r.POST("/comment/:comment_id/report", middleware.AuthRequired(), h.ReportComment())
 	r.GET("/api/ai-review/:id", h.AIReview())
 	r.POST("/subscribe", middleware.AuthRequired(), h.Subscribe())
 	r.POST("/unsubscribe", middleware.AuthRequired(), h.Unsubscribe())
+		r.POST("/article/:id/read", middleware.AuthRequired(), h.ReadArticle())
+		r.POST("/article/:id/share", middleware.AuthRequired(), h.ShareArticle())
 
 	// 登录注册
 	r.GET("/login", h.LoginPage())
@@ -178,6 +229,9 @@ func main() {
 		me.POST("", h.ProfileUpdate())
 		me.POST("/avatar", h.UploadAvatar())
 		me.POST("/avatar/random", h.RandomAvatar())
+		me.GET("/checkin/calendar", h.CheckInCalendar())
+		me.POST("/checkin", h.CheckIn())
+		me.GET("/notifications", h.NotificationsPage())
 	}
 
 	// 后台
@@ -197,6 +251,7 @@ func main() {
 		admin.POST("/articles/import", h.AdminArticleImport())
 		admin.GET("/articles/:id/export", h.AdminArticleExport())
 		admin.POST("/articles/export/zip", h.AdminArticleExportZip())
+		admin.GET("/articles/:id/preview", h.AdminArticlePreview())
 
 		admin.GET("/tags", h.AdminTags())
 		admin.POST("/tags", h.AdminTagCreate())
@@ -227,6 +282,9 @@ func main() {
 
 		admin.GET("/logs", h.AdminLogs())
 
+		admin.GET("/levels", h.AdminLevels())
+		admin.POST("/levels", h.AdminLevels())
+
 		admin.POST("/upload/article", h.UploadArticleImage())
 		admin.POST("/upload/cover", h.UploadCover())
 	}
@@ -236,6 +294,24 @@ func main() {
 		for {
 			time.Sleep(10 * time.Minute)
 			db.Exec("UPDATE articles SET is_top = 0 WHERE is_top = 1 AND pin_expire_at IS NOT NULL AND pin_expire_at < ?", time.Now())
+		}
+	}()
+
+	// 定时发布（每分钟检查到期文章）
+	go func() {
+		for {
+			time.Sleep(1 * time.Minute)
+			var due []model.Article
+			db.Where("status = ? AND publish_at IS NOT NULL AND publish_at <= ?", model.ArticleStatusDraft, time.Now()).Find(&due)
+			for i := range due {
+				now := time.Now()
+				db.Model(&due[i]).Updates(map[string]any{
+					"status":       model.ArticleStatusPublished,
+					"published_at": now,
+					"publish_at":   nil,
+				})
+				go h.PublishHooks(&due[i])
+			}
 		}
 	}()
 

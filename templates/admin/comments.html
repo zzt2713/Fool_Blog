@@ -14,10 +14,10 @@
       <td class="muted">{{ .IP }}</td>
       <td class="muted">{{ formatTime .CreatedAt }}</td>
       <td>
-        <button class="link-btn danger" onclick="deleteItem('/admin/comments/{{ .ID }}/delete', this, '确认删除该评论？')">删除</button>
+        <button class="link-btn danger" onclick="deleteItem('/admin/comments/{{ .ID }}/delete', this, '确认删除该评论？')"><i class="fa fa-trash-o"></i> 删除</button>
       </td>
     </tr>
-  {{ else }}<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">暂无评论</td></tr>{{ end }}
+  {{ else }}<tr><td colspan="7" class="empty-state">暂无评论</td></tr>{{ end }}
   </tbody>
 </table>
 

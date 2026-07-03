@@ -7,15 +7,17 @@
   <h2>关于</h2>
   <div class="about-author-card">
     <div class="about-author-left">
-      <div class="about-author-avatar">
-        {{ if .AuthorUser.Avatar }}<img src="{{ .AuthorUser.Avatar }}" alt="">
-        {{ else }}{{ firstChar .AuthorUser.Nickname }}{{ end }}
+      <div class="avatar-wrap">
+        <a href="/user/{{ .AuthorUser.ID }}" class="avatar-link about-author-avatar" title="查看 {{ .AuthorUser.Nickname }} 的主页">
+          {{ if .AuthorUser.Avatar }}<img src="{{ .AuthorUser.Avatar }}" alt="">
+          {{ else }}{{ firstChar .AuthorUser.Nickname }}{{ end }}
+        </a>
       </div>
       <div class="about-author-name">{{ .AuthorUser.Nickname }}</div>
+      <span class="level-badge level-badge-{{ .AuthorUser.Level }}">Lv.{{ .AuthorUser.Level }} {{ levelTitle .AuthorUser.Level }}</span>
       <div class="about-author-role">
         {{ if .AuthorUser.IsSuperAdmin }}超级管理员
-        {{ else if .AuthorUser.IsAdmin }}网站管理员
-        {{ else }}普通用户{{ end }}
+        {{ else if .AuthorUser.IsAdmin }}网站管理员{{ end }}
       </div>
     </div>
     <div class="about-author-right">
@@ -47,6 +49,11 @@
   </div>
   {{ end }}
   <div class="markdown-body">{{ safehtml .AboutArticle.ContentHTML }}</div>
+  <div class="actions" style="margin-top:20px">
+    <button id="fav-btn" class="{{ if .Favorited }}favorited{{ end }}" onclick="toggleFav(this)" data-url="/article/{{ .AboutArticle.ID }}/favorite" data-favorited="{{ .Favorited }}">
+      <i class="fa {{ if .Favorited }}fa-bookmark{{ else }}fa-bookmark-o{{ end }}"></i> <span>{{ if .Favorited }}已收藏{{ else }}收藏{{ end }}</span>
+    </button>
+  </div>
 </div>
 {{ end }}
 

@@ -25,12 +25,13 @@
     <div class="message-item">
       <div class="message-header">
         <div class="message-avatar">
-          {{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">
+          {{ if .User }}<a href="/user/{{ .User.ID }}" class="avatar-link" title="查看 {{ .Nickname }} 的主页">{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}<span class="avatar-fallback">{{ firstChar .Nickname }}</span>{{ end }}</a>
           {{ else }}<span class="avatar-fallback">{{ firstChar .Nickname }}</span>{{ end }}
         </div>
         <span class="message-author">{{ .Nickname }}</span>
         {{ if .User }}
-        {{ if .User.IsSuperAdmin }}<span class="comment-badge comment-badge-super">超级管理员</span>{{ else if .User.IsAdmin }}<span class="comment-badge comment-badge-admin">博主</span>{{ else }}<span class="comment-badge comment-badge-user">普通用户</span>{{ end }}
+        <span class="level-badge level-badge-{{ .User.Level }}">Lv.{{ .User.Level }} {{ levelTitle .User.Level }}</span>
+        {{ if .User.IsSuperAdmin }}<span class="comment-badge comment-badge-super">超级管理员</span>{{ else if .User.IsAdmin }}<span class="comment-badge comment-badge-admin">博主</span>{{ end }}
         {{ end }}
         <span class="message-time">{{ formatTime .CreatedAt }}</span>
       </div>

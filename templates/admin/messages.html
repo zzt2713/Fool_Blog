@@ -29,10 +29,10 @@
       <td>{{ if eq .Status 0 }}<span class="badge ok">正常</span>{{ else }}<span class="badge warn">隐藏</span>{{ end }}</td>
       <td class="muted">{{ formatTime .CreatedAt }}</td>
       <td>
-        <button class="link-btn danger" onclick="deleteItem('/admin/messages/{{ .ID }}/delete', this, '确认删除该留言？')">删除</button>
+        <button class="link-btn danger" onclick="deleteItem('/admin/messages/{{ .ID }}/delete', this, '确认删除该留言？')"><i class="fa fa-trash-o"></i> 删除</button>
       </td>
     </tr>
-  {{ else }}<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">暂无留言</td></tr>{{ end }}
+  {{ else }}<tr><td colspan="7" class="empty-state">暂无留言</td></tr>{{ end }}
   </tbody>
 </table>
 

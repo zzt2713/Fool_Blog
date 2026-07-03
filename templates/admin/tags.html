@@ -30,7 +30,7 @@
         <button class="link-btn danger" onclick="deleteItem('/admin/tags/{{ .ID }}/delete', this, '确认删除标签？')">删除</button>
       </td>
     </tr>
-  {{ else }}<tr><td colspan="5" class="muted" style="text-align:center;padding:32px">暂无标签</td></tr>{{ end }}
+  {{ else }}<tr><td colspan="5" class="empty-state">暂无标签</td></tr>{{ end }}
   </tbody>
 </table>
 
