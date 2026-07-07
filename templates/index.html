@@ -4,9 +4,14 @@
 
 <div class="hero-section" id="hero-section">
   <div class="hero-content">
-    <div class="hero-icon"><img src="/static/favicon.jpg" alt="" style="width:80px;height:80px;border-radius:50%;object-fit:cover"></div>
+    <div class="hero-icon"><img src="/static/favicon.png" alt="" style="width:80px;height:80px;border-radius:50%;object-fit:cover"></div>
     <h1 class="hero-title">{{ if .Site.WelcomeText }}{{ .Site.WelcomeText }}{{ else }}欢迎来到 {{ .Site.SiteName }}{{ end }}</h1>
-    <p class="hero-subtitle">{{ .Site.SiteSubtitle }}</p>
+    <p class="hero-subtitle"><span class="hero-typed-prefix">❯ </span><span id="hero-typed" class="hero-typed" data-subtitle="{{ .Site.SiteSubtitle }}"></span><span class="hero-caret">_</span></p>
+    <div class="hero-actions">
+      <a href="#top-articles" class="hero-btn hero-btn-primary" onclick="var el=document.getElementById('top-articles')||document.getElementById('main-content');if(el){event.preventDefault();var y=el.getBoundingClientRect().top+window.pageYOffset-80;window.scrollTo({top:y,behavior:'smooth'})}"><i class="fa fa-book"></i> 开始阅读</a>
+      <a href="/about" class="hero-btn"><i class="fa fa-user"></i> 关于我</a>
+      <a href="javascript:void(0)" class="hero-btn" onclick="showAppDownloadModal()"><i class="fa fa-mobile"></i> 下载App</a>
+    </div>
     <div class="hero-meta" id="site-days">本站已运行</div>
   </div>
   <div class="hero-scroll-hint" onclick="var el=document.getElementById('top-articles')||document.getElementById('main-content');if(el){var y=el.getBoundingClientRect().top+window.pageYOffset-80;window.scrollTo({top:y,behavior:'smooth'})}">
@@ -25,11 +30,13 @@
       <div class="article-item-content">
         <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}"><i class="fa fa-thumb-tack pin-icon"></i>{{ .Title }}</a>
         <div class="meta">
+          {{ if .Author }}<a href="/user/{{ .Author.ID }}" class="article-item-author" onclick="event.stopPropagation()"><span class="avatar-wrap article-item-avatar" style="{{ if .Author.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .Author.AvatarFrame }}');{{ end }}"><span class="article-item-avatar-inner">{{ if .Author.Avatar }}<img src="{{ .Author.Avatar }}" alt="">{{ else }}{{ firstChar .Author.Nickname }}{{ end }}</span></span><span class="author-name">{{ .Author.Nickname }}</span></a><span class="dot">·</span>{{ end }}
           <span class="m-time">{{ formatTime .CreatedAt }}</span>
           <span class="m-opt"><span class="dot">·</span> {{ wordCount .ContentMD }} 字</span>
           <span class="m-opt"><span class="dot">·</span> {{ readTime (wordCount .ContentMD) }}</span>
-          <span class="m-views"><span class="dot">·</span> 浏览 {{ .ViewCount }}</span>
-          <span class="m-opt m-hide"><span class="dot">·</span> 评论 {{ .CommentCount }}</span>
+          <span class="m-views"><span class="dot">·</span> <i class="fa fa-eye"></i> {{ .ViewCount }}</span>
+          <span class="m-opt m-hide"><span class="dot">·</span> <i class="fa fa-comment-o"></i> {{ .CommentCount }}</span>
+          <span class="m-opt m-hide"><span class="dot">·</span> <i class="fa fa-bookmark-o"></i> {{ index $.FavCounts .ID }}</span>
         </div>
         <div class="tags-row">
           {{ range .Tags }}<a class="tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
@@ -53,12 +60,14 @@
       <div class="article-item-content">
         <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
         <div class="meta">
+          {{ if .Author }}<a href="/user/{{ .Author.ID }}" class="article-item-author" onclick="event.stopPropagation()"><span class="avatar-wrap article-item-avatar" style="{{ if .Author.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .Author.AvatarFrame }}');{{ end }}"><span class="article-item-avatar-inner">{{ if .Author.Avatar }}<img src="{{ .Author.Avatar }}" alt="">{{ else }}{{ firstChar .Author.Nickname }}{{ end }}</span></span><span class="author-name">{{ .Author.Nickname }}</span></a><span class="dot">·</span>{{ end }}
           <span class="m-time">{{ formatTime .CreatedAt }}</span>
           <span class="m-opt"><span class="dot">·</span> {{ wordCount .ContentMD }} 字</span>
           <span class="m-opt"><span class="dot">·</span> {{ readTime (wordCount .ContentMD) }}</span>
-          <span class="m-views"><span class="dot">·</span> 浏览 {{ .ViewCount }}</span>
-          <span class="m-opt m-hide"><span class="dot">·</span> 评论 {{ .CommentCount }}</span>
-          <span class="m-opt m-hide"><span class="dot">·</span> 点赞 {{ .LikeCount }}</span>
+          <span class="m-views"><span class="dot">·</span> <i class="fa fa-eye"></i> {{ .ViewCount }}</span>
+          <span class="m-opt m-hide"><span class="dot">·</span> <i class="fa fa-comment-o"></i> {{ .CommentCount }}</span>
+          <span class="m-opt m-hide"><span class="dot">·</span> <i class="fa fa-heart-o"></i> {{ .LikeCount }}</span>
+          <span class="m-opt m-hide"><span class="dot">·</span> <i class="fa fa-bookmark-o"></i> {{ index $.FavCounts .ID }}</span>
           <span class="m-tags">{{ range .Tags }}<a class="tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}</span>
         </div>
         {{ if .Summary }}<p class="summary">{{ .Summary }}</p>{{ end }}
@@ -100,7 +109,7 @@
   <h2>关于</h2>
   {{ if .AuthorUser }}
   <div style="display:flex;gap:16px;align-items:flex-start">
-    <div class="avatar-wrap" style="flex-shrink:0">
+    <div class="avatar-wrap" style="flex-shrink:0; {{ if .AuthorUser.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .AuthorUser.AvatarFrame }}');{{ end }}">
       <a href="/user/{{ .AuthorUser.ID }}" class="avatar-link home-avatar" title="查看 {{ .AuthorUser.Nickname }} 的主页">
         {{ if .AuthorUser.Avatar }}<img src="{{ .AuthorUser.Avatar }}" alt="">{{ else }}{{ firstChar .AuthorUser.Nickname }}{{ end }}
       </a>
@@ -155,5 +164,62 @@
     if(el2)el2.textContent=t;
   },1000);
 })();
+
+/* Hero typewriter */
+(function(){
+  var el = document.getElementById('hero-typed');
+  if(!el) return;
+ var subtitle = el.getAttribute('data-subtitle') || '';
+var lines = subtitle ? [subtitle, 'git commit -m "feat: awesome"', 'docker compose up -d', 'go build -o blog .'] : ['git push origin main', 'npm run build'];
+  lines = lines.filter(function(s){ return s.length > 0; });
+  if(lines.length === 0) return;
+  var lineIdx = 0, charIdx = 0, deleting = false, pause = 0;
+  var SPEED = 90, DELETE_SPEED = 45, PAUSE_END = 1200, PAUSE_START = 400;
+  function tick(){
+    var current = lines[lineIdx];
+    if(pause > 0){ pause -= 16; setTimeout(tick, 16); return; }
+    if(!deleting){
+      charIdx++;
+      el.textContent = current.slice(0, charIdx);
+      if(charIdx >= current.length){ deleting = true; pause = PAUSE_END; setTimeout(tick, 16); return; }
+      setTimeout(tick, SPEED);
+    } else {
+      charIdx--;
+      el.textContent = current.slice(0, charIdx);
+      if(charIdx <= 0){ deleting = false; lineIdx = (lineIdx + 1) % lines.length; pause = PAUSE_START; setTimeout(tick, 16); return; }
+      setTimeout(tick, DELETE_SPEED);
+    }
+  }
+  tick();
+})();
+
+/* App 下载弹窗 */
+function closeAppDownloadModal() {
+  document.getElementById('appDownloadOverlay').classList.remove('show');
+}
+function showAppDownloadModal() {
+  document.getElementById('appDownloadOverlay').classList.add('show');
+}
 </script>
+
+<!-- App 下载弹窗 -->
+<div class="app-download-overlay" id="appDownloadOverlay">
+  <div class="app-download-modal">
+    <button class="app-download-close" onclick="closeAppDownloadModal()">&times;</button>
+    <div class="app-download-top">
+      <img src="/static/favicon.png" alt="Fool Blog" class="app-download-logo">
+      <div class="app-download-info">
+        <h3>Fool Blog App</h3>
+        <p>随时随地阅读最新文章</p>
+      </div>
+    </div>
+    <div style="text-align:center;padding:20px 0">
+      <i class="fa fa-mobile" style="font-size:48px;color:var(--text-tertiary);opacity:0.5"></i>
+    </div>
+    <p style="text-align:center;color:var(--text-secondary);font-size:14px;margin:12px 0">
+      请联系管理员获取安装包
+    </p>
+    <button class="app-download-later" onclick="closeAppDownloadModal()" style="width:100%;margin-top:8px">关闭</button>
+  </div>
+</div>
 {{ end }}

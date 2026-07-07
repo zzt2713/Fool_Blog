@@ -138,6 +138,94 @@ func truncate(s string, maxLen int) string {
 	return s[:maxLen] + "..."
 }
 
+// CheckComment 使用 AI 检查评论是否违规，返回 (safe, reason, error)
+// safe=true 表示内容安全，safe=false 表示违规，reason 为违规原因
+func CheckComment(content string) (bool, string, error) {
+	cfg := config.Current
+	if cfg == nil || cfg.AI.APIKey == "" {
+		// AI 未配置时放行
+		return true, "", nil
+	}
+
+	baseURL := strings.TrimRight(cfg.AI.BaseURL, "/")
+	url := baseURL + "/chat/completions"
+
+	prompt := fmt.Sprintf(`你是一个内容安全审核员。请审核以下评论内容是否违规。
+
+审核标准：
+1. 脏话、侮辱性语言、人身攻击
+2. 广告、推销、引流内容
+3. 涉及危害国家安全、分裂国家、煽动颠覆政权的内容
+4. 涉黄、涉暴、恐怖主义内容
+5. 恶意刷屏、无意义内容
+6. 违反中国法律法规的内容
+
+请严格按照以下格式回复，不要有其他内容：
+如果内容安全，回复：PASS
+如果内容违规，回复：REJECT:违规原因（简短说明）
+
+评论内容：
+%s`, truncate(content, 500))
+
+	body := map[string]interface{}{
+		"model": cfg.AI.Model,
+		"messages": []map[string]string{
+			{"role": "user", "content": prompt},
+		},
+		"max_tokens": 100,
+		"temperature": 0.1,
+	}
+
+	bodyBytes, err := json.Marshal(body)
+	if err != nil {
+		return false, "", err
+	}
+
+	req, err := http.NewRequest("POST", url, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return false, "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+cfg.AI.APIKey)
+
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false, "", fmt.Errorf("AI request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		respBody, _ := io.ReadAll(resp.Body)
+		return false, "", fmt.Errorf("AI API returned status %d: %s", resp.StatusCode, string(respBody))
+	}
+
+	var result struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return false, "", err
+	}
+	if len(result.Choices) == 0 {
+		return false, "", fmt.Errorf("AI returned empty response")
+	}
+
+	reply := strings.TrimSpace(result.Choices[0].Message.Content)
+	if strings.HasPrefix(reply, "PASS") {
+		return true, "", nil
+	}
+	if strings.HasPrefix(reply, "REJECT:") {
+		reason := strings.TrimSpace(strings.TrimPrefix(reply, "REJECT:"))
+		return false, reason, nil
+	}
+	// 默认放行
+	return true, "", nil
+}
+
 // Review generates a complete AI review (non-streaming) and returns the full text.
 func Review(articleTitle, articleContent string) (string, error) {
 	cfg := config.Current

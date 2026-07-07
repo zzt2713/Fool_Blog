@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 	"unicode"
 
@@ -47,6 +48,7 @@ func main() {
 	r.SetFuncMap(template.FuncMap{
 		"safehtml":   func(s string) template.HTML { return template.HTML(s) },
 		"safeurl":    func(s string) template.URL { return template.URL(s) },
+		"hasPrefix":  func(s, prefix string) bool { return strings.HasPrefix(s, prefix) },
 		"formatTime": func(t time.Time) string { return t.Format("2006-01-02 15:04") },
 		"formatInputTime": func(t *time.Time) string {
 			if t == nil || t.IsZero() {
@@ -145,6 +147,7 @@ func main() {
 				case "profile_bio": return "填写个人简介"
 				case "favorite_article": return "收藏文章"
 									case "favorite_author": return "文章被收藏"
+					case "admin_grant": return "官方赠送经验"
 					case "visitor": return "每日访问"
 					default: return s
 				}
@@ -176,6 +179,21 @@ func main() {
 				min = 1
 			}
 			return "预计 " + strconv.Itoa(min) + " 分钟"
+		},
+		"siteUptime": func(seconds int) string {
+			if seconds <= 0 {
+				return "不到 1 天"
+			}
+			days := seconds / 86400
+			hours := (seconds % 86400) / 3600
+			if days > 0 {
+				return strconv.Itoa(days) + " 天 " + strconv.Itoa(hours) + " 小时"
+			}
+			if hours > 0 {
+				mins := (seconds % 3600) / 60
+				return strconv.Itoa(hours) + " 小时 " + strconv.Itoa(mins) + " 分钟"
+			}
+			return strconv.Itoa(seconds) + " 秒"
 		},
 	})
 	loadTemplates(r)
@@ -229,6 +247,8 @@ func main() {
 		me.POST("", h.ProfileUpdate())
 		me.POST("/avatar", h.UploadAvatar())
 		me.POST("/avatar/random", h.RandomAvatar())
+		me.POST("/avatar/frame", h.SetAvatarFrame())
+		me.GET("/avatar/frames", h.ListAvatarFrames())
 		me.GET("/checkin/calendar", h.CheckInCalendar())
 		me.POST("/checkin", h.CheckIn())
 		me.GET("/notifications", h.NotificationsPage())
@@ -275,6 +295,7 @@ func main() {
 		admin.POST("/users/:id/status", h.AdminUserStatus())
 		admin.POST("/users/:id/delete", h.AdminUserDelete())
 		admin.POST("/users/:id/reset-password", h.AdminResetPassword())
+		admin.POST("/users/:id/grant-exp", h.AdminGrantExp())
 		admin.POST("/users/:id/notify", h.AdminNotifyUser())
 
 		admin.GET("/site", h.AdminSite())
@@ -287,6 +308,43 @@ func main() {
 
 		admin.POST("/upload/article", h.UploadArticleImage())
 		admin.POST("/upload/cover", h.UploadCover())
+	}
+
+	// API（Android App）
+	api := r.Group("/api")
+	{
+		api.POST("/login", h.APILogin())
+		api.POST("/register", h.APIRegister())
+		api.GET("/version", h.APIVersion())
+		api.GET("/articles", h.APIArticles())
+		api.GET("/articles/:slug", h.APIArticleDetail())
+		api.GET("/articles/:slug/comments", h.APIArticleComments())
+		api.GET("/tags", h.APITags())
+		api.GET("/tags/:id", h.APITagArticles())
+		api.GET("/guestbook", h.APIGuestbook())
+		api.POST("/guestbook", middleware.AuthRequired(), h.APIGuestbook())
+		api.GET("/me", middleware.AuthRequired(), h.APIMe())
+		api.POST("/logout", h.APILogout())
+		api.POST("/checkin", middleware.AuthRequired(), h.APICheckIn())
+		api.POST("/article/:id/like", h.APIArticleLike())
+		api.POST("/article/:id/favorite", middleware.AuthRequired(), h.APIArticleFavorite())
+		api.POST("/article/:id/comment", middleware.AuthRequired(), h.APIArticleComment())
+		api.POST("/user/update", middleware.AuthRequired(), h.APIUserUpdate())
+		api.POST("/comment/:comment_id/like", middleware.AuthRequired(), h.APICommentLike())
+		api.GET("/user/:id/favorites", h.APIUserFavorites())
+		api.GET("/user/:id/comments", h.APIUserComments())
+		api.GET("/user/:id/profile", h.APIUserProfile())
+		api.GET("/user/:id/articles", h.APIUserArticles())
+		api.GET("/updates", h.APIUpdates())
+		api.GET("/notifications", middleware.AuthRequired(), h.APINotifications())
+		api.GET("/notifications/unread-count", middleware.AuthRequired(), h.APIUnreadCount())
+		api.POST("/notifications/read", middleware.AuthRequired(), h.APIMarkNotificationsRead())
+		api.GET("/articles/search", h.APISearchArticles())
+		api.GET("/articles/:slug/related", h.APIRelatedArticles())
+		api.POST("/article/:id/read", middleware.AuthRequired(), h.ReadArticle())
+		api.POST("/article/:id/share", middleware.AuthRequired(), h.ShareArticle())
+		api.GET("/me/checkin/calendar", middleware.AuthRequired(), h.APICheckinCalendar())
+		api.GET("/me/read-history", middleware.AuthRequired(), h.APIReadHistory())
 	}
 
 	// 自动取消过期的置顶文章（每 10 分钟检查一次）

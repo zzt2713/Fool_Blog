@@ -9,13 +9,14 @@
 
   <div class="profile-grid">
     <div class="profile-avatar-card">
-      <div class="profile-avatar" id="avatar-display">
+      <div class="profile-avatar avatar-wrap" id="avatar-display" style=" {{ if .Me.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .Me.AvatarFrame }}');{{ end }}">
         {{ if .Me.Avatar }}<img id="avatar-img" src="{{ .Me.Avatar }}" alt="">
         {{ else }}<span id="avatar-letter">{{ firstChar .Me.Nickname }}</span>{{ end }}
       </div>
       <input type="file" id="avatar-input" accept="image/*" style="display:none">
       <button type="button" class="primary" onclick="document.getElementById('avatar-input').click()">上传头像</button>
       <button type="button" class="primary" id="random-avatar-btn" style="margin-top:8px">随机头像</button>
+      <button type="button" class="primary" style="margin-top:8px" onclick="openFrameModal()">更换头像框</button>
       <div class="checkin-section">
         <div class="checkin-header">
           <span class="checkin-streak">连续签到 <strong id="streak-count">{{ .Me.ConsecutiveCheckIn }}</strong> 天</span>
@@ -98,6 +99,28 @@
   </div>
 </section>
 
+<div class="modal-overlay frame-modal" id="frame-modal">
+  <div class="modal-box">
+    <p class="modal-title info"><i class="fa fa-image"></i> 选择头像框</p>
+    <div class="avatar-frame-grid">
+      <button type="button" class="avatar-frame-item {{ if not .Me.AvatarFrame }}active{{ end }}" onclick="setAvatarFrame('')">
+        <div class="avatar-frame-preview"><div class="avatar-frame-placeholder">无</div></div>
+      </button>
+      {{ range .AvatarFrames }}
+      <button type="button" class="avatar-frame-item {{ if eq $.Me.AvatarFrame . }}active{{ end }}" onclick="setAvatarFrame('{{ . }}')">
+        <div class="avatar-frame-preview">
+          <div class="avatar-frame-placeholder" style="background:var(--primary)">{{ if $.Me.Avatar }}<img src="{{ $.Me.Avatar }}" alt="">{{ else }}{{ firstChar $.Me.Nickname }}{{ end }}</div>
+          <div class="avatar-frame-preview-frame" style="background-image:url('/static/avatar_frames/{{ . }}')"></div>
+        </div>
+      </button>
+      {{ end }}
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn" onclick="closeFrameModal()">关闭</button>
+    </div>
+  </div>
+</div>
+
 <script>
 var _initialCheckinDates = [{{ range $i, $d := .CheckInDates }}{{ if $i }},{{ end }}"{{ $d }}"{{ end }}];
 </script>
@@ -118,6 +141,34 @@ document.getElementById('avatar-input').addEventListener('change', async (e) => 
     }
   } catch (err) { alert('上传失败'); }
 });
+function openFrameModal() {
+	document.getElementById('frame-modal').classList.add('show');
+}
+function closeFrameModal() {
+	document.getElementById('frame-modal').classList.remove('show');
+}
+document.getElementById('frame-modal').addEventListener('click', function(e) {
+	if (e.target === this) closeFrameModal();
+});
+async function setAvatarFrame(frame) {
+	const target = event.currentTarget;
+	const btn = document.querySelector('.avatar-frame-item.active');
+	if (btn) btn.classList.remove('active');
+	target.classList.add('active');
+	try {
+		const fd = new FormData();
+		fd.append('frame', frame);
+		const r = await fetch('/me/avatar/frame', { method: 'POST', body: fd });
+		const data = await r.json();
+		if (data.code === 0) {
+			if (typeof showToast === 'function') showToast('头像框已更新', 'success');
+			location.reload();
+		} else {
+			alert(data.msg || '设置失败');
+		}
+	} catch (err) { alert('设置失败'); }
+}
+
 document.getElementById('random-avatar-btn').addEventListener('click', async () => {
   try {
     const r = await fetch('/me/avatar/random', { method: 'POST' });

@@ -7,26 +7,29 @@
 <title>{{ .Title }} · {{ .Site.SiteName }}</title>
 <meta property="og:title" content="{{ .Title }}">
 <meta property="og:site_name" content="{{ .Site.SiteName }}">
+<meta property="og:url" content="https://fool-blog.site{{ .RequestURI }}">
 <meta property="og:type" content="{{ if .Article }}article{{ else }}website{{ end }}">
 {{ if .Article }}
   {{ $cover := .Article.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
   {{ if .Article.Summary }}<meta property="og:description" content="{{ .Article.Summary }}">{{ end }}
-  {{ if $cover }}<meta property="og:image" content="{{ $cover }}">{{ end }}
+  {{ if $cover }}<meta property="og:image" content="{{ if or (hasPrefix $cover "http://") (hasPrefix $cover "https://") }}{{ $cover }}{{ else }}https://fool-blog.site{{ $cover }}{{ end }}">{{ end }}
 {{ else }}
   {{ if .Site.SiteSubtitle }}<meta property="og:description" content="{{ .Site.SiteSubtitle }}">{{ end }}
+  <meta property="og:image" content="https://fool-blog.site/static/favicon.png">
 {{ end }}
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ .Title }}">
 {{ if .Article }}
   {{ if .Article.Summary }}<meta name="twitter:description" content="{{ .Article.Summary }}">{{ end }}
   {{ $cover := .Article.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
-  {{ if $cover }}<meta name="twitter:image" content="{{ $cover }}">{{ end }}
+  {{ if $cover }}<meta name="twitter:image" content="{{ if or (hasPrefix $cover "http://") (hasPrefix $cover "https://") }}{{ $cover }}{{ else }}https://fool-blog.site{{ $cover }}{{ end }}">{{ end }}
 {{ else }}
   {{ if .Site.SiteSubtitle }}<meta name="twitter:description" content="{{ .Site.SiteSubtitle }}">{{ end }}
+  <meta name="twitter:image" content="https://fool-blog.site/static/favicon.png">
 {{ end }}
-<link rel="icon" type="image/jpeg" href="/static/favicon.jpg">
+<link rel="icon" type="image/png" href="/static/favicon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
-<link rel="stylesheet" href="/static/app.css?v=61">
+<link rel="stylesheet" href="/static/app.css?v=69">
 <link rel="stylesheet" href="/static/chroma-light.css">
 <link rel="stylesheet" href="/static/chroma-dark.css">
 <script>
@@ -113,7 +116,7 @@ function applyWallpaper(url){
 <header class="site-header">
   <div class="container nav">
     <a class="brand" href="/">
-      <img class="brand-icon" src="/static/favicon.jpg" alt="">
+      <img class="brand-icon" src="/static/favicon.png" alt="">
       <span>{{ .Site.SiteName }}</span>
     </a>
     <nav class="nav-links">
@@ -124,7 +127,7 @@ function applyWallpaper(url){
       <a href="/about"><i class="fa fa-user"></i> 关于</a>
 	      <a href="/guestbook"><i class="fa fa-commenting-o"></i> 留言板</a>
       {{ if .CurrentUser }}
-	        <a href="/me/notifications" class="nav-bell" title="通知"><i class="fa fa-bell-o"></i>{{ if .UnreadNotifications }}<span class="nav-badge">{{ if gt .UnreadNotifications 99 }}99+{{ else }}{{ .UnreadNotifications }}{{ end }}</span>{{ end }}</a>
+	        <a href="/me/notifications" class="nav-bell" title="通知"><i class="fa fa-bell-o"></i>&nbsp;通知{{ if .UnreadNotifications }}<span class="nav-badge">{{ if gt .UnreadNotifications 99 }}99+{{ else }}{{ .UnreadNotifications }}{{ end }}</span>{{ end }}</a>
 	        	        <div class="user-dropdown">
 	          <a href="/me" class="user-chip" id="userChip">
 	            {{ if .CurrentUser.Avatar }}<img src="{{ .CurrentUser.Avatar }}" alt="">{{ else }}<span class="avatar-fallback">{{ firstChar .CurrentUser.Nickname }}</span>{{ end }}
@@ -189,12 +192,33 @@ function applyWallpaper(url){
 </main>
 <footer class="site-footer">
   <div class="container">
-    <p>{{ .Site.SiteSubtitle }}</p>
-    {{ if .Site.ICPInfo }}<p class="muted">{{ .Site.ICPInfo }}</p>{{ end }}
-    <p class="muted">
+    <p class="muted" style="font-size:12px">
+      {{ .Site.SiteSubtitle }}
+      <span style="margin:0 12px">|</span>
       {{ if .Site.FooterText }}{{ .Site.FooterText }}{{ else }}Powered by Fool Blog · Go{{ end }}
-      <span style="margin-left:12px"><i class="fa fa-eye"></i> 今日访问 {{ .TodayVisitors }} · 总访问 {{ .TotalVisitors }}</span>
     </p>
+    <p class="muted" style="font-size:12px">
+      <i class="fa fa-eye"></i> 今日访问 {{ .TodayVisitors }} · 总访问 {{ .TotalVisitors }}
+      <span style="margin:0 12px">|</span>
+      <i class="fa fa-book"></i> 文章浏览 {{ .TotalArticleViews }}
+      {{ if .Site.SiteCreatedAt }}<span style="margin:0 12px">|</span><i class="fa fa-clock-o"></i> 已运行 {{ siteUptime .SiteSeconds }}{{ end }}
+    </p>
+    {{ if .Site.FooterExtra }}<p class="muted" style="font-size:12px;white-space:pre-wrap">{{ .Site.FooterExtra }}</p>{{ end }}
+    <div style="display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0">
+      {{ if .Site.ICPInfo }}
+      <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:var(--text-tertiary);font-size:12px;text-decoration:none">
+        {{ .Site.ICPInfo }}
+      </a>
+      {{ end }}
+      {{ if .Site.SecurityRecordInfo }}
+      <a href="http://www.beian.gov.cn/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">
+        <img src="/static/beian.png" alt="公安备案" style="height:28px;margin-right:4px">
+        <span style="color:var(--text-tertiary);font-size:12px">{{ .Site.SecurityRecordInfo }}</span>
+      </a>
+      {{ end }}
+      {{ if .PrivacyArticleSlug }}<a href="/article/{{ .PrivacyArticleSlug }}" style="color:var(--text-tertiary);font-size:12px;text-decoration:none">隐私政策</a>{{ end }}
+      {{ if .TermsArticleSlug }}<a href="/article/{{ .TermsArticleSlug }}" style="color:var(--text-tertiary);font-size:12px;text-decoration:none">用户协议</a>{{ end }}
+    </div>
   </div>
 </footer>
 <script src="/static/app.js?v=21" defer></script>

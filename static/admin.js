@@ -44,8 +44,9 @@ function deleteItem(url, btn, msg) {
           showToast('删除成功', 'success');
           var tr = btn.closest('tr');
           if (tr) {
-            tr.style.transition = 'opacity 0.3s';
+            tr.style.transition = 'opacity 0.3s, transform 0.3s';
             tr.style.opacity = '0';
+            tr.style.transform = 'translateX(20px)';
             setTimeout(function() { tr.remove(); }, 300);
           }
         } else {
@@ -94,15 +95,43 @@ document.addEventListener('DOMContentLoaded', function() {
     var a = links[i];
     var href = a.getAttribute('href');
     if (!href) continue;
-    // 精确匹配：路径完全相等，或者路径以 href/ 开头
     if (href === path || path === href + '/') {
       a.classList.add('active');
     } else if (href !== '/' && href !== '/admin' && path.indexOf(href) === 0) {
       a.classList.add('active');
     }
   }
-});
 
+  // 侧边栏折叠切换（移动端）
+  var sidebarToggle = document.getElementById('sidebarToggle');
+  var sidebar = document.querySelector('.admin-sidebar');
+  if (sidebarToggle && sidebar) {
+    sidebarToggle.addEventListener('click', function() {
+      sidebar.classList.toggle('open');
+    });
+    // 点击主区关闭侧边栏
+    document.querySelector('.admin-main').addEventListener('click', function() {
+      sidebar.classList.remove('open');
+    });
+  }
+
+  // 数字滚动动画（统计卡片）
+  document.querySelectorAll('.stat-card .num').forEach(function(el) {
+    var text = el.textContent.trim();
+    var num = parseInt(text, 10);
+    if (isNaN(num) || num === 0) return;
+    var duration = 800;
+    var start = performance.now();
+    el.textContent = '0';
+    function animate(now) {
+      var progress = Math.min((now - start) / duration, 1);
+      var ease = 1 - Math.pow(1 - progress, 3);
+      el.textContent = Math.floor(ease * num).toLocaleString();
+      if (progress < 1) requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+  });
+});
 
 // 自定义输入框模态框（重置密码、设置值等）
 function showInputModal(options) {
@@ -111,12 +140,12 @@ function showInputModal(options) {
     overlay.className = 'modal-overlay';
     overlay.innerHTML = '<div class="modal-box" style="max-width:420px">'
       + '<div class="modal-title info"><i class="fa fa-key"></i>' + (options.title || '请输入') + '</div>'
-      + '<div class="modal-body" style="padding:20px">'
-      + '<p style="margin:0 0 12px;font-size:14px;color:#6b7280">' + (options.msg || '') + '</p>'
-      + '<input type="' + (options.type || 'password') + '" id="modal-input" placeholder="' + (options.placeholder || '') + '" style="width:100%;padding:10px 12px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;box-sizing:border-box;outline:none;background:#fff;color:#111" class="modal-input">'
-      + '<p id="modal-input-error" style="margin:8px 0 0;font-size:13px;color:#ef4444;display:none">' + (options.errorMsg || '输入不合法') + '</p>'
+      + '<div style="padding:0 0 20px">'
+      + '<p style="margin:0 0 12px;font-size:14px;color:var(--text-secondary)">' + (options.msg || '') + '</p>'
+      + '<input type="' + (options.type || 'password') + '" id="modal-input" placeholder="' + (options.placeholder || '') + '" class="modal-input">'
+      + '<p id="modal-input-error" style="margin:8px 0 0;font-size:13px;color:var(--danger);display:none">' + (options.errorMsg || '输入不合法') + '</p>'
       + '</div>'
-      + '<div class="modal-actions" style="padding:0 20px 20px">'
+      + '<div class="modal-actions" style="padding:0 0 0">'
       + '<button class="btn" id="modal-cancel">取消</button>'
       + '<button class="btn primary" id="modal-confirm">' + (options.confirmText || '确定') + '</button>'
       + '</div></div>';

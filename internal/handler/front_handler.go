@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"fool_blog_go/internal/ai"
 	"fool_blog_go/internal/middleware"
 	"fool_blog_go/internal/model"
 	"fool_blog_go/internal/service"
@@ -89,8 +90,36 @@ func (h *Handler) Index() gin.HandlerFunc {
 		data["AnnouncementArticle"] = announcementArticle
 		data["AboutArticle"] = aboutArticle
 		data["AuthorUser"] = authorUser
+		data["FavCounts"] = h.favoriteCounts(topArticles, articles)
 		c.HTML(http.StatusOK, "index", data)
 	}
+}
+
+// favoriteCounts 聚合统计给定文章的收藏数（一次查询），返回 articleID -> 收藏数
+func (h *Handler) favoriteCounts(lists ...[]model.Article) map[uint]int {
+	counts := map[uint]int{}
+	var ids []uint
+	for _, list := range lists {
+		for _, a := range list {
+			ids = append(ids, a.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return counts
+	}
+	type favRow struct {
+		ArticleID uint
+		Cnt       int
+	}
+	var rows []favRow
+	h.DB.Model(&model.Favorite{}).
+		Select("article_id, COUNT(*) as cnt").
+		Where("article_id IN ?", ids).
+		Group("article_id").Scan(&rows)
+	for _, r := range rows {
+		counts[r.ArticleID] = r.Cnt
+	}
+	return counts
 }
 
 // ArticleDetail 文章详情
@@ -110,7 +139,7 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 		}
 		// 重新渲染 contentHTML，注入代码语言标签
 		if rendered, err := service.RenderMarkdown(article.ContentMD); err == nil {
-			article.ContentHTML = rendered
+			article.ContentHTML = service.FixImageURLs(rendered)
 		}
 		// 浏览量 + 1
 		h.DB.Model(&article).UpdateColumn("view_count", article.ViewCount+1)
@@ -458,6 +487,14 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 				c.Redirect(http.StatusFound, "/guestbook?error=1")
 				return
 			}
+			// AI 内容审核
+			safe, reason, aiErr := ai.CheckComment(content)
+			if aiErr != nil {
+				log.Printf("[AI] 留言审核失败: %v", aiErr)
+			} else if !safe {
+				c.Redirect(http.StatusFound, "/guestbook?error=2&reason="+reason)
+				return
+			}
 			msg := &model.Message{
 				UserID:    u.ID,
 				Nickname:  u.Nickname,
@@ -597,6 +634,15 @@ func (h *Handler) PostComment() gin.HandlerFunc {
 			respond(400, gin.H{"error": "评论内容不能为空"})
 			return
 		}
+		// AI 内容审核
+		safe, reason, aiErr := ai.CheckComment(content)
+		if aiErr != nil {
+			log.Printf("[AI] 评论审核失败: %v", aiErr)
+			// AI 服务异常时放行，不影响用户评论
+		} else if !safe {
+			respond(400, gin.H{"error": "评论内容违规：" + reason})
+			return
+		}
 		var parentID uint
 		if pid := c.PostForm("parent_id"); pid != "" {
 			if id, err := strconv.Atoi(pid); err == nil && id > 0 {
@@ -708,12 +754,34 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 		data = gin.H{}
 	}
 	data["Site"] = site
+	data["RequestURI"] = c.Request.RequestURI
 	cu := middleware.CurrentUser(c)
 	data["CurrentUser"] = cu
 	if cu != nil {
 		data["UnreadNotifications"] = service.CountUnread(h.DB, cu.ID)
 	}
 	data["Wallpaper"] = h.resolveWallpaper(site)
+	// 隐私政策和用户协议文章 slug
+	if site.PrivacyArticleID != nil {
+		var article model.Article
+		if err := h.DB.Select("slug", "id").First(&article, *site.PrivacyArticleID).Error; err == nil {
+			if article.Slug != "" {
+				data["PrivacyArticleSlug"] = article.Slug
+			} else {
+				data["PrivacyArticleSlug"] = strconv.Itoa(int(article.ID))
+			}
+		}
+	}
+	if site.TermsArticleID != nil {
+		var article model.Article
+		if err := h.DB.Select("slug", "id").First(&article, *site.TermsArticleID).Error; err == nil {
+			if article.Slug != "" {
+				data["TermsArticleSlug"] = article.Slug
+			} else {
+				data["TermsArticleSlug"] = strconv.Itoa(int(article.ID))
+			}
+		}
+	}
 	// 建站运行秒数：当前时间 - 建站时间
 	if site.SiteCreatedAt != nil {
 		sec := int(time.Since(*site.SiteCreatedAt).Seconds())
@@ -727,6 +795,10 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 	vs := middleware.GetVisitorStats(c)
 	data["TodayVisitors"] = vs.TodayCount
 	data["TotalVisitors"] = vs.TotalCount
+	// 文章总浏览数
+	var totalArticleViews int64
+	h.DB.Model(&model.Article{}).Select("COALESCE(SUM(view_count), 0)").Scan(&totalArticleViews)
+	data["TotalArticleViews"] = totalArticleViews
 	return data
 }
 

@@ -53,10 +53,12 @@
       <div class="meta">
         {{ if .Article.Author }}
         <span class="article-author">
-          <a href="/user/{{ .Article.Author.ID }}" class="avatar-link article-author-avatar" title="查看 {{ .Article.Author.Nickname }} 的主页">
-            {{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}" alt="">
-            {{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}
-          </a>
+          <div class="avatar-wrap" style=" {{ if .Article.Author.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .Article.Author.AvatarFrame }}');{{ end }}">
+            <a href="/user/{{ .Article.Author.ID }}" class="avatar-link article-author-avatar" title="查看 {{ .Article.Author.Nickname }} 的主页">
+              {{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}" alt="">
+              {{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}
+            </a>
+          </div>
           <a href="/user/{{ .Article.Author.ID }}" class="author-name-link">{{ .Article.Author.Nickname }}</a>
           <span class="level-badge level-badge-{{ .Article.Author.Level }}">Lv.{{ .Article.Author.Level }} {{ levelTitle .Article.Author.Level }}</span>
         </span><span class="dot">·</span>
@@ -127,7 +129,9 @@
       {{ range .CommentItems }}
         <li class="comment-item" style="padding-left:{{ mul .Depth 32 }}px">
           <div class="comment-avatar">
-            {{ if .Comment.User }}<a href="/user/{{ .Comment.User.ID }}" class="avatar-link" title="查看 {{ .Comment.User.Nickname }} 的主页">{{ if .Comment.User.Avatar }}<img src="{{ .Comment.User.Avatar }}" alt="">{{ else }}{{ firstChar .Comment.User.Nickname }}{{ end }}</a>{{ end }}
+            {{ if .Comment.User }}<div class="avatar-wrap" style=" {{ if .Comment.User.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .Comment.User.AvatarFrame }}');{{ end }}">
+              <a href="/user/{{ .Comment.User.ID }}" class="avatar-link" title="查看 {{ .Comment.User.Nickname }} 的主页">{{ if .Comment.User.Avatar }}<img src="{{ .Comment.User.Avatar }}" alt="">{{ else }}{{ firstChar .Comment.User.Nickname }}{{ end }}</a>
+            </div>{{ end }}
           </div>
           <div class="comment-content">
             <div class="comment-head">

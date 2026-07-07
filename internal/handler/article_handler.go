@@ -313,6 +313,7 @@ func (h *Handler) bindArticleForm(c *gin.Context) (*model.Article, []uint, error
 		summary = service.MakeSummary(contentMD, 200)
 	}
 	htmlStr, _ := service.RenderMarkdown(contentMD)
+	htmlStr = service.FixImageURLs(htmlStr)
 
 	status, _ := strconv.Atoi(c.PostForm("status"))
 	isTop := 0
@@ -492,16 +493,18 @@ func (h *Handler) ReadArticle() gin.HandlerFunc {
 			c.JSON(http.StatusNotFound, gin.H{"error": "文章不存在"})
 			return
 		}
-		// 作者自己阅读不给经验
-		if article.AuthorID == u.ID {
-			c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "作者阅读不计"})
-			return
-		}
 		// 检查今日是否已读过该文章
 		today := time.Now().Format("2006-01-02")
 		var count int64
 		h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ? AND article_id = ? AND DATE(created_at) = ?",
 			u.ID, "read_article", article.ID, today).Count(&count)
+
+		// 始终记录阅读历史（不受 EXP 限制）
+		h.DB.Create(&model.ReadRecord{UserID: u.ID, ArticleID: article.ID, ReadAt: time.Now()})
+
+		// 浏览量 +1
+		h.DB.Model(&article).UpdateColumn("view_count", article.ViewCount+1)
+
 		if count > 0 {
 			c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "今日已阅读过该文章"})
 			return

@@ -21,6 +21,7 @@ type User struct {
 	PasswordHash       string     `gorm:"size:255;not null" json:"-"`
 	Nickname           string     `gorm:"size:64" json:"nickname"`
 	Email              string     `gorm:"size:128" json:"email"`
+	AvatarFrame        string     `gorm:"size:64" json:"avatar_frame"` // 头像装扮文件名（如 31286.png），空表示无框
 	Avatar             string     `gorm:"size:255" json:"avatar"`
 	Bio                string     `gorm:"size:500" json:"bio"`
 	Role               int        `gorm:"default:0;index" json:"role"`

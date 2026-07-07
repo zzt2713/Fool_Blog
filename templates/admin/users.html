@@ -56,6 +56,7 @@
       <td>
         <div class="actions">
           <a href="/admin/comments?user_id={{ .ID }}"><i class="fa fa-comment-o"></i> 评论</a>
+          <button class="link-btn" onclick="grantExp({{ .ID }}, '{{ .Username }}')"><i class="fa fa-star"></i> 赠送经验</button>
           {{ if $isSuperAdmin }}
           <button class="link-btn" onclick="resetPwd({{ .ID }}, '{{ .Username }}')"><i class="fa fa-key"></i> 重置密码</button>
           {{ if .Email }}<button class="link-btn" onclick="notifyUser({{ .ID }}, '{{ .Username }}')"><i class="fa fa-bell-o"></i> 通知</button>{{ end }}
@@ -71,6 +72,26 @@
 {{ template "pagination" . }}
 
 <script>
+function grantExp(id, username) {
+  showInputModal({
+    title: '赠送经验 - ' + username,
+    msg: '请输入要赠送给 "' + username + '" 的经验值（1-10000）：',
+    placeholder: '输入经验值',
+    confirmText: '赠送',
+    validate: function(v) { var n = parseInt(v); return n > 0 && n <= 10000; },
+    errorMsg: '请输入 1-10000 之间的数值'
+  }).then(function(amount) {
+    if (!amount) return;
+    fetch('/admin/users/' + id + '/grant-exp', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'amount=' + encodeURIComponent(amount)
+    }).then(function(r){ return r.json(); }).then(function(d){
+      if (d.ok) { showToast(d.msg || '赠送成功', 'success'); }
+      else { showToast(d.error || '操作失败', 'error'); }
+    }).catch(function(){ showToast('网络错误', 'error'); });
+  });
+}
 function resetPwd(id, username) {
   showInputModal({
     title: '重置密码 - ' + username,

@@ -8,9 +8,12 @@ type SiteSetting struct {
 	SiteSubtitle          string     `gorm:"size:255" json:"site_subtitle"`
 	WelcomeText           string     `gorm:"size:255" json:"welcome_text"`
 	FooterText            string     `gorm:"size:255" json:"footer_text"`
+	FooterExtra           string     `gorm:"type:text" json:"footer_extra"`
 	Announcement          string     `gorm:"type:text" json:"announcement"`
 	AnnouncementArticleID *uint      `gorm:"index" json:"announcement_article_id"`
 	AboutArticleID        *uint      `gorm:"index" json:"about_article_id"`
+	PrivacyArticleID      *uint      `gorm:"index" json:"privacy_article_id"`
+	TermsArticleID        *uint      `gorm:"index" json:"terms_article_id"`
 	AuthorID              *uint      `gorm:"index" json:"author_id"`
 	AuthorIntro           string     `gorm:"type:text" json:"author_intro"`
 	WallpaperAPI          string     `gorm:"size:255" json:"wallpaper_api"`
@@ -18,6 +21,7 @@ type SiteSetting struct {
 	EnableWallpaper       bool       `json:"enable_wallpaper"`
 	DefaultCover          string     `gorm:"size:255" json:"default_cover"`
 	ICPInfo               string     `gorm:"size:255" json:"icp_info"`
+	SecurityRecordInfo    string     `gorm:"size:255" json:"security_record_info"`
 	GitHubURL             string     `gorm:"size:255" json:"github_url"`
 	BilibiliURL           string     `gorm:"size:255" json:"bilibili_url"`
 	CSDNURL               string     `gorm:"size:255" json:"csdn_url"`

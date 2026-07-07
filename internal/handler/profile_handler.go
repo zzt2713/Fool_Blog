@@ -59,6 +59,8 @@ func (h *Handler) ProfilePage() gin.HandlerFunc {
 				u.ID, "checkin", monthStart, monthEnd).
 			Pluck("DATE_FORMAT(created_at, '%Y-%m-%d')", &checkinDates)
 
+		avatarFrames := listAvatarFrames()
+
 		c.HTML(http.StatusOK, "profile", h.viewData(c, gin.H{
 			"Title":          "个人中心",
 			"Me":             u,
@@ -68,6 +70,7 @@ func (h *Handler) ProfilePage() gin.HandlerFunc {
 			"ExpLogs":        expLogs,
 			"CheckedInToday": checkedInToday,
 			"CheckInDates":   checkinDates,
+			"AvatarFrames":   avatarFrames,
 		}))
 	}
 }
@@ -162,6 +165,7 @@ func (h *Handler) ProfileUpdate() gin.HandlerFunc {
 			"CheckedInToday": checkedInToday,
 			"Message":        msg,
 			"Error":          errMsg,
+			"AvatarFrames":   listAvatarFrames(),
 		}))
 	}
 }
@@ -195,6 +199,26 @@ func (h *Handler) UploadAvatar() gin.HandlerFunc {
 			}
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"url": url}})
+	}
+}
+
+// SetAvatarFrame 设置头像框
+func (h *Handler) SetAvatarFrame() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		frame := strings.TrimSpace(c.PostForm("frame"))
+		u := middleware.CurrentUser(c)
+		if u == nil {
+			c.JSON(http.StatusOK, gin.H{"code": 401, "msg": "未登录"})
+			return
+		}
+		if frame != "" {
+			framePath := filepath.Join("static", "avatar_frames", frame)
+			if _, err := os.Stat(framePath); os.IsNotExist(err) {
+				frame = ""
+			}
+		}
+		h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("avatar_frame", frame)
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"frame": frame}})
 	}
 }
 
@@ -351,5 +375,33 @@ func (h *Handler) RandomAvatar() gin.HandlerFunc {
 			}
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"url": url}})
+	}
+}
+
+// listAvatarFrames 列出可用的头像框文件名
+func listAvatarFrames() []string {
+	entries, err := os.ReadDir("static/avatar_frames")
+	if err != nil {
+		return nil
+	}
+	frames := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		ext := strings.ToLower(filepath.Ext(e.Name()))
+		if ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".gif" || ext == ".webp" {
+			_ = ext
+			frames = append(frames, e.Name())
+		}
+	}
+	return frames
+}
+
+// ListAvatarFrames 列出可用头像框
+func (h *Handler) ListAvatarFrames() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		frames := listAvatarFrames()
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"frames": frames}})
 	}
 }

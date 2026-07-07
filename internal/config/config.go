@@ -60,6 +60,12 @@ type AIConfig struct {
 	Model   string `yaml:"model"`
 }
 
+type UpdateConfig struct {
+	LatestVersion string `yaml:"latest_version"`
+	DownloadURL   string `yaml:"download_url"`
+	UpdateNotes   string `yaml:"update_notes"`
+}
+
 type Config struct {
 	App       AppConfig       `yaml:"app"`
 	Database  DatabaseConfig  `yaml:"database"`
@@ -69,6 +75,7 @@ type Config struct {
 	Admin     AdminConfig     `yaml:"admin"`
 	Email     EmailConfig     `yaml:"email"`
 	AI        AIConfig        `yaml:"ai"`
+	Update    UpdateConfig    `yaml:"update"`
 }
 
 var Current *Config

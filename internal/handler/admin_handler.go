@@ -29,11 +29,11 @@ func (h *Handler) Dashboard() gin.HandlerFunc {
 	}
 }
 
-// VisitorStatsAPI 近 30 天访客趋势
+// VisitorStatsAPI 近 14 天访客趋势
 func (h *Handler) VisitorStatsAPI() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		today := time.Now()
-		start := today.AddDate(0, 0, -29)
+		start := today.AddDate(0, 0, -13)
 		startStr := start.Format("2006-01-02")
 
 		var rows []model.VisitorStats
@@ -44,9 +44,9 @@ func (h *Handler) VisitorStatsAPI() gin.HandlerFunc {
 			statsMap[r.Date] = r.TodayCount
 		}
 
-		dates := make([]string, 0, 30)
-		counts := make([]int64, 0, 30)
-		for i := 0; i < 30; i++ {
+		dates := make([]string, 0, 14)
+		counts := make([]int64, 0, 14)
+		for i := 0; i < 14; i++ {
 			d := start.AddDate(0, 0, i).Format("2006-01-02")
 			dates = append(dates, d)
 			counts = append(counts, statsMap[d])
@@ -349,6 +349,31 @@ func (h *Handler) AdminResetPassword() gin.HandlerFunc {
 	}
 }
 
+// AdminGrantExp 管理员给用户赠送经验
+func (h *Handler) AdminGrantExp() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		me := middleware.CurrentUser(c)
+		if me == nil || !me.IsAdmin() {
+			c.JSON(http.StatusForbidden, gin.H{"error": "需要管理员权限"})
+			return
+		}
+		id := c.Param("id")
+		var user model.User
+		if err := h.DB.First(&user, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "用户不存在"})
+			return
+		}
+		amount, _ := strconv.Atoi(c.PostForm("amount"))
+		if amount <= 0 || amount > 10000 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "经验值范围 1-10000"})
+			return
+		}
+		service.GrantExp(h.DB, user.ID, amount, "admin_grant")
+		h.logOp(c, "user", "grant_exp", "user", id, fmt.Sprintf("赠送 %d 经验给用户: %s", amount, user.Username))
+		c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "已赠送 " + strconv.Itoa(amount) + " 经验"})
+	}
+}
+
 // AdminNotifyUser 超级管理员给指定用户发送文章更新邮件通知
 func (h *Handler) AdminNotifyUser() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -408,19 +433,29 @@ func (h *Handler) AdminSite() gin.HandlerFunc {
 		if site.AboutArticleID != nil {
 			selectedAboutArticleID = *site.AboutArticleID
 		}
+		var selectedPrivacyArticleID uint
+		if site.PrivacyArticleID != nil {
+			selectedPrivacyArticleID = *site.PrivacyArticleID
+		}
+		var selectedTermsArticleID uint
+		if site.TermsArticleID != nil {
+			selectedTermsArticleID = *site.TermsArticleID
+		}
 		var selectedAuthorID uint
 		if site.AuthorID != nil {
 			selectedAuthorID = *site.AuthorID
 		}
 		c.HTML(http.StatusOK, "admin_site", h.adminView(c, gin.H{
-			"Title":                 "站点设置",
-			"Setting":               site,
-			"Articles":              articles,
-			"Users":                 users,
-			"SelectedArticleID":     selectedArticleID,
-			"SelectedAboutArticleID": selectedAboutArticleID,
-			"SelectedAuthorID":      selectedAuthorID,
-			"Saved":                 c.Query("ok") == "1",
+			"Title":                    "站点设置",
+			"Setting":                  site,
+			"Articles":                 articles,
+			"Users":                    users,
+			"SelectedArticleID":        selectedArticleID,
+			"SelectedAboutArticleID":   selectedAboutArticleID,
+			"SelectedPrivacyArticleID": selectedPrivacyArticleID,
+			"SelectedTermsArticleID":   selectedTermsArticleID,
+			"SelectedAuthorID":         selectedAuthorID,
+			"Saved":                    c.Query("ok") == "1",
 		}))
 	}
 }
@@ -433,6 +468,7 @@ func (h *Handler) AdminSiteUpdate() gin.HandlerFunc {
 		site.SiteSubtitle = c.PostForm("site_subtitle")
 		site.WelcomeText = c.PostForm("welcome_text")
 		site.FooterText = c.PostForm("footer_text")
+		site.FooterExtra = c.PostForm("footer_extra")
 		site.Announcement = c.PostForm("announcement")
 		site.AuthorIntro = c.PostForm("author_intro")
 		site.WallpaperAPI = c.PostForm("wallpaper_api")
@@ -440,6 +476,7 @@ func (h *Handler) AdminSiteUpdate() gin.HandlerFunc {
 		site.EnableWallpaper = c.PostForm("enable_wallpaper") == "on"
 		site.DefaultCover = c.PostForm("default_cover")
 		site.ICPInfo = c.PostForm("icp_info")
+		site.SecurityRecordInfo = c.PostForm("security_record_info")
 	site.GitHubURL = c.PostForm("github_url")
 	site.BilibiliURL = c.PostForm("bilibili_url")
 	site.CSDNURL = c.PostForm("csdn_url")
@@ -462,6 +499,26 @@ func (h *Handler) AdminSiteUpdate() gin.HandlerFunc {
 			}
 		} else {
 			site.AboutArticleID = nil
+		}
+		if articleID := c.PostForm("privacy_article_id"); articleID != "" {
+			if id, err := strconv.Atoi(articleID); err == nil && id > 0 {
+				uid := uint(id)
+				site.PrivacyArticleID = &uid
+			} else {
+				site.PrivacyArticleID = nil
+			}
+		} else {
+			site.PrivacyArticleID = nil
+		}
+		if articleID := c.PostForm("terms_article_id"); articleID != "" {
+			if id, err := strconv.Atoi(articleID); err == nil && id > 0 {
+				uid := uint(id)
+				site.TermsArticleID = &uid
+			} else {
+				site.TermsArticleID = nil
+			}
+		} else {
+			site.TermsArticleID = nil
 		}
 if authorID := c.PostForm("author_id"); authorID != "" {
 			if id, err := strconv.Atoi(authorID); err == nil && id > 0 {

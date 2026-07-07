@@ -13,6 +13,21 @@ import (
 	"github.com/yuin/goldmark/renderer/html"
 )
 
+// FixImageURLs 将文章中的绝对图片链接转换为相对路径
+// 避免 HTTPS 页面加载 HTTP 资源导致混合内容问题
+func FixImageURLs(content string) string {
+	// 匹配 http:// 或 https:// 开头的图片链接，转换为相对路径
+	re := regexp.MustCompile(`(https?://[^"'\s>]+\.(?:png|jpg|jpeg|gif|webp|svg|bmp))`)
+	return re.ReplaceAllStringFunc(content, func(url string) string {
+		// 提取 /uploads/ 之后的部分
+		idx := strings.Index(url, "/uploads/")
+		if idx >= 0 {
+			return url[idx:]
+		}
+		return url
+	})
+}
+
 var md goldmark.Markdown
 var fencedLangRe = regexp.MustCompile(`(?m)^` + "```" + `(\w+)`)
 
@@ -63,6 +78,9 @@ func RenderMarkdown(src string) (string, error) {
 		sb.WriteString(remaining)
 		html = sb.String()
 	}
+
+	// 自动修复图片链接，避免 HTTPS 混合内容问题
+	html = FixImageURLs(html)
 
 	return html, nil
 }

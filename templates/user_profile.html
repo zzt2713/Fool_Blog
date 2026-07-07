@@ -4,7 +4,7 @@
 
 <div class="profile-page">
   <div class="profile-page-header card">
-    <div class="profile-page-avatar">
+    <div class="profile-page-avatar avatar-wrap" style=" {{ if .ProfileUser.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .ProfileUser.AvatarFrame }}');{{ end }}">
       {{ if .ProfileUser.Avatar }}<img src="{{ .ProfileUser.Avatar }}" alt="">{{ else }}<span class="avatar-fallback" style="width:80px;height:80px;font-size:28px;border-radius:50%">{{ firstChar .ProfileUser.Nickname }}</span>{{ end }}
     </div>
     <div class="profile-page-info">

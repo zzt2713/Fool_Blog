@@ -17,6 +17,10 @@
   <label>页脚文字
     <input name="footer_text" value="{{ .Setting.FooterText }}" placeholder="留空则显示：Powered by Fool Blog · Go">
   </label>
+  <label>页脚附加信息
+    <textarea name="footer_extra" rows="3" placeholder="如：本站已开源 https://github.com/xxx/fool-blog" class="auto-resize">{{ .Setting.FooterExtra }}</textarea>
+    <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">显示在页脚底部，支持多行文本</span>
+  </label>
   <label>建站时间
     <input type="datetime-local" name="site_created_at" value="{{ formatInputTime .Setting.SiteCreatedAt }}">
   </label>
@@ -53,6 +57,24 @@
     </select>
     <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">选择一篇文章，在关于页面和首页"关于"区域显示</span>
   </label>
+  <label>隐私政策文章
+    <select name="privacy_article_id">
+      <option value="">不关联文章</option>
+      {{ range .Articles }}
+      <option value="{{ .ID }}" {{ if and $.SelectedPrivacyArticleID (eq .ID $.SelectedPrivacyArticleID) }}selected{{ end }}>{{ .Title }}</option>
+      {{ end }}
+    </select>
+    <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">选择一篇文章作为隐私政策页面</span>
+  </label>
+  <label>用户协议文章
+    <select name="terms_article_id">
+      <option value="">不关联文章</option>
+      {{ range .Articles }}
+      <option value="{{ .ID }}" {{ if and $.SelectedTermsArticleID (eq .ID $.SelectedTermsArticleID) }}selected{{ end }}>{{ .Title }}</option>
+      {{ end }}
+    </select>
+    <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">选择一篇文章作为用户协议页面</span>
+  </label>
   <label>壁纸 API
     <input name="wallpaper_api" value="{{ .Setting.WallpaperAPI }}">
   </label>
@@ -78,7 +100,10 @@
     </label>
   </fieldset>
   <label>ICP 信息
-    <input name="icp_info" value="{{ .Setting.ICPInfo }}">
+    <input name="icp_info" value="{{ .Setting.ICPInfo }}" placeholder="京ICP备XXXXXXXX号">
+  </label>
+  <label>公安备案信息
+    <input name="security_record_info" value="{{ .Setting.SecurityRecordInfo }}" placeholder="京公网安备 XXXXXXXXXXXXX号">
   </label>
   <button type="submit" class="btn primary" style="align-self:flex-start">💾 保存设置</button>
 </form>

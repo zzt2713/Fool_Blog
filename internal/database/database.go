@@ -64,6 +64,7 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 		&model.ExpLog{},
 		&model.Favorite{},
 		&model.Notification{},
+		&model.ReadRecord{},
 	); err != nil {
 		return nil, err
 	}

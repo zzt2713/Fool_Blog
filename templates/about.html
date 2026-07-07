@@ -7,7 +7,7 @@
   <h2>关于</h2>
   <div class="about-author-card">
     <div class="about-author-left">
-      <div class="avatar-wrap">
+      <div class="avatar-wrap" style=" {{ if .AuthorUser.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .AuthorUser.AvatarFrame }}');{{ end }}">
         <a href="/user/{{ .AuthorUser.ID }}" class="avatar-link about-author-avatar" title="查看 {{ .AuthorUser.Nickname }} 的主页">
           {{ if .AuthorUser.Avatar }}<img src="{{ .AuthorUser.Avatar }}" alt="">
           {{ else }}{{ firstChar .AuthorUser.Nickname }}{{ end }}

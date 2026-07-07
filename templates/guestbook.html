@@ -24,14 +24,14 @@
   {{ range .Messages }}
     <div class="message-item">
       <div class="message-header">
-        <div class="message-avatar">
+        <div class="message-avatar avatar-wrap" style=" {{ if .User.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .User.AvatarFrame }}');{{ end }}">
           {{ if .User }}<a href="/user/{{ .User.ID }}" class="avatar-link" title="查看 {{ .Nickname }} 的主页">{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}<span class="avatar-fallback">{{ firstChar .Nickname }}</span>{{ end }}</a>
           {{ else }}<span class="avatar-fallback">{{ firstChar .Nickname }}</span>{{ end }}
         </div>
         <span class="message-author">{{ .Nickname }}</span>
         {{ if .User }}
         <span class="level-badge level-badge-{{ .User.Level }}">Lv.{{ .User.Level }} {{ levelTitle .User.Level }}</span>
-        {{ if .User.IsSuperAdmin }}<span class="comment-badge comment-badge-super">超级管理员</span>{{ else if .User.IsAdmin }}<span class="comment-badge comment-badge-admin">博主</span>{{ end }}
+        {{ if .User.IsSuperAdmin }}<span class="comment-badge comment-badge-super">超级管理员</span>{{ else if .User.IsAdmin }}<span class="comment-badge comment-badge-admin">管理员</span>{{ end }}
         {{ end }}
         <span class="message-time">{{ formatTime .CreatedAt }}</span>
       </div>
@@ -51,6 +51,10 @@
   var p = new URLSearchParams(location.search);
   if (p.get('posted') === '1') showToast('留言发布成功', 'success');
   if (p.get('error') === '1') showToast('内容不能为空', 'error');
+  if (p.get('error') === '2') {
+    var reason = p.get('reason') || '内容违规';
+    showToast('留言被拦截：' + reason, 'error');
+  }
 })();
 </script>
 {{ end }}

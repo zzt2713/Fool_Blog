@@ -5,52 +5,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ .Title }} · 后台 · {{ .Site.SiteName }}</title>
-<link rel="icon" type="image/jpeg" href="/static/favicon.jpg">
+<link rel="icon" type="image/png" href="/static/favicon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
-<link rel="stylesheet" href="/static/admin.css?v=22">
-<style id="dark-overrides">
-html.dark{color-scheme:dark}
-html.dark body{background:#111827;color:#f9fafb}
-html.dark .admin-topbar{background:rgba(31,41,55,0.92);border-bottom-color:rgba(255,255,255,0.06)}
-html.dark .admin-topbar h1{color:#f9fafb}
-html.dark .stat-card,html.dark .panel,html.dark .form,html.dark .form-grid .main{background:rgba(31,41,55,0.82);border-color:rgba(255,255,255,0.06);box-shadow:0 2px 12px rgba(0,0,0,0.3)}
-html.dark .stat-card .num{color:#f9fafb}
-html.dark .stat-card .label{color:#9ca3af}
-html.dark .panel h3,html.dark .panel h4{color:#f9fafb;border-bottom-color:#374151}
-html.dark .panel ul li{border-bottom-color:#374151}
-html.dark a{color:#60a5fa}
-html.dark a:hover{color:#93bbfd}
-html.dark .data-table{background:#1f2937;border-color:#374151}
-html.dark .data-table th{background:#111827;color:#9ca3af}
-html.dark .data-table th,html.dark .data-table td{border-bottom-color:#374151}
-html.dark .data-table tr:hover td{background:rgba(96,165,250,0.04)}
-html.dark .data-table input,html.dark .data-table select{background:#111827;border-color:#4b5563;color:#f9fafb}
-html.dark .btn{background:#1f2937;border-color:#374151;color:#9ca3af}
-html.dark .btn:hover{border-color:#60a5fa;color:#60a5fa}
-html.dark .btn.primary{background:#2563eb;border-color:#2563eb;color:#fff}
-html.dark .badge{background:#111827;border-color:#374151;color:#9ca3af}
-html.dark .badge.ok{background:rgba(22,163,74,0.12);color:#4ade80}
-html.dark .badge.warn{background:rgba(245,158,11,0.12);color:#fbbf24}
-html.dark .badge.danger{background:rgba(220,38,38,0.12);color:#f87171}
-html.dark .toolbar input,html.dark .toolbar select{background:#1f2937;border-color:#4b5563;color:#f9fafb}
-html.dark .form input:not([type="checkbox"]):not([type="radio"]),html.dark .form textarea,html.dark .form select{background:#1f2937;border-color:#4b5563;color:#f9fafb}
-html.dark .form label{color:#9ca3af}
-html.dark .form-grid input:not([type="checkbox"]):not([type="radio"]),html.dark .form-grid textarea,html.dark .form-grid select{background:#1f2937;border-color:#4b5563;color:#f9fafb}
-html.dark .form-grid label{color:#9ca3af}
-html.dark .tag-checks .check{background:#111827;border-color:#374151;color:#9ca3af}
-html.dark .tag-check-item{background:#111827;border-color:#374151;color:#9ca3af}
-html.dark .publish-options .check{background:#111827;border-color:#374151;color:#9ca3af}
-html.dark .md-preview{background:#1f2937;border-color:#4b5563;color:#e5e7eb}
-html.dark .link-btn{color:#9ca3af}
-html.dark .link-btn:hover{color:#f9fafb}
-html.dark .link-btn.danger{color:#f87171}
-html.dark .topbar-user{background:#1f2937;border-color:#374151;color:#9ca3af}
-html.dark .topbar-user .avatar{background:#3b82f6}
-html.dark .selection-bar{background:#2563eb}
-html.dark .selection-bar .btn{background:#fff;color:#2563eb}
-html.dark .dark-toggle{color:#9ca3af}
-html.dark .dark-toggle:hover{background:rgba(255,255,255,0.08)}
-</style>
+<link rel="stylesheet" href="/static/admin.css?v=26">
 <script>
 (function(){
   var d=localStorage.getItem('darkMode');
@@ -85,7 +42,7 @@ function showToast(msg, type) {
 <div class="admin-shell">
   <aside class="admin-sidebar">
     <div class="logo">
-      <img src="/static/favicon.jpg" alt="">
+      <img src="/static/favicon.png" alt="">
       <span>{{ .Site.SiteName }}</span>
     </div>
     <nav>
@@ -128,5 +85,6 @@ function showToast(msg, type) {
     </div>
   </section>
 </div>
-<script src="/static/admin.js?v=6"></script>
+<button class="sidebar-toggle" id="sidebarToggle"><i class="fa fa-bars"></i></button>
+<script src="/static/admin.js?v=7"></script>
 {{ end }}
