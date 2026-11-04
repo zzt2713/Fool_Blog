@@ -9,7 +9,7 @@
 
 一个轻量级、功能完整的博客系统，基于 Go 构建，支持 SQLite/MySQL 双数据库，开箱即用。
 
-![image-20260624130048434](http://39.104.80.114:9200/uploads/article/2026/06/image-20260624130048434.png)
+![image-20260624130048434](https://foolblog.me/uploads/article/2026/06/image-20260624130048434.webp)
 
 ---
 
