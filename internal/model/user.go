@@ -18,10 +18,10 @@ const (
 type User struct {
 	ID                 uint       `gorm:"primaryKey" json:"id"`
 	Username           string     `gorm:"size:64;uniqueIndex;not null" json:"username"`
-	PasswordHash       string     `gorm:"size:255;not null" json:"-"`
+	PasswordHash       string     `gorm:"size:255" json:"-"`
 	Nickname           string     `gorm:"size:64" json:"nickname"`
 	Email              string     `gorm:"size:128" json:"email"`
-	AvatarFrame        string     `gorm:"size:64" json:"avatar_frame"` // 头像装扮文件名（如 31286.png），空表示无框
+	AvatarFrame        string     `gorm:"size:64" json:"avatar_frame"`
 	Avatar             string     `gorm:"size:255" json:"avatar"`
 	Bio                string     `gorm:"size:500" json:"bio"`
 	Role               int        `gorm:"default:0;index" json:"role"`
@@ -30,6 +30,7 @@ type User struct {
 	Exp                int        `gorm:"default:0" json:"exp"`
 	LastCheckInAt      *time.Time `json:"last_check_in_at"`
 	ConsecutiveCheckIn int        `gorm:"default:0" json:"consecutive_check_in"`
+	QQOpenID           string     `gorm:"size:128;index" json:"-"`
 	CreatedAt          time.Time  `json:"created_at"`
 	UpdatedAt          time.Time  `json:"updated_at"`
 	LastLoginAt        *time.Time `json:"last_login_at"`

@@ -1,0 +1,420 @@
+{{ define "archive_new" }}
+{{ template "head" . }}
+<link rel="stylesheet" href="/static/np.css?v=6">
+{{ template "nav-home" . }}
+
+<div class="np">
+
+  <header class="np-head">
+    <div class="np-head-row">
+      <div>
+        <p class="np-kicker">Archive</p>
+        <h1 class="np-title">归档{{ if .TagName }} · {{ .TagName }}{{ end }}</h1>
+        <p class="np-sub">按时间倒序排列的全部文章，展开年份与月份即可逐条回看。</p>
+      </div>
+      <div>
+        {{ if .FilterTag }}<a href="/archive_new" class="np-btn np-btn-sm"><i class="fa fa-times"></i> 清除筛选</a>{{ end }}
+      </div>
+    </div>
+    {{ if .Tags }}
+    <div class="np-head-meta">
+      <span><b>{{ len .Tags }}</b> 个标签</span>
+      <span><b>{{ len .Years }}</b> 个年份</span>
+    </div>
+    {{ end }}
+  </header>
+
+  {{ if .Tags }}
+  <section class="np-sec">
+    <div class="np-sec-head">
+      <h2>标签云</h2>
+      <span class="np-sec-note">点击标签可只看该标签的文章</span>
+    </div>
+    <div class="np-chips">
+      {{ range .Tags }}
+      <a class="np-chip{{ if and $.FilterTag (eq $.TagName .Name) }} is-on{{ end }}" href="/archive_new?tag={{ .ID }}">
+        {{ .Name }}<span class="np-chip-count">{{ index $.TagCounts .ID }}</span>
+      </a>
+      {{ else }}<span class="np-muted">暂无标签</span>{{ end }}
+    </div>
+  </section>
+  {{ end }}
+
+  <section class="np-sec">
+    <div class="np-sec-head">
+      <h2>时间线</h2>
+      <span class="np-sec-note">最新在最前</span>
+    </div>
+
+    {{ if not .Years }}
+    <div class="np-panel np-empty"><i class="fa fa-leaf"></i><p>还没有文章。</p></div>
+    {{ else }}
+    {{ range $y := .Years }}
+    <div class="np-year" data-year="{{ $y.Year }}">
+      <button class="np-year-head" type="button" onclick="npToggleYear(this)">
+        <span class="np-year-name">{{ $y.Year }}</span>
+        <span class="np-year-count">{{ $y.TotalArticles }} 篇</span>
+        <span class="np-year-mark">+</span>
+      </button>
+      <div class="np-year-body" style="display:none">
+        {{ range $y.Months }}
+        <div class="np-month">
+          <button class="np-month-head" type="button" onclick="npToggleMonth(this)">
+            <i class="fa fa-folder-o"></i>
+            {{ printf "%02d" .Month }} 月
+            <span class="np-chip-count">{{ len .Articles }} 篇</span>
+            <span class="np-year-mark">+</span>
+          </button>
+          <ul class="np-month-list" style="display:none">
+            {{ range .Articles }}
+            <li>
+              <span class="np-dot-date">{{ formatDateOnly .CreatedAt }}</span>
+              <a href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
+            </li>
+            {{ end }}
+          </ul>
+        </div>
+        {{ end }}
+      </div>
+    </div>
+    {{ end }}
+    {{ end }}
+  </section>
+
+  {{/* 文章时间轴：每篇文章一条，左右交替；卡片由 /api/archive/articles 懒加载 */}}
+  <section class="np-sec np-tl-sec">
+    <div class="np-sec-head">
+      <h2>文章时间轴</h2>
+      <span class="np-sec-note">按发布时间倒序 · 下滑自动加载</span>
+    </div>
+    <div class="np-tl" id="npTl" data-tag="{{ if .FilterTag }}{{ .TagID }}{{ end }}">
+      <div class="np-tl-items" id="npTlItems"></div>
+      <div class="np-tl-status" id="npTlStatus">
+        <button class="np-btn np-btn-sm" type="button" id="npTlMore">加载更多</button>
+        <span class="np-tl-hint" id="npTlHint">下滑到底部自动加载</span>
+        <noscript><span class="np-tl-hint">开启 JavaScript 后可查看按时间排列的文章卡片。</span></noscript>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<style>
+/* ---------- 归档时间线折叠标记：去掉方框边框，只留 +/− 字符 ---------- */
+.np-year-mark {
+  margin-left: auto; width: 22px; height: 22px;
+  display: grid; place-items: center;
+  border: none; border-radius: 0; background: none;
+  font-size: 16px; font-weight: 300; line-height: 1;
+  color: var(--text-tertiary);
+  transition: color .15s ease;
+}
+.np-year-head:hover .np-year-mark,
+.np-month-head:hover .np-year-mark { color: var(--primary); }
+.np-month-head .np-year-mark { margin-left: auto; }
+
+.np-tl-sec { --tl-gap: 72px; --tl-year: clamp(40px, 5vw, 76px); }
+
+.np-tl-items { position: relative; }
+.np-tl-items::before {
+  content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px;
+  background: var(--border); transform: translateX(-.5px);
+}
+.np-tl-items::after {
+  content: ""; position: absolute; left: 50%; top: 0; width: 1px;
+  height: var(--prog, 0%);
+  background: linear-gradient(to bottom, transparent, var(--text-tertiary));
+  transform: translateX(-.5px);
+}
+
+.np-tl-item {
+  display: grid; grid-template-columns: 1fr 1fr;
+  column-gap: var(--tl-gap); align-items: center;
+  margin-bottom: 110px;
+  opacity: 0; transform: translate3d(0, 42px, 0);
+  transition: opacity .8s cubic-bezier(.22,.61,.36,1),
+              transform .8s cubic-bezier(.22,.61,.36,1);
+}
+.np-tl-item.in { opacity: 1; transform: none; }
+.np-tl-item:last-child { margin-bottom: 24px; }
+
+.np-tl-fig { grid-column: 1; grid-row: 1; position: relative; margin: 0; }
+.np-tl-fig img {
+  display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover;
+  border: 1px solid var(--border); border-radius: 4px;
+  background: var(--border);
+  box-shadow: 0 18px 44px rgba(15,23,42,.16);
+  transition: transform .55s cubic-bezier(.22,.61,.36,1),
+              box-shadow .55s cubic-bezier(.22,.61,.36,1);
+  will-change: transform;
+}
+html.dark .np-tl-fig img { box-shadow: 0 22px 54px rgba(0,0,0,.5); }
+
+/* 悬停放大：只缩放图片本身，压在图片下沿的日期层不动。
+   不加 @media (hover: hover) 限制——部分触屏/二合一设备会把主指针判成 coarse，
+   整块规则会被跳过导致完全没效果。 */
+.np-tl-fig:hover img {
+  transform: scale(1.05);
+  box-shadow: 0 26px 62px rgba(15,23,42,.24);
+}
+html.dark .np-tl-fig:hover img { box-shadow: 0 30px 72px rgba(0,0,0,.62); }
+.np-tl-fig.is-plain {
+  aspect-ratio: 3 / 2; border-radius: 4px; border: 1px solid var(--border);
+  background: linear-gradient(135deg, rgba(var(--primary-rgb),.18), rgba(var(--primary-rgb),.04));
+}
+
+/* 日期：压图片下沿，固定白色，不跟随明暗主题；年→月→日字号依次变小 */
+.np-tl-date {
+  position: absolute; left: 0; bottom: 0; z-index: 2;
+  display: flex; align-items: baseline; gap: .12em;
+  transform: translateY(38%);
+  line-height: .84; font-weight: 200;
+  letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+  color: #fff; pointer-events: none; white-space: nowrap;
+  text-shadow: 0 2px 6px rgba(0,0,0,.55), 0 10px 34px rgba(0,0,0,.45);
+}
+.np-tl-y { font-size: var(--tl-year); }
+.np-tl-m {
+  font-size: calc(var(--tl-year) * .34); letter-spacing: 0; opacity: .92;
+}
+.np-tl-m::after { content: "/"; margin-left: .06em; opacity: .55; }
+.np-tl-d {
+  font-size: calc(var(--tl-year) * .23); letter-spacing: .02em; opacity: .8;
+}
+
+/* 标题：与图片垂直居中 */
+.np-tl-title {
+  grid-column: 2; grid-row: 1;
+  margin: 0; position: relative; padding-left: 20px;
+  font-size: clamp(17px, 1.6vw, 23px); font-weight: 600;
+  line-height: 1.45; letter-spacing: .02em;
+}
+.np-tl-title::before {
+  content: ""; position: absolute; left: 0; top: .24em;
+  width: 1px; height: 1.25em; background: currentColor; opacity: .35;
+}
+.np-tl-title a { color: var(--text); text-decoration: none; transition: color .18s ease; }
+.np-tl-title a:hover { color: var(--primary); }
+
+.np-tl-desc {
+  grid-column: 1; grid-row: 2;
+  margin: calc(var(--tl-year) * .5) 0 0;
+  font-size: 14.5px; line-height: 2; color: var(--text-secondary);
+}
+
+/* 偶数项镜像 */
+.np-tl-item:nth-child(even) .np-tl-fig { grid-column: 2; }
+.np-tl-item:nth-child(even) .np-tl-title {
+  grid-column: 1; text-align: right;
+  padding-left: 0; padding-right: 20px;
+}
+.np-tl-item:nth-child(even) .np-tl-title::before { left: auto; right: 0; }
+.np-tl-item:nth-child(even) .np-tl-desc { grid-column: 2; }
+.np-tl-item:nth-child(even) .np-tl-date { left: auto; right: 0; }
+
+/* 加载状态 */
+.np-tl-status {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 10px; padding: 44px 0 6px;
+}
+.np-tl-status.is-done #npTlMore { display: none; }
+.np-tl-hint { font-size: 12.5px; color: var(--text-tertiary); letter-spacing: .04em; }
+
+@media (max-width: 900px) {
+  .np-tl-sec { --tl-year: clamp(38px, 11vw, 58px); }
+  .np-tl-items::before, .np-tl-items::after { display: none; }
+
+  .np-tl-item, .np-tl-item:nth-child(even) { display: block; margin-bottom: 72px; }
+  .np-tl-fig, .np-tl-item:nth-child(even) .np-tl-fig { width: 100%; margin: 0; }
+
+  .np-tl-date, .np-tl-item:nth-child(even) .np-tl-date {
+    left: 0; right: auto; transform: translateY(40%);
+    text-shadow: 0 2px 8px rgba(0,0,0,.7), 0 8px 26px rgba(0,0,0,.55);
+  }
+  .np-tl-title, .np-tl-item:nth-child(even) .np-tl-title {
+    margin-top: calc(var(--tl-year) * .58);
+    padding-left: 16px; padding-right: 0; text-align: left; font-size: 17px;
+  }
+  .np-tl-title::before, .np-tl-item:nth-child(even) .np-tl-title::before { left: 0; right: auto; }
+  .np-tl-desc, .np-tl-item:nth-child(even) .np-tl-desc { margin: 14px 0 0; font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .np-tl-item { opacity: 1; transform: none; transition: none; }
+}
+</style>
+
+{{ template "foot" . }}
+<script>
+function npToggleYear(btn) {
+  var block = btn.closest('.np-year');
+  var body = block.querySelector('.np-year-body');
+  var mark = btn.querySelector('.np-year-mark');
+  var open = body.style.display === 'none' || body.style.display === '';
+  body.style.display = open ? 'block' : 'none';
+  mark.textContent = open ? '−' : '+';
+}
+function npToggleMonth(btn) {
+  var block = btn.closest('.np-month');
+  var list = block.querySelector('.np-month-list');
+  var mark = btn.querySelector('.np-year-mark');
+  var open = list.style.display === 'none' || list.style.display === '';
+  list.style.display = open ? 'block' : 'none';
+  mark.textContent = open ? '−' : '+';
+}
+
+/* ---------- 文章时间轴：滚动到底懒加载 ---------- */
+(function () {
+  var tl = document.getElementById('npTl');
+  if (!tl) return;
+  var box = document.getElementById('npTlItems');
+  var status = document.getElementById('npTlStatus');
+  var more = document.getElementById('npTlMore');
+  var hint = document.getElementById('npTlHint');
+  var tag = tl.getAttribute('data-tag') || '';
+
+  var page = 0, total = 0, loaded = 0, loading = false, done = false;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var io = ('IntersectionObserver' in window) ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      if (!en.isIntersecting) return;
+      en.target.classList.add('in');
+      io.unobserve(en.target);
+    });
+  }, { rootMargin: '0px 0px -12% 0px', threshold: .08 }) : null;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function build(a) {
+    var href = '/article_new/' + (a.slug ? encodeURIComponent(a.slug) : a.id);
+    var item = document.createElement('article');
+    item.className = 'np-tl-item';
+
+    var fig = document.createElement('figure');
+    fig.className = 'np-tl-fig';
+    if (a.cover) {
+      var img = document.createElement('img');
+      img.src = a.cover;
+      img.alt = a.title || '';
+      img.loading = 'lazy';
+      if (a.cover_pos) img.style.objectPosition = a.cover_pos;
+      img.addEventListener('error', function () { img.remove(); fig.classList.add('is-plain'); });
+      fig.appendChild(img);
+    } else {
+      fig.classList.add('is-plain');
+    }
+    var date = document.createElement('span');
+    date.className = 'np-tl-date';
+    var dparts = String(a.date || '').split('-');
+    var yEl = document.createElement('span');
+    yEl.className = 'np-tl-y';
+    yEl.textContent = dparts[0] || a.year || '';
+    var mEl = document.createElement('span');
+    mEl.className = 'np-tl-m';
+    mEl.textContent = dparts[1] || '';
+    var dEl = document.createElement('span');
+    dEl.className = 'np-tl-d';
+    dEl.textContent = dparts[2] || '';
+    date.appendChild(yEl);
+    if (dparts[1]) date.appendChild(mEl);
+    if (dparts[2]) date.appendChild(dEl);
+    fig.appendChild(date);
+
+    var title = document.createElement('h3');
+    title.className = 'np-tl-title';
+    var link = document.createElement('a');
+    link.href = href;
+    link.textContent = a.title;
+    title.appendChild(link);
+
+    var desc = document.createElement('p');
+    desc.className = 'np-tl-desc';
+    desc.textContent = a.summary || '';
+
+    item.appendChild(fig);
+    item.appendChild(title);
+    if (a.summary) item.appendChild(desc);
+    return item;
+  }
+
+  function updateProg() {
+    var r = box.getBoundingClientRect();
+    if (!r.height) return;
+    var p = (window.innerHeight * .5 - r.top) / r.height;
+    p = Math.max(0, Math.min(1, p));
+    box.style.setProperty('--prog', (p * 100).toFixed(2) + '%');
+  }
+
+  var ticking = false;
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function () { ticking = false; updateProg(); });
+  }
+
+  function load() {
+    if (loading || done) return;
+    loading = true;
+    more.disabled = true;
+    hint.textContent = '加载中…';
+
+    var url = '/api/archive/articles?page=' + (page + 1) + (tag ? '&tag=' + encodeURIComponent(tag) : '');
+    fetch(url, { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        var data = (res && res.data) || {};
+        var items = data.items || [];
+        page = data.page || (page + 1);
+        total = data.total || 0;
+
+        var frag = document.createDocumentFragment();
+        items.forEach(function (a, i) {
+          var el = build(a);
+          if (reduce || !io) el.classList.add('in');
+          else el.style.transitionDelay = (i * 60) + 'ms';
+          frag.appendChild(el);
+          if (io) io.observe(el);
+        });
+        box.appendChild(frag);
+        loaded += items.length;
+        updateProg();
+
+        done = !data.has_next;
+        if (done) {
+          status.classList.add('is-done');
+          hint.textContent = total ? ('共 ' + total + ' 篇，已全部加载') : '还没有文章。';
+        } else {
+          hint.textContent = '已加载 ' + loaded + ' / ' + total + ' 篇';
+        }
+      })
+      .catch(function () {
+        hint.textContent = '加载失败，点「加载更多」重试';
+      })
+      .finally(function () {
+        loading = false;
+        more.disabled = false;
+      });
+  }
+
+  more.addEventListener('click', load);
+
+  /* 哨兵：状态栏进入视口就自动加载下一页 */
+  if ('IntersectionObserver' in window) {
+    var sentinel = new IntersectionObserver(function (entries) {
+      if (entries.some(function (en) { return en.isIntersecting; })) load();
+    }, { rootMargin: '600px 0px' });
+    sentinel.observe(status);
+  }
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+
+  load();
+})();
+</script>
+{{ end }}

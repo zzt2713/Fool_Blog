@@ -537,6 +537,7 @@ if authorID := c.PostForm("author_id"); authorID != "" {
 		}
 		site.UpdatedAt = time.Now()
 		h.DB.Save(&site)
+		h.siteCache.Set(site, 5*time.Minute)
 		h.logOp(c, "site", "update", "site", "1", "更新站点设置")
 		c.Redirect(http.StatusFound, "/admin/site?ok=1")
 	}

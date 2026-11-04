@@ -1,0 +1,484 @@
+/* ============================================================
+   Fool Blog — 玻璃浮条导航
+   整条导航内嵌成一块圆角磨砂面板，与页面顶边留出间隙。
+   站名在左、页面链接居中、通知与工具在右。
+   z-index 120：高于页面内容浮层，低于 #float-actions(999)
+   与 .ms-toast(10000)。
+   ============================================================ */
+
+:root {
+  --gnav-h: 56px;      /* 浮条高度 */
+  --gnav-gap: 14px;    /* 浮条与页面顶边的间隙 */
+  --gnav-inset: 22px;  /* 浮条左右内缩 */
+  /* 导航自己的强调色：悬停与当前页用它，不走全站的 --primary。
+     亮色与暗色现在是同一套冷调蓝灰，只是明度各自适配底色：
+     暗色下用 #9db0c9（浅蓝灰，压得住深底），
+     亮色下同色号会淡到几乎看不见（对白底只有约 2:1 对比度），
+     所以取同一个色相、压暗到 45% 亮度，实际观感是同一个颜色。
+     想换色调只改这两行。 */
+  --gnav-accent: #5b7391;
+}
+
+html.dark {
+  --gnav-accent: #9db0c9;
+}
+
+/* ---------- 外壳：通栏平铺吸顶条（不再做圆角胶囊浮条），
+     顶部透明，滚动后整条玻璃化（背景挂在外壳上，全宽） ---------- */
+.gnav-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 120;
+  padding: 0;
+  border-bottom: 1px solid transparent;
+  transition: background-color .3s ease, border-color .3s ease, box-shadow .3s ease;
+}
+
+/* 浮条已经自带间隙，主区顶部不用再叠一大段 padding。
+   .content 原本有 clamp(28px, 4vw, 52px) 的上内边距，
+   两者相加会让导航和内容之间空出一大块。 */
+.gnav-wrap + .content {
+  padding-top: 18px;
+}
+
+/* 首页 Hero 自带内边距（.hero-inner 42px + .hero-left 30px），
+   再叠 .content 的 18px 会让导航和标题之间空出 100px 以上。
+   这里只针对首页收掉 .content 那层，Hero 自身的内边距保持原设计。 */
+.gnav-wrap + .content:has(> .hp-wrap) {
+  padding-top: 0;
+}
+
+/* ---------- 导航内容行：只负责排版（内容限宽居中），自身无底色无边框 ---------- */
+.gnav {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 18px;
+  height: var(--gnav-h);
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 10px 0 16px;
+}
+
+/* 滚动后不加磨砂框：导航全程透明无底，只保留文字/图标（按需保持图 2 形态） */
+
+/* 壁纸模式同样不加滚动底框，壁纸全程透出 */
+
+/* ---------- 站名 ---------- */
+.gnav-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  text-decoration: none;
+  white-space: nowrap;
+  justify-self: start;
+}
+
+.gnav-brand:hover { color: var(--text); text-decoration: none; }
+
+.gnav-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex: 0 0 auto;
+}
+
+/* ---------- 页面链接（居中） ---------- */
+.gnav-links {
+  display: flex;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+}
+
+.gnav-links > a {
+  position: relative;
+  padding: 6px 13px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  color: var(--text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color .18s ease, background-color .18s ease;
+}
+
+.gnav-links > a:hover {
+  color: var(--gnav-accent);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  background: none;
+}
+
+/* 当前页：强调色 + 短下划线 */
+.gnav-links > a.active {
+  color: var(--gnav-accent);
+  font-weight: 600;
+}
+
+.gnav-links > a.active::after {
+  content: "";
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--gnav-accent);
+}
+
+/* ---------- 右侧：常驻区 + 工具区 ---------- */
+.gnav .nav-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: end;
+}
+
+.gnav .nav-primary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 通知 */
+.gnav .nav-bell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color .18s ease, background-color .18s ease;
+}
+
+.gnav .nav-bell:hover {
+  color: var(--gnav-accent);
+  background: none;
+  text-decoration: none;
+}
+
+.gnav .nav-bell i { font-size: 14px; }
+
+/* 账户 */
+.gnav .user-dropdown { position: relative; display: inline-flex; }
+
+.gnav .user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px 3px 3px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--text-secondary) !important;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color .18s ease, color .18s ease;
+}
+
+.gnav .user-chip:hover {
+  border-color: var(--gnav-accent);
+  color: var(--text) !important;
+  text-decoration: none;
+}
+
+.gnav .user-chip img,
+.gnav .avatar-fallback {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: var(--primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+
+/* 未登录 */
+.gnav .nav-auth-link {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color .18s ease, background-color .18s ease;
+}
+
+.gnav .nav-auth-link:hover {
+  color: var(--gnav-accent);
+  background: none;
+  text-decoration: none;
+}
+
+.gnav .nav-auth-primary {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* 工具区：图标按钮 + 明暗开关 */
+.gnav .nav-links {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* 浮层里的页面链接：只服务窄屏，宽屏由顶栏 .gnav-links 承担 */
+.gnav .nav-links-pages { display: none; }
+
+/* 隔离 ui-reset / app.css 里给 .nav-links > a 的旧胶囊样式：
+   那些规则是为原顶栏页面链接写的，这里只剩登录/注册两个文字链接 */
+.gnav .nav-links > a {
+  min-height: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  line-height: normal;
+  font-size: 13px;
+  font-weight: 500;
+}
+.gnav .nav-links > a i { margin-right: 0; }
+
+/* 汉堡按钮：窄屏才出现 */
+.gnav .menu-toggle {
+  display: none;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  color: var(--text-secondary);
+  font-size: 16px;
+}
+
+/* ---------- 窄屏 ---------- */
+@media (max-width: 980px) {
+  :root {
+    --gnav-h: 52px;
+    --gnav-gap: 10px;
+    --gnav-inset: 12px;
+  }
+
+  .gnav {
+    gap: 10px;
+    padding: 0 8px 0 12px;
+  }
+
+  /* 页面链接在窄屏隐藏，改由「更多」菜单进入 */
+  .gnav-links { display: none; }
+
+  /* 工具区变成下拉浮层：定位基准是 .gnav，贴浮条下方 */
+  .gnav .nav-links {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 8px;
+    left: 8px;
+    z-index: 140;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    padding: 10px;
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    /* 用不透明底色：浮层下面是正文，半透明会透字影响阅读 */
+    background: var(--surface);
+    box-shadow: 0 18px 48px rgba(25, 28, 55, .22);
+    max-height: calc(100svh - var(--gnav-gap) - var(--gnav-h) - 24px);
+    overflow-y: auto;
+  }
+
+  .gnav .nav-links.open { display: flex; }
+
+  html.dark .gnav .nav-links {
+    background: var(--surface-soft);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, .6);
+  }
+
+  /* 图标按钮在浮层里铺满整行，并补上文字标签 */
+  .gnav .nav-links .icon-btn {
+    width: 100%;
+    height: 38px;
+    border-radius: 10px;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  .gnav .nav-links .icon-btn::after { font-size: 13px; font-weight: 500; }
+  .gnav .nav-links #colorPickerToggle::after { content: "背景颜色"; }
+  .gnav .nav-links #wpUpload::after { content: "上传本地背景"; }
+  .gnav .nav-links #wpRefresh::after { content: "换一张壁纸"; }
+
+  /* 明暗开关：与上方工具项用一条分隔线隔开，避免和正文卡片糊在一起 */
+  .gnav .nav-links .mode-field {
+    width: 100%;
+    justify-content: flex-start;
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--card-border);
+  }
+  .gnav .nav-links .mode-switch { width: 100%; height: 34px; }
+
+  /* 浮层里的页面链接：竖排、整行可点 */
+  .gnav .nav-links .nav-links-pages {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-bottom: 8px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--card-border);
+  }
+  .gnav .nav-links .nav-links-pages > a {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: background-color .16s ease, color .16s ease;
+  }
+  .gnav .nav-links .nav-links-pages > a:hover {
+    color: var(--gnav-accent);
+    background: none;
+    text-decoration: none;
+  }
+  .gnav .nav-links .nav-links-pages > a.active {
+    color: var(--gnav-accent);
+    font-weight: 600;
+    background: none;
+  }
+
+  .gnav .menu-toggle { display: inline-flex; }
+  /* 右下角浮动按钮与提示条位置回正 */
+  html body #float-actions { bottom: 40px; }
+  html body .np-back-old { bottom: 78px; }
+}
+
+@media (max-width: 560px) {
+  .gnav-brand { font-size: 15px; gap: 7px; }
+  .gnav-icon { width: 23px; height: 23px; border-radius: 6px; }
+  /* 小屏隐藏通知文字，只留图标（红点仍在） */
+  .gnav .nav-bell-text { display: none; }
+  .gnav .nav-bell { padding: 6px 8px; }
+  /* 小屏隐藏账户昵称，只留头像 */
+  .gnav .user-chip-name { display: none; }
+  .gnav .user-chip { padding: 3px; }
+}
+
+@media print {
+  .gnav-wrap { display: none; }
+}
+
+/* ---------- 透明叠图态（与文章详情页导航同款观感） ----------
+   条件：开着壁纸（背后有大图可叠）且处于页面顶部（at-top 由 app.js 滚动切换）。
+   未开壁纸或滚离顶部时，保持原玻璃浮条样式，安全退化。 */
+body.has-wallpaper .gnav-wrap.at-top .gnav {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body.has-wallpaper .gnav-wrap.at-top .gnav-brand,
+body.has-wallpaper .gnav-wrap.at-top .gnav-links > a,
+body.has-wallpaper .gnav-wrap.at-top .nav-bell,
+body.has-wallpaper .gnav-wrap.at-top .user-chip,
+body.has-wallpaper .gnav-wrap.at-top .nav-auth-link,
+body.has-wallpaper .gnav-wrap.at-top .menu-toggle,
+body.has-wallpaper .gnav-wrap.at-top .nav-tools .icon-btn {
+  color: #fff;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .45);
+}
+body.has-wallpaper .gnav-wrap.at-top .user-chip { border-color: rgba(255, 255, 255, .5); }
+/* 叠图态下悬停/当前页也用导航强调色。
+   这里原先是写死的 #fff，选择器特异性 (0,4,1) 压过上面普通的
+   .gnav-links > a:hover (0,2,0)，结果开着壁纸、停在页面顶部时
+   悬停根本不换色——看起来就像没生效。文字阴影由上面那组规则统一给，
+   换色后仍然压得住背景照片。 */
+body.has-wallpaper .gnav-wrap.at-top .gnav-links > a:hover {
+  color: var(--gnav-accent);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  background: none;
+}
+body.has-wallpaper .gnav-wrap.at-top .nav-bell:hover {
+  color: var(--gnav-accent);
+  background: none;
+}
+body.has-wallpaper .gnav-wrap.at-top .nav-tools .icon-btn:hover {
+  color: var(--gnav-accent);
+  background: none;
+}
+body.has-wallpaper .gnav-wrap.at-top .gnav-links > a.active { color: var(--gnav-accent); }
+body.has-wallpaper .gnav-wrap.at-top .gnav-links > a.active::after { background: var(--gnav-accent); }
+body.has-wallpaper .gnav-wrap.at-top .gnav-icon,
+body.has-wallpaper .gnav-wrap.at-top .user-chip img { filter: drop-shadow(0 1px 5px rgba(0, 0, 0, .4)); }
+/* 明暗分段开关：保留既有结构与滑块动画，只把外观透明化 */
+body.has-wallpaper .gnav-wrap.at-top .mode-switch { background: rgba(255, 255, 255, .3); }
+body.has-wallpaper .gnav-wrap.at-top .mode-opt {
+  color: rgba(255, 255, 255, .92);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, .4);
+}
+/* 展开的工具浮层/账户下拉内部保持实体配色，避免白字落在浅底上 */
+body.has-wallpaper .gnav-wrap.at-top .nav-links.open .icon-btn,
+body.has-wallpaper .gnav-wrap.at-top .nav-links.open .nav-links-pages > a,
+body.has-wallpaper .gnav-wrap.at-top .nav-links.open .mode-opt { color: var(--text-secondary); text-shadow: none; }
+body.has-wallpaper .gnav-wrap.at-top .nav-links.open .mode-switch { background: var(--border); }
+body.has-wallpaper .gnav-wrap.at-top .dropdown-menu a,
+body.has-wallpaper .gnav-wrap.at-top .dropdown-menu .link-btn { color: var(--text-secondary); text-shadow: none; }
+
+/* ---------- 导航搜索：悬停/聚焦滑出输入框（常驻区，通知左侧） ---------- */
+.nav-search { display: inline-flex; align-items: center; }
+.nav-search input {
+  width: 0; opacity: 0; padding: 0; margin-right: 0;
+  border: 1px solid var(--card-border); border-radius: 999px;
+  background: var(--surface); color: var(--text);
+  font: inherit; font-size: 13px; outline: none;
+  transition: width .25s ease, opacity .2s ease, padding .25s ease, margin .25s ease;
+}
+.nav-search input::placeholder { color: var(--text-tertiary); }
+.nav-search:hover input,
+.nav-search:focus-within input {
+  width: 160px; opacity: 1; padding: 6px 13px; margin-right: 6px;
+}
+/* 壁纸透明叠图态：输入框同步白字半透明 */
+body.has-wallpaper .gnav-wrap.at-top .nav-search input {
+  border-color: rgba(255, 255, 255, .5);
+  background: rgba(255, 255, 255, .15);
+  color: #fff;
+}
+body.has-wallpaper .gnav-wrap.at-top .nav-search input::placeholder { color: rgba(255, 255, 255, .75); }
+
+/* ---------- 图标按钮悬停：去掉圆形底色（画圈），只变颜色 ---------- */
+.gnav .icon-btn:hover {
+  background: none;
+  color: var(--gnav-accent);
+}
+body.has-wallpaper .gnav-wrap.at-top .gnav .icon-btn:hover {
+  background: none;
+  color: var(--gnav-accent);
+}
+
+/* 首页 home.css 给 .icon-btn 的 conic 圆环扫光(::before)与悬停底色，在导航里全部去掉 */
+.gnav .icon-btn::before { content: none; }
+.gnav .icon-btn:hover { background: none; }

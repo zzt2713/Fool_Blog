@@ -105,14 +105,17 @@ document.addEventListener('DOMContentLoaded', function() {
   // 侧边栏折叠切换（移动端）
   var sidebarToggle = document.getElementById('sidebarToggle');
   var sidebar = document.querySelector('.admin-sidebar');
+  var adminMain = document.querySelector('.admin-main');
   if (sidebarToggle && sidebar) {
     sidebarToggle.addEventListener('click', function() {
       sidebar.classList.toggle('open');
     });
     // 点击主区关闭侧边栏
-    document.querySelector('.admin-main').addEventListener('click', function() {
-      sidebar.classList.remove('open');
-    });
+    if (adminMain) {
+      adminMain.addEventListener('click', function() {
+        sidebar.classList.remove('open');
+      });
+    }
   }
 
   // 数字滚动动画（统计卡片）

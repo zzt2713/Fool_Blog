@@ -30,7 +30,7 @@
 <div class="grid-2">
   <section class="panel">
     <h3>最近文章</h3>
-    <div class="panel-body" style="padding:0 24px">
+    <div class="panel-body">
       <ul>
       {{ range .Stats.RecentArticles }}
         <li><a href="/admin/articles/{{ .ID }}/edit">{{ .Title }}</a> <span class="muted"> · {{ formatTime .CreatedAt }}</span></li>
@@ -40,7 +40,7 @@
   </section>
   <section class="panel">
     <h3>最近评论</h3>
-    <div class="panel-body" style="padding:0 24px">
+    <div class="panel-body">
       <ul>
       {{ range .Stats.RecentComments }}
         <li>

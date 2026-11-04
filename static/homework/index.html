@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="林见微的个人作品集 —— 前端开发与技术学习记录">
+  <title>林见微 · 个人作品集</title>
+
+  <!-- 第三方图标样式表（对应要求：其他样式表的应用） -->
+  <link rel="stylesheet" href="static/plugins/font-awesome/css/font-awesome.min.css">
+  <!-- 自己编写的样式表，按职责分层：基础 / 组件 / 首页 / 子模块 -->
+  <link rel="stylesheet" href="static/css/app.css">
+  <link rel="stylesheet" href="static/css/components.css">
+  <link rel="stylesheet" href="static/css/index.css">
+  <link rel="stylesheet" href="static/css/pages.css">
+</head>
+
+<body id="top">
+
+<!-- ==========================================================================
+     顶部导航（含二级导航：下拉子菜单）
+     ========================================================================== -->
+<header class="header">
+  <div class="container header__inner">
+
+    <!-- 站名 -->
+    <a href="#top" class="logo">
+      <span class="logo__mark">L</span>
+      <span>林见微<span class="logo__dot">.</span></span>
+    </a>
+
+    <!-- 主导航 -->
+    <nav class="nav" id="nav">
+      <div class="nav__item is-active">
+        <a href="#top" class="nav__link">首页</a>
+      </div>
+
+      <!-- 这个菜单项带二级导航（下拉子菜单） -->
+      <div class="nav__item nav__item--has-subnav">
+        <a href="#works" class="nav__link">
+          作品
+          <i class="fa fa-angle-down nav__caret"></i>
+        </a>
+        <!-- 二级导航：作品分类子菜单 -->
+        <ul class="subnav">
+          <li><a href="#works" class="subnav__link" data-jump="web"><i class="fa fa-code"></i>网页设计</a></li>
+          <li><a href="#works" class="subnav__link" data-jump="mobile"><i class="fa fa-mobile"></i>移动端界面</a></li>
+          <li><a href="#works" class="subnav__link" data-jump="visual"><i class="fa fa-paint-brush"></i>视觉设计</a></li>
+          <li><a href="#works" class="subnav__link" data-jump="lab"><i class="fa fa-flask"></i>课程实验</a></li>
+        </ul>
+      </div>
+
+      <div class="nav__item">
+        <a href="#gallery" class="nav__link">作品图集</a>
+      </div>
+
+      <div class="nav__item">
+        <a href="#skills" class="nav__link">技术栈</a>
+      </div>
+
+      <div class="nav__item">
+        <a href="#about" class="nav__link">关于我</a>
+      </div>
+
+      <div class="nav__item">
+        <a href="#contact" class="nav__link">联系</a>
+      </div>
+    </nav>
+
+    <!-- 右侧按钮组 -->
+    <div class="nav__actions">
+      <a href="#contact" class="btn btn--primary">
+        <i class="fa fa-paper-plane"></i>联系我
+      </a>
+      <button class="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false" aria-controls="nav">
+        <i class="fa fa-bars"></i>
+      </button>
+    </div>
+
+  </div>
+</header>
+
+<main>
+
+  <!-- ==========================================================================
+       一、轮播图
+       ========================================================================== -->
+  <section class="carousel" aria-label="精选作品轮播">
+
+    <!-- 第 1 屏 -->
+    <div class="carousel__slide is-active">
+      <div class="carousel__bg"></div>
+      <div class="carousel__grid"></div>
+      <div class="carousel__inner">
+        <div class="carousel__copy">
+          <span class="carousel__tag">FRONT-END · 2026</span>
+          <h1 class="carousel__title">把想法写成<br>能跑起来的页面</h1>
+          <p class="carousel__text">
+            专注 HTML 语义结构、CSS 布局与原生 JavaScript 交互。
+            不依赖框架，也能做出干净、流畅、有细节的界面。
+          </p>
+          <div class="carousel__actions">
+            <a href="#works" class="btn btn--primary">查看作品</a>
+            <a href="#about" class="btn btn--ghost">了解我</a>
+          </div>
+        </div>
+        <div class="carousel__visual" style="--slide-accent:#2dd4bf">
+          <i class="fa fa-code"></i>
+        </div>
+      </div>
+    </div>
+
+    <!-- 第 2 屏 -->
+    <div class="carousel__slide">
+      <div class="carousel__bg" style="--slide-glow:rgba(124,140,248,.24);--slide-glow-2:rgba(45,212,191,.14)"></div>
+      <div class="carousel__grid"></div>
+      <div class="carousel__inner">
+        <div class="carousel__copy">
+          <span class="carousel__tag">LAYOUT · RESPONSIVE</span>
+          <h2 class="carousel__title">响应式布局<br>适配每一块屏幕</h2>
+          <p class="carousel__text">
+            Flexbox 与 Grid 双线配合，配合媒体查询与弹性单位，
+            从 390px 手机到 4K 显示器保持一致的阅读体验。
+          </p>
+          <div class="carousel__actions">
+            <a href="#works" class="btn btn--primary">案例解析</a>
+            <a href="#gallery" class="btn btn--ghost">看图集</a>
+          </div>
+        </div>
+        <div class="carousel__visual" style="--slide-accent:#7c8cf8">
+          <i class="fa fa-th-large"></i>
+        </div>
+      </div>
+    </div>
+
+    <!-- 第 3 屏 -->
+    <div class="carousel__slide">
+      <div class="carousel__bg" style="--slide-glow:rgba(245,182,66,.2);--slide-glow-2:rgba(124,140,248,.14)"></div>
+      <div class="carousel__grid"></div>
+      <div class="carousel__inner">
+        <div class="carousel__copy">
+          <span class="carousel__tag">INTERACTION · JAVASCRIPT</span>
+          <h2 class="carousel__title">原生 JS<br>也能有顺滑体验</h2>
+          <p class="carousel__text">
+            轮播、筛选、灯箱、表单校验，全部手写实现。
+            用 IntersectionObserver 做滚动动画，性能更省。
+          </p>
+          <div class="carousel__actions">
+            <a href="#works" class="btn btn--primary">浏览交互</a>
+            <a href="#contact" class="btn btn--ghost">联系我</a>
+          </div>
+        </div>
+        <div class="carousel__visual" style="--slide-accent:#f5b642">
+          <i class="fa fa-magic"></i>
+        </div>
+      </div>
+    </div>
+
+    <!-- 左右箭头 -->
+    <button class="carousel__arrow carousel__arrow--prev" type="button" aria-label="上一张">
+      <i class="fa fa-angle-left"></i>
+    </button>
+    <button class="carousel__arrow carousel__arrow--next" type="button" aria-label="下一张">
+      <i class="fa fa-angle-right"></i>
+    </button>
+
+    <!-- 圆点指示器 -->
+    <div class="carousel__dots">
+      <button class="carousel__dot is-active" type="button" aria-label="第 1 张"></button>
+      <button class="carousel__dot" type="button" aria-label="第 2 张"></button>
+      <button class="carousel__dot" type="button" aria-label="第 3 张"></button>
+    </div>
+
+    <!-- 自动播放进度条 -->
+    <div class="carousel__progress"><span></span></div>
+  </section>
+
+
+  <!-- ==========================================================================
+       二、数据条
+       ========================================================================== -->
+  <section class="stats">
+    <div class="stat">
+      <span class="stat__num" data-count="24">0</span>
+      <span class="stat__label">完成项目</span>
+    </div>
+    <div class="stat">
+      <span class="stat__num" data-count="1260" data-suffix="+">0</span>
+      <span class="stat__label">代码提交</span>
+    </div>
+    <div class="stat">
+      <span class="stat__num" data-count="98" data-suffix="%">0</span>
+      <span class="stat__label">响应式覆盖</span>
+    </div>
+    <div class="stat">
+      <span class="stat__num" data-count="3">0</span>
+      <span class="stat__label">年学习时间</span>
+    </div>
+  </section>
+
+
+  <!-- ==========================================================================
+       三、精选作品（含分类筛选 + 关键词搜索）
+       ========================================================================== -->
+  <section class="section" id="works">
+    <div class="container">
+
+      <div class="section__head reveal">
+        <span class="section__eyebrow">Selected Works</span>
+        <h2 class="section__title">精选作品</h2>
+        <p class="section__desc">
+          从课程实验到个人练习，每个项目都完整走完「设计稿 → 结构搭建 → 样式实现 → 交互调试」四个阶段。
+        </p>
+      </div>
+
+      <!-- 筛选栏：分类按钮 + 搜索框 -->
+      <div class="filters">
+        <div class="filter-tabs" role="tablist" aria-label="作品分类">
+          <button class="filter-tab is-active" type="button" data-category="all">全部</button>
+          <button class="filter-tab" type="button" data-category="web">网页设计</button>
+          <button class="filter-tab" type="button" data-category="mobile">移动端界面</button>
+          <button class="filter-tab" type="button" data-category="visual">视觉设计</button>
+          <button class="filter-tab" type="button" data-category="lab">课程实验</button>
+        </div>
+
+        <div class="search-box">
+          <i class="fa fa-search"></i>
+          <input type="search" id="work-search" placeholder="搜索作品名称或技术…" aria-label="搜索作品">
+        </div>
+      </div>
+
+      <p class="result-count">
+        共 <strong data-result-count>6</strong> 个项目
+      </p>
+
+      <!-- 作品网格 -->
+      <div class="works" data-grid>
+
+        <article class="card work" data-category="web" data-keywords="博客 文章 详情页 改版">
+          <div class="work__thumb" style="--thumb-a:#2dd4bf;--thumb-b:#0f766e">
+            <i class="fa fa-code"></i>
+            <div class="work__overlay"><i class="fa fa-eye"></i><span>查看详情</span></div>
+          </div>
+          <div class="work__body">
+            <div class="work__meta"><span>网页设计</span><span>·</span><span>2026.09</span></div>
+            <h3 class="work__title">博客前台改版</h3>
+            <p class="work__desc">
+              重写文章详情页布局，用 CSS 变量统一色板，右栏信息栏做 sticky 吸附，移动端单独适配阅读流。
+            </p>
+            <div class="work__tags">
+              <span class="work__tag">HTML</span>
+              <span class="work__tag">CSS Grid</span>
+              <span class="work__tag">响应式</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="card work" data-category="mobile" data-keywords="校园 助手 app 课表 成绩 通知">
+          <div class="work__thumb" style="--thumb-a:#7c8cf8;--thumb-b:#4338ca">
+            <i class="fa fa-mobile"></i>
+            <div class="work__overlay"><i class="fa fa-eye"></i><span>查看详情</span></div>
+          </div>
+          <div class="work__body">
+            <div class="work__meta"><span>移动端界面</span><span>·</span><span>2026.06</span></div>
+            <h3 class="work__title">校园助手 App 界面</h3>
+            <p class="work__desc">
+              课表、成绩、通知三大模块的界面设计。用 Flex 搭建卡片流，触摸滑动与手势过渡全部手写。
+            </p>
+            <div class="work__tags">
+              <span class="work__tag">Flexbox</span>
+              <span class="work__tag">JavaScript</span>
+              <span class="work__tag">触摸事件</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="card work" data-category="visual" data-keywords="摄影 作品集 瀑布流 灯箱">
+          <div class="work__thumb" style="--thumb-a:#f5b642;--thumb-b:#b45309">
+            <i class="fa fa-paint-brush"></i>
+            <div class="work__overlay"><i class="fa fa-eye"></i><span>查看详情</span></div>
+          </div>
+          <div class="work__body">
+            <div class="work__meta"><span>视觉设计</span><span>·</span><span>2026.04</span></div>
+            <h3 class="work__title">极简摄影作品集</h3>
+            <p class="work__desc">
+              瀑布流图片墙配合灯箱预览，键盘左右切换与 ESC 关闭，加载时用骨架屏占位避免布局跳动。
+            </p>
+            <div class="work__tags">
+              <span class="work__tag">CSS 动画</span>
+              <span class="work__tag">灯箱</span>
+              <span class="work__tag">键盘事件</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="card work" data-category="lab" data-keywords="数据 看板 图表 柱状图 环形">
+          <div class="work__thumb" style="--thumb-a:#22d3ee;--thumb-b:#0369a1">
+            <i class="fa fa-flask"></i>
+            <div class="work__overlay"><i class="fa fa-eye"></i><span>查看详情</span></div>
+          </div>
+          <div class="work__body">
+            <div class="work__meta"><span>课程实验</span><span>·</span><span>2026.03</span></div>
+            <h3 class="work__title">数据看板可视化</h3>
+            <p class="work__desc">
+              纯 CSS 实现柱状图与环形进度，数据变化时用 transition 平滑过渡，不引入任何图表库。
+            </p>
+            <div class="work__tags">
+              <span class="work__tag">纯 CSS 图表</span>
+              <span class="work__tag">transition</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="card work" data-category="web" data-keywords="手作 店铺 官网 筛选 搜索 购物车">
+          <div class="work__thumb" style="--thumb-a:#a78bfa;--thumb-b:#6d28d9">
+            <i class="fa fa-shopping-bag"></i>
+            <div class="work__overlay"><i class="fa fa-eye"></i><span>查看详情</span></div>
+          </div>
+          <div class="work__body">
+            <div class="work__meta"><span>网页设计</span><span>·</span><span>2025.12</span></div>
+            <h3 class="work__title">手作店铺官网</h3>
+            <p class="work__desc">
+              商品列表支持分类筛选与关键词搜索，购物车数量用 localStorage 保存，刷新后不丢失。
+            </p>
+            <div class="work__tags">
+              <span class="work__tag">筛选搜索</span>
+              <span class="work__tag">localStorage</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="card work" data-category="lab" data-keywords="报名 表单 验证 正则 邮箱 手机号">
+          <div class="work__thumb" style="--thumb-a:#34d399;--thumb-b:#047857">
+            <i class="fa fa-calendar-check-o"></i>
+            <div class="work__overlay"><i class="fa fa-eye"></i><span>查看详情</span></div>
+          </div>
+          <div class="work__body">
+            <div class="work__meta"><span>课程实验</span><span>·</span><span>2025.10</span></div>
+            <h3 class="work__title">在线报名表单</h3>
+            <p class="work__desc">
+              包含 9 个字段的完整表单，实时校验邮箱、手机号与密码强度，错误提示逐项高亮。
+            </p>
+            <div class="work__tags">
+              <span class="work__tag">表单验证</span>
+              <span class="work__tag">正则</span>
+            </div>
+          </div>
+        </article>
+
+      </div>
+
+      <!-- 无结果提示 -->
+      <div class="empty-state">
+        <i class="fa fa-search-minus"></i>
+        <p>没有找到匹配的作品，换个关键词试试。</p>
+      </div>
+
+    </div>
+  </section>
+
+
+  <!-- ==========================================================================
+       四、作品图集（点击放大，灯箱预览）
+       ========================================================================== -->
+  <section class="section section--tight" id="gallery" style="background:var(--bg-elev);border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft)">
+    <div class="container">
+
+      <div class="section__head reveal">
+        <span class="section__eyebrow">Gallery</span>
+        <h2 class="section__title">作品图集</h2>
+        <p class="section__desc">
+          点击任意一张可以放大查看，支持左右方向键切换、ESC 键关闭。
+        </p>
+      </div>
+
+      <div class="gallery">
+
+        <div class="gallery__item" style="--g-a:#2dd4bf;--g-b:#0f766e" data-title="博客文章页 · 首屏">
+          <i class="fa fa-code"></i>
+          <div class="gallery__zoom"><i class="fa fa-search-plus"></i></div>
+          <div class="gallery__caption">博客文章页 · 首屏</div>
+        </div>
+
+        <div class="gallery__item" style="--g-a:#7c8cf8;--g-b:#4338ca" data-title="移动端课表界面">
+          <i class="fa fa-mobile"></i>
+          <div class="gallery__zoom"><i class="fa fa-search-plus"></i></div>
+          <div class="gallery__caption">移动端课表界面</div>
+        </div>
+
+        <div class="gallery__item" style="--g-a:#f5b642;--g-b:#b45309" data-title="摄影作品集 · 瀑布流">
+          <i class="fa fa-camera-retro"></i>
+          <div class="gallery__zoom"><i class="fa fa-search-plus"></i></div>
+          <div class="gallery__caption">摄影作品集 · 瀑布流</div>
+        </div>
+
+        <div class="gallery__item" style="--g-a:#22d3ee;--g-b:#0369a1" data-title="数据看板 · 柱状图">
+          <i class="fa fa-bar-chart"></i>
+          <div class="gallery__zoom"><i class="fa fa-search-plus"></i></div>
+          <div class="gallery__caption">数据看板 · 柱状图</div>
+        </div>
+
+        <div class="gallery__item" style="--g-a:#a78bfa;--g-b:#6d28d9" data-title="店铺官网 · 商品列表">
+          <i class="fa fa-shopping-bag"></i>
+          <div class="gallery__zoom"><i class="fa fa-search-plus"></i></div>
+          <div class="gallery__caption">店铺官网 · 商品列表</div>
+        </div>
+
+        <div class="gallery__item" style="--g-a:#34d399;--g-b:#047857" data-title="报名表单 · 校验状态">
+          <i class="fa fa-check-square-o"></i>
+          <div class="gallery__zoom"><i class="fa fa-search-plus"></i></div>
+          <div class="gallery__caption">报名表单 · 校验状态</div>
+        </div>
+
+      </div>
+
+    </div>
+  </section>
+
+
+  <!-- ==========================================================================
+       五、技术栈（进度条）
+       ========================================================================== -->
+  <section class="section" id="skills">
+    <div class="container">
+
+      <div class="section__head reveal">
+        <span class="section__eyebrow">Skills</span>
+        <h2 class="section__title">技术栈</h2>
+        <p class="section__desc">下面每一项都对应做过至少一个完整项目，不是只停留在「了解」层面。</p>
+      </div>
+
+      <div class="skills reveal">
+        <div class="skill">
+          <div class="skill__head">
+            <span class="skill__name">HTML 语义结构</span>
+            <span class="skill__pct">92%</span>
+          </div>
+          <div class="skill__track"><div class="skill__bar" style="--w:92%"></div></div>
+        </div>
+
+        <div class="skill">
+          <div class="skill__head">
+            <span class="skill__name">CSS 布局与动画</span>
+            <span class="skill__pct">88%</span>
+          </div>
+          <div class="skill__track"><div class="skill__bar" style="--w:88%"></div></div>
+        </div>
+
+        <div class="skill">
+          <div class="skill__head">
+            <span class="skill__name">JavaScript 交互</span>
+            <span class="skill__pct">85%</span>
+          </div>
+          <div class="skill__track"><div class="skill__bar" style="--w:85%"></div></div>
+        </div>
+
+        <div class="skill">
+          <div class="skill__head">
+            <span class="skill__name">响应式适配</span>
+            <span class="skill__pct">90%</span>
+          </div>
+          <div class="skill__track"><div class="skill__bar" style="--w:90%"></div></div>
+        </div>
+
+        <div class="skill">
+          <div class="skill__head">
+            <span class="skill__name">Git 版本控制</span>
+            <span class="skill__pct">78%</span>
+          </div>
+          <div class="skill__track"><div class="skill__bar" style="--w:78%"></div></div>
+        </div>
+
+        <div class="skill">
+          <div class="skill__head">
+            <span class="skill__name">界面视觉设计</span>
+            <span class="skill__pct">75%</span>
+          </div>
+          <div class="skill__track"><div class="skill__bar" style="--w:75%"></div></div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+
+  <!-- ==========================================================================
+       六、关于我
+       ========================================================================== -->
+  <section class="section section--tight" id="about" style="background:var(--bg-elev);border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft)">
+    <div class="container">
+      <div class="about">
+
+        <div class="about__visual reveal">
+          <i class="fa fa-user-o"></i>
+        </div>
+
+        <div class="about__text reveal">
+          <span class="section__eyebrow">About Me</span>
+          <h2 class="section__title" style="margin-bottom:20px">你好，我是林见微</h2>
+          <p>
+            一名计算机专业在读学生，偏爱前端方向。喜欢把抽象的界面需求拆成一块块可实现的组件，
+            也喜欢为了一个 2px 的对齐反复调整到满意为止。
+          </p>
+          <p>
+            目前主要用原生 HTML / CSS / JavaScript 写页面，同时在使用 Go 维护一个自己的博客系统。
+            相信先把基础打扎实，再谈框架才不容易飘。
+          </p>
+
+          <div class="about__facts">
+            <div class="about__fact"><i class="fa fa-map-marker"></i>现居杭州</div>
+            <div class="about__fact"><i class="fa fa-graduation-cap"></i>计算机科学与技术</div>
+            <div class="about__fact"><i class="fa fa-heart-o"></i>前端开发 / 界面设计</div>
+            <div class="about__fact"><i class="fa fa-coffee"></i>手冲咖啡爱好者</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ==========================================================================
+       七、联系表单（含完整前端校验）
+       ========================================================================== -->
+  <section class="section" id="contact">
+    <div class="container">
+
+      <div class="section__head reveal">
+        <span class="section__eyebrow">Contact</span>
+        <h2 class="section__title">给我留言</h2>
+        <p class="section__desc">
+          表单会在你填写时实时校验，出错的地方会立刻标出来。带 <span style="color:#f87171">*</span> 的是必填项。
+        </p>
+      </div>
+
+      <div class="contact-layout">
+
+        <!-- 左侧：联系方式 -->
+        <div class="contact-info reveal">
+          <div class="contact-item">
+            <div class="contact-item__icon"><i class="fa fa-envelope-o"></i></div>
+            <div>
+              <div class="contact-item__label">Email</div>
+              <div class="contact-item__value">linjianwei@example.com</div>
+            </div>
+          </div>
+
+          <div class="contact-item">
+            <div class="contact-item__icon"><i class="fa fa-phone"></i></div>
+            <div>
+              <div class="contact-item__label">Phone</div>
+              <div class="contact-item__value">138 0013 8000</div>
+            </div>
+          </div>
+
+          <div class="contact-item">
+            <div class="contact-item__icon"><i class="fa fa-map-marker"></i></div>
+            <div>
+              <div class="contact-item__label">Location</div>
+              <div class="contact-item__value">浙江 · 杭州</div>
+            </div>
+          </div>
+
+          <div class="contact-item">
+            <div class="contact-item__icon"><i class="fa fa-clock-o"></i></div>
+            <div>
+              <div class="contact-item__label">Response</div>
+              <div class="contact-item__value">通常 1～2 天内回复</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧：表单 -->
+        <div class="form-card reveal">
+
+          <!-- 提交成功 / 提示条 -->
+          <div class="form-alert" role="status"></div>
+
+          <form id="contact-form" novalidate>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="name">姓名<span class="required">*</span></label>
+                <input type="text" class="form-control" id="name" name="name" placeholder="你的称呼" autocomplete="name">
+                <div class="form-error" id="name-error"></div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="email">邮箱<span class="required">*</span></label>
+                <input type="email" class="form-control" id="email" name="email" placeholder="name@example.com" autocomplete="email">
+                <div class="form-error" id="email-error"></div>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="phone">手机号</label>
+                <input type="tel" class="form-control" id="phone" name="phone" placeholder="选填，11 位手机号" autocomplete="tel">
+                <div class="form-error" id="phone-error"></div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="topic">主题<span class="required">*</span></label>
+                <div class="select-wrap">
+                  <select class="form-control" id="topic" name="topic">
+                    <option value="">请选择…</option>
+                    <option value="collab">项目合作</option>
+                    <option value="homework">作业交流</option>
+                    <option value="frontend">前端技术讨论</option>
+                    <option value="other">其他</option>
+                  </select>
+                </div>
+                <div class="form-error" id="topic-error"></div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="message">留言内容<span class="required">*</span></label>
+              <textarea class="form-control" id="message" name="message" placeholder="简单说说你的想法，至少 10 个字…"></textarea>
+              <div class="form-hint">
+                <span>内容请控制在 10～300 字</span>
+                <span class="char-count">0 / 300</span>
+              </div>
+              <div class="form-error" id="message-error"></div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-check">
+                <input type="checkbox" id="agree" name="agree">
+                <span>我同意出于沟通目的保存上述信息，不会用于其它用途。</span>
+              </label>
+            </div>
+
+            <button type="submit" class="btn btn--primary" style="width:100%">
+              <i class="fa fa-paper-plane"></i>提交留言
+            </button>
+
+          </form>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+</main>
+
+
+<!-- ==========================================================================
+     页脚
+     ========================================================================== -->
+<footer class="footer">
+  <div class="container">
+
+    <div class="footer__grid">
+
+      <div>
+        <div class="footer__brand">林见微<span>.</span></div>
+        <p class="footer__desc">
+          前端学习者，用代码把设计稿变成能点、能滑、能在手机上看的页面。
+        </p>
+        <div class="footer__social">
+          <a href="#top" aria-label="GitHub"><i class="fa fa-github"></i></a>
+          <a href="#top" aria-label="微博"><i class="fa fa-weibo"></i></a>
+          <a href="#contact" aria-label="邮箱"><i class="fa fa-envelope-o"></i></a>
+        </div>
+      </div>
+
+      <div>
+        <h3 class="footer__heading">页面导航</h3>
+        <ul class="footer__list">
+          <li><a href="#top">首页</a></li>
+          <li><a href="#works">作品集</a></li>
+          <li><a href="#gallery">作品图集</a></li>
+          <li><a href="#skills">技术栈</a></li>
+          <li><a href="#contact">联系方式</a></li>
+          <li><a href="#about">关于我</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h3 class="footer__heading">技术方向</h3>
+        <ul class="footer__list">
+          <li><a href="#works">网页设计</a></li>
+          <li><a href="#works">移动端界面</a></li>
+          <li><a href="#works">视觉设计</a></li>
+          <li><a href="#works">课程实验</a></li>
+        </ul>
+      </div>
+
+    </div>
+
+    <div class="footer__bottom">
+      © 2026 林见微 · 本页面为 Web 前端开发课程实验作业
+    </div>
+
+  </div>
+</footer>
+
+<!-- 回到顶部 -->
+<button class="to-top" type="button" aria-label="回到顶部">
+  <i class="fa fa-angle-up"></i>
+</button>
+
+
+<!-- ==========================================================================
+     灯箱（点击图集时显示）
+     ========================================================================== -->
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="图片预览">
+  <button class="lightbox__close" type="button" aria-label="关闭">
+    <i class="fa fa-times"></i>
+  </button>
+
+  <button class="lightbox__nav lightbox__nav--prev" type="button" aria-label="上一张">
+    <i class="fa fa-angle-left"></i>
+  </button>
+
+  <div class="lightbox__content">
+    <i class="fa fa-code"></i>
+  </div>
+
+  <button class="lightbox__nav lightbox__nav--next" type="button" aria-label="下一张">
+    <i class="fa fa-angle-right"></i>
+  </button>
+
+  <div class="lightbox__footer lightbox__caption"></div>
+</div>
+
+<script src="static/js/main.js"></script>
+<script src="static/js/carousel.js"></script>
+<script src="static/js/works.js"></script>
+<script src="static/js/gallery.js"></script>
+<script src="static/js/contact.js"></script>
+
+</body>
+</html>

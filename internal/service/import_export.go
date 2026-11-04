@@ -54,13 +54,15 @@ func ImportMarkdown(srcPath, filename, articleImgDir string) (*ImportResult, err
 			notes = append(notes, "图片不存在: "+link)
 			return match
 		}
-		if err := os.MkdirAll(articleImgDir, 0o755); err != nil {
+		// 与上传一致：按年月落子目录（YYYY/MM），相册页靠路径判定日期
+		target := filepath.Join(articleImgDir, time.Now().Format("2006/01"))
+		if err := os.MkdirAll(target, 0o755); err != nil {
 			notes = append(notes, "无法创建图片目录: "+err.Error())
 			return match
 		}
 		ext := filepath.Ext(localPath)
 		newName := uuid.NewString() + ext
-		dst := filepath.Join(articleImgDir, newName)
+		dst := filepath.Join(target, newName)
 		if err := copyFile(localPath, dst); err != nil {
 			notes = append(notes, "图片复制失败: "+link)
 			return match

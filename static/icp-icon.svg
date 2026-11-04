@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 48" width="140" height="48">
+  <defs>
+    <linearGradient id="g1" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4a90d9"/>
+      <stop offset="100%" stop-color="#357abd"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="140" height="48" rx="6" fill="url(#g1)"/>
+  <!-- 盾牌图标 -->
+  <path d="M16 10 L16 24 C16 30 24 34 24 34 C24 34 16 30 16 24 Z" fill="rgba(255,255,255,0.9)"/>
+  <circle cx="16" cy="20" r="3" fill="#4a90d9"/>
+  <path d="M13 19 L16 16 L19 19 L19 23 L16 26 L13 23 Z" fill="white"/>
+  <text x="36" y="20" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" fill="white" font-weight="bold">ICP</text>
+  <text x="36" y="36" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11" fill="rgba(255,255,255,0.85)">备案信息查询</text>
+</svg>

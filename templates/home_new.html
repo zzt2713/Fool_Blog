@@ -1,0 +1,810 @@
+{{ define "home_new" }}
+{{ template "head" . }}
+<link rel="stylesheet" href="/static/home.css?v=76">
+{{ template "nav-home" . }}
+
+{{ $feats := .TopArticles }}
+{{ if and (not $feats) .Articles }}{{ $feats = slice (index .Articles 0) }}{{ end }}
+
+<div class="hp-wrap">
+
+  {{/* 欢迎横幅（方案 A）：置顶封面卡上方，站名+打字机+统计+运行时长 */}}
+  <section class="wel">
+    <div class="wel-main">
+      <p class="wel-kicker">{{ if .Site.WelcomeText }}{{ .Site.WelcomeText }}{{ else }}记录 · 思考 · 分享{{ end }}</p>
+      <h1 class="wel-title">{{ .Site.SiteName }}</h1>
+      <p class="wel-sub"><span class="wel-pr">❯</span><span id="wel-typed" class="wel-typed" data-subtitle="{{ .Site.SiteSubtitle }}"></span><span class="wel-caret" aria-hidden="true"></span></p>
+    </div>
+    <div class="wel-stats">
+      <span><b>{{ .Total }}</b> 篇文章</span>
+      <span><b>{{ len .Tags }}</b> 个标签</span>
+      <span><b>{{ .TodayVisitors }}</b> 今日访客</span>
+    </div>
+    <p class="wel-uptime">
+      <i class="fa fa-clock-o"></i>
+      <span>本站已运行</span>
+      <span class="up-flip" id="site-uptime" data-seconds="{{ .SiteSeconds }}"></span>
+    </p>
+  </section>
+
+  {{/* 封面 Hero：置顶精选 CoverFlow（中间正对 + 左右后倾，只露三张） */}}
+  <section class="vc-hero{{ if not $feats }} no-feat{{ end }}">
+
+    {{ if $feats }}
+    <div class="vc-cf-wrap" id="vc-cf" data-interval="5200" role="region" aria-roledescription="carousel" aria-label="精选文章">
+      <div class="vc-cf">
+        <div class="vc-cf-track" id="vc-cf-track">
+          {{ range $i, $f := $feats }}
+          {{ $cover := $f.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
+          {{/* div 承载卡片 + 覆盖式整卡链接（<a> 内块级内容会被浏览器折叠） */}}
+          <div class="vc-cf-item{{ if eq $i 0 }} is-center{{ end }}" aria-hidden="{{ if eq $i 0 }}false{{ else }}true{{ end }}">
+            <span class="vc-ph"><i class="fa fa-star"></i></span>
+            {{ if $cover }}<img class="vc-img" src="{{ $cover }}" alt="" {{ if $f.CoverPos }}style="object-position:{{ $f.CoverPos }}"{{ end }} onerror="this.remove()">{{ end }}
+            <a class="vc-link" href="/article_new/{{ if $f.Slug }}{{ $f.Slug }}{{ else }}{{ $f.ID }}{{ end }}" aria-label="{{ $f.Title }}" tabindex="{{ if eq $i 0 }}0{{ else }}-1{{ end }}"></a>
+            <div class="vc-cf-cap">
+              <div class="vc-eyebrow">
+                <span class="vc-pill vc-pill-feat"><i class="fa fa-star"></i> 精选</span>
+                {{ if isNew $f.PublishedAt }}<span class="vc-pill vc-pill-new">NEW!</span>{{ end }}
+                {{ range $j, $t := $f.Tags }}{{ if lt $j 2 }}<span class="vc-pill vc-pill-tag">#{{ $t.Name }}</span>{{ end }}{{ end }}
+              </div>
+              <h1 class="vc-cf-title"><a href="/article_new/{{ if $f.Slug }}{{ $f.Slug }}{{ else }}{{ $f.ID }}{{ end }}">{{ $f.Title }}</a></h1>
+              {{/* 悬停展开：摘要 + 元信息从标题下方浮起 */}}
+              <div class="vc-reveal">
+                <div class="vc-reveal-inner">
+                  {{ if $f.Summary }}<p class="vc-sum">{{ $f.Summary }}</p>{{ end }}
+                  <div class="vc-cf-meta">
+                    <span>{{ formatTime $f.CreatedAt }}</span>
+                    <span>{{ wordCount $f.ContentMD }} 字</span>
+                    <span><i class="fa fa-eye"></i> {{ $f.ViewCount }}</span>
+                    <span><i class="fa fa-commenting-o"></i> {{ $f.CommentCount }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          {{ end }}
+        </div>
+      </div>
+
+      {{ if gt (len $feats) 1 }}
+      <div class="vc-cf-bar">
+        <button type="button" class="vc-cf-arrow vc-cf-prev" aria-label="上一篇精选"><i class="fa fa-chevron-left"></i></button>
+        <div class="vc-cf-dots">
+          {{ range $i, $f := $feats }}<button type="button" class="vc-cf-dot{{ if eq $i 0 }} active{{ end }}" data-i="{{ $i }}" aria-label="第 {{ add $i 1 }} 篇精选"></button>{{ end }}
+        </div>
+        <button type="button" class="vc-cf-arrow vc-cf-next" aria-label="下一篇精选"><i class="fa fa-chevron-right"></i></button>
+      </div>
+      {{ end }}
+    </div>
+
+    {{ else }}
+    {{/* 无文章兜底：品牌渐变全屏 + 站名排版（打字机副标题保留） */}}
+    <div class="vc-fallback">
+      <div class="vc-fb-inner">
+        <p class="hero-kicker">{{ if .Site.WelcomeText }}{{ .Site.WelcomeText }}{{ else }}记录 · 思考 · 分享{{ end }}</p>
+        <h1 class="vc-fb-title">{{ .Site.SiteName }}</h1>
+        <p class="hero-sub hero-typed-line"><span class="hero-typed-prefix">❯</span><span id="hero-typed" class="hero-typed" data-subtitle="{{ .Site.SiteSubtitle }}"></span><span class="hero-caret">_</span></p>
+        <div class="hero-stats">
+          <span><b>{{ .Total }}</b> 篇文章</span>
+          <span><b>{{ len .Tags }}</b> 个标签</span>
+          <span><b>{{ .TodayVisitors }}</b> 今日访客</span>
+        </div>
+        {{ if .CurrentUser }}
+        {{ if .CurrentUser.Email }}
+        <a class="hero-sub-btn" href="/me_new"><i class="fa fa-envelope-o"></i> 管理订阅</a>
+        {{ else }}
+        <a class="hero-sub-btn" href="/me_new"><i class="fa fa-envelope-o"></i> 设置邮箱后订阅</a>
+        {{ end }}
+        {{ else }}
+        <a class="hero-sub-btn" href="/login_new?next=%2F"><i class="fa fa-bell-o"></i> 登录后订阅文章</a>
+        {{ end }}
+      </div>
+    </div>
+    {{ end }}
+
+    {{/* 滚动提示：点击回车滚到正文 */}}
+    <button type="button" class="vc-scroll" id="vc-scroll" aria-label="滚动到正文">SCROLL</button>
+  </section>
+
+  {{/* 正文区：限宽 1160，hero 下沉后的所有内容都在这里 */}}
+  <div class="vc-body" id="vc-body">
+
+    {{ if .Site.Announcement }}
+    <div class="hp-notice">
+      <span class="hp-notice-pr">❯</span>
+      <span class="hp-notice-cmd">notice</span>
+      <p class="hp-notice-text">{{ .Site.Announcement }}<span class="hp-notice-caret" aria-hidden="true"></span></p>
+      {{ if .AnnouncementArticle }}<a class="hp-notice-link" href="/article_new/{{ if .AnnouncementArticle.Slug }}{{ .AnnouncementArticle.Slug }}{{ else }}{{ .AnnouncementArticle.ID }}{{ end }}">详情 <i class="fa fa-arrow-right"></i></a>{{ end }}
+    </div>
+    {{ end }}
+
+    <!-- 最新文章：索引列表（编号 + 标题 + 日期），鼠标经过该行才撑开封面与摘要 -->
+    <section class="vc-feed">
+      <div class="sec-head">
+        <h2>最新文章</h2>
+        <span class="sec-note">第 {{ .Page }} 页 · 共 {{ .Total }} 篇 · <a href="/archive_new">查看全部</a></span>
+      </div>
+
+      {{ if .Articles }}
+      <ol class="plate-list" id="plateList">
+        {{ range $i, $a := .Articles }}
+        {{ $cover := $a.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
+        {{ $cat := "文章" }}{{ if $a.Tags }}{{ $cat = (index $a.Tags 0).Name }}{{ end }}
+        {{ $href := printf "/article_new/%v" $a.ID }}{{ if $a.Slug }}{{ $href = printf "/article_new/%s" $a.Slug }}{{ end }}
+        <li>
+          <div class="plate" role="button" tabindex="0" aria-expanded="false">
+            <span class="n">{{ printf "%02d" (add $i 1) }}</span>
+            <span class="t"><span class="tt">{{ $a.Title }}</span>{{ if isNew $a.PublishedAt }}<span class="badge-new">NEW！</span>{{ end }}</span>
+            <span class="p">{{ $a.CreatedAt.Format "2006-01-02" }}</span>
+            {{/* 整行点击热区：铺满一层透明链接，展开后封面与摘要也在它下面 */}}
+            <a class="plate-hit" href="{{ $href }}" tabindex="-1" aria-hidden="true">{{ $a.Title }}</a>
+            <span class="pl-rv"><span class="pl-rv-in">
+              {{ if $cover }}<span class="pl-rv-img"><img data-src="{{ $cover }}" alt="" loading="lazy"{{ if $a.CoverPos }} style="object-position:{{ $a.CoverPos }}"{{ end }}></span>{{ end }}
+              <span class="pl-rv-bd">
+                <span class="pl-rv-meta">{{ $a.CreatedAt.Format "2006-01-02" }} · {{ $cat }} · {{ readTime (wordCount $a.ContentMD) }}</span>
+                {{ if $a.Summary }}<span class="pl-rv-sum">{{ $a.Summary }}</span>{{ end }}
+                <a class="pl-rv-more" href="{{ $href }}">阅读全文 →</a>
+              </span>
+            </span></span>
+          </div>
+        </li>
+        {{ end }}
+      </ol>
+      <div class="vc-more">
+        <a href="/archive_new">浏览全部 {{ .Total }} 篇文章 <i class="fa fa-arrow-right"></i></a>
+      </div>
+      {{ else }}
+      <div class="hp-empty"><i class="fa fa-leaf"></i><p>还没有文章，敬请期待。</p></div>
+      {{ end }}
+    </section>
+
+    {{ if .Tags }}
+    <section class="vc-topics">
+      <div class="sec-head">
+        <h2>话题</h2>
+        <span class="sec-note"><a href="/tags_new">全部标签</a></span>
+      </div>
+      <div class="vc-topic-row">
+        {{ range $i, $t := .Tags }}{{ if lt $i 14 }}<a href="/tag_new/{{ $t.ID }}"><i class="fa {{ tagIcon $t.Name }}" aria-hidden="true"></i>{{ $t.Name }}</a>{{ end }}{{ end }}
+      </div>
+    </section>
+    {{ end }}
+
+    {{ if or .AuthorUser .Site.AuthorIntro }}
+    {{/* 作者 + 统计 + 订阅：底部一条横排卡 */}}
+    <section class="vc-author">
+      <div class="vc-author-top">
+        <div class="vc-author-head">
+          {{ if .AuthorUser }}
+          <div class="hp-author-ava">
+            <div class="avatar-wrap" style="width:60px;height:60px; {{ if .AuthorUser.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .AuthorUser.AvatarFrame }}');{{ end }}">
+              <a href="/user_new/{{ .AuthorUser.ID }}" class="avatar-link">
+                {{ if .AuthorUser.Avatar }}<img src="{{ .AuthorUser.Avatar }}" alt="">{{ else }}{{ firstChar .AuthorUser.Nickname }}{{ end }}
+              </a>
+            </div>
+          </div>
+          {{ end }}
+          <div class="vc-author-headtext">
+            {{ if .AuthorUser }}
+            <div class="vc-author-name"><a href="/user_new/{{ .AuthorUser.ID }}">{{ .AuthorUser.Nickname }}</a><span class="vc-author-role">Lv.{{ .AuthorUser.Level }} · {{ levelTitle .AuthorUser.Level }}</span></div>
+            {{ end }}
+            {{ if .Site.AuthorIntro }}<p class="vc-author-quote">{{ .Site.AuthorIntro }}</p>{{ end }}
+          </div>
+        </div>
+        <div class="vc-author-stats">
+          <span class="hp-stat"><b>{{ .Total }}</b><i>文章</i></span>
+          <span class="hp-stat"><b>{{ .TotalVisitors }}</b><i>访问</i></span>
+          <span class="hp-stat"><b>{{ .TodayVisitors }}</b><i>今日</i></span>
+        </div>
+        {{ if or .Site.GitHubURL .Site.BilibiliURL .Site.CSDNURL }}
+        <div class="vc-author-social">
+          {{ if .Site.GitHubURL }}<a href="{{ .Site.GitHubURL }}" target="_blank" rel="noopener" title="GitHub">{{ safehtml `<svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>` }}</a>{{ end }}
+          {{ if .Site.BilibiliURL }}<a href="{{ .Site.BilibiliURL }}" target="_blank" rel="noopener" title="Bilibili">{{ safehtml `<svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574l.241.279c.486.6.729 1.313.729 2.138v9.275c0 .824-.243 1.532-.729 2.126l-.241.279c-1.043 1.045-2.33 1.569-3.859 1.569H6.216c-1.529 0-2.816-.524-3.859-1.569l-.241-.279a3.063 3.063 0 0 1-.729-2.126V8.644c0-.825.243-1.538.729-2.138l.241-.279c1.004-.996 2.263-1.52 3.773-1.574h.777V2.327a.782.782 0 0 1 .226-.562.765.765 0 0 1 .563-.23h.854a.74.74 0 0 1 .549.23.752.752 0 0 1 .23.562v2.326h6.463V2.327a.752.752 0 0 1 .23-.562.74.74 0 0 1 .549-.23h.854a.765.765 0 0 1 .563.23.782.782 0 0 1 .226.562v2.326zM6.572 7.781c-.569.045-1.045.25-1.428.616a1.982 1.982 0 0 0-.638 1.463v8.325c0 .578.213 1.071.638 1.477.184.188.394.336.631.443l.203.086c.18.064.383.105.608.123h10.628a2.16 2.16 0 0 0 1.428-.572l.257-.283a1.98 1.98 0 0 0 .503-1.327v-8.37c0-.578-.213-1.072-.638-1.478a2.143 2.143 0 0 0-1.55-.616H6.572zm1.644 2.487c1.29 0 1.934.644 1.934 1.933v5.72c0 1.29-.645 1.934-1.934 1.934s-1.934-.644-1.934-1.934v-5.72c0-1.289.645-1.933 1.934-1.933zm7.569 0c1.289 0 1.934.644 1.934 1.933v5.72c0 1.29-.645 1.934-1.934 1.934-1.29 0-1.934-.644-1.934-1.934v-5.72c0-1.289.645-1.933 1.934-1.933z"/></svg>` }}</a>{{ end }}
+          {{ if .Site.CSDNURL }}<a href="{{ .Site.CSDNURL }}" target="_blank" rel="noopener" title="CSDN">{{ safehtml `<svg viewBox="0 0 24 24" width="15" height="15" fill="none"><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="4.5" stroke-dasharray="35.3 11.8" stroke-linecap="butt" transform="rotate(118 12 12)"/></svg>` }}</a>{{ end }}
+        </div>
+        {{ end }}
+      </div>
+
+      <div class="vc-author-sub">
+        {{ if .CurrentUser }}
+        {{ if .CurrentUser.Email }}
+        {{/* 订阅：终端命令行（原首页功能原样保留，仅换位置） */}}
+        <div class="hero-cmd{{ if .Subscribed }} is-subbed{{ end }}" id="hero-cmd"
+             data-email="{{ .CurrentUser.Email }}"
+             data-subscribed="{{ .Subscribed }}">
+          <div class="hero-cmd-inner">
+            <span class="hero-cmd-edit" id="hero-cmd-edit">
+              <span class="hero-cmd-pr">❯</span>
+              <span class="hero-cmd-prefix">
+                <span class="hero-cmd-cmd">subscribe <span class="hero-cmd-flag">--new-posts</span></span>
+                <span class="hero-cmd-mail">{{ .CurrentUser.Email }}</span>
+              </span>
+              <span class="hero-cmd-field">
+                <input class="hero-cmd-input" id="hero-cmd-input" type="text"
+                       size="1" maxlength="15" autocomplete="off" autocapitalize="off"
+                       spellcheck="false"
+                       aria-label="命令行输入，最多 15 个字符（不影响订阅邮箱）">
+                <span class="hero-cmd-caret" id="hero-cmd-caret" aria-hidden="true"></span>
+              </span>
+            </span>
+            <span class="hero-cmd-done" id="hero-cmd-done" hidden></span>
+            <button class="hero-cmd-enter" id="hero-cmd-enter" type="button"
+                    aria-label="订阅新文章通知" title="订阅">
+              <kbd class="hero-cmd-kbd" id="hero-cmd-kbd">Enter</kbd>
+            </button>
+          </div>
+        </div>
+        {{ else }}
+        <a class="hero-sub-btn" href="/me_new"><i class="fa fa-envelope-o"></i> 设置邮箱后订阅</a>
+        {{ end }}
+        {{ else }}
+        <a class="hero-sub-btn" href="/login_new?next=%2F"><i class="fa fa-bell-o"></i> 登录后订阅文章</a>
+        {{ end }}
+      </div>
+    </section>
+    {{ end }}
+
+    <footer class="hp-colophon">
+      <span>© {{ .Site.SiteName }} · 2026</span>
+      <span><a href="javascript:void(0)" onclick="showAppDownloadModal()">App</a></span>
+    </footer>
+
+  </div>
+</div>
+
+{{ template "foot" . }}
+
+
+<script>
+/* 站点运行时长：轻翻卡片数字——每个数字是一张小卡，
+   换数字时整卡绕 X 轴翻半圈；天/时/分/秒 作为分隔字排在组间；
+   以服务端秒数为基准本地每秒递增 */
+(function(){
+  var root = document.getElementById('site-uptime');
+  if (!root) return;
+  var base = parseInt(root.getAttribute('data-seconds'), 10);
+  if (isNaN(base) || base < 0) base = 0;
+  var startedAt = Date.now();
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var LBL = ['天', '时', '分', '秒'];
+  var CELL = '<span class="bcard">0</span>';
+
+  var html = '';
+  for (var gi = 0; gi < 4; gi++) {
+    html += '<span class="up-group"><span class="up-digits"></span></span>';
+    html += '<span class="up-unit">' + LBL[gi] + '</span>';
+  }
+  root.innerHTML = html;
+  var groupEls = [].slice.call(root.querySelectorAll('.up-group'));
+  var digitCells = [[], [], [], []];
+
+  function render(){
+    var s = base + Math.floor((Date.now() - startedAt) / 1000);
+    var d = Math.floor(s / 86400), rest = s % 86400;
+    function pad(n){ return n < 10 ? '0' + n : '' + n; }
+    var vals = [String(d), pad(Math.floor(rest / 3600)), pad(Math.floor(rest % 3600 / 60)), pad(rest % 60)];
+    vals.forEach(function(str, gi){
+      var cells = digitCells[gi];
+      if (cells.length !== str.length) {
+        // 天数进位（9→00）时按新位数重建该组
+        var holder = groupEls[gi].querySelector('.up-digits');
+        holder.innerHTML = '';
+        cells = [];
+        for (var i = 0; i < str.length; i++) {
+          holder.insertAdjacentHTML('beforeend', CELL);
+          cells.push(holder.lastElementChild);
+        }
+        digitCells[gi] = cells;
+      }
+      str.split('').forEach(function(ch, di){
+        var el = cells[di];
+        if (el.textContent === ch) return;
+        if (reduce) { el.textContent = ch; return; }
+        el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+        clearTimeout(el._t);
+        el._t = setTimeout(function(){ el.textContent = ch; }, 150);
+        el._t2 = setTimeout(function(){ el.classList.remove('go'); }, 340);
+      });
+    });
+  }
+  render();
+  setInterval(render, 1000);
+})();
+
+/* 欢迎卡打字机：首句站点副标题，其后循环命令行台词 */
+(function(){
+  var el = document.getElementById('wel-typed');
+  if (!el) return;
+  var subtitle = el.getAttribute('data-subtitle') || '';
+  var lines = subtitle
+    ? [subtitle, 'git commit -m "feat: awesome"', 'docker compose up -d', 'go build -o blog .']
+    : ['git push origin main', 'npm run build'];
+  lines = lines.filter(function(s){ return s.length > 0; });
+  if (lines.length === 0) return;
+
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) {
+    el.textContent = lines[0];
+    var caret = document.querySelector('.wel-caret');
+    if (caret) caret.style.animation = 'none';
+    return;
+  }
+
+  var lineIdx = 0, charIdx = 0, deleting = false, pause = 0;
+  var SPEED = 90, DELETE_SPEED = 45, PAUSE_END = 1200, PAUSE_START = 400;
+  function tick(){
+    var current = lines[lineIdx];
+    if (pause > 0) { pause -= 16; setTimeout(tick, 16); return; }
+    if (!deleting) {
+      charIdx++;
+      el.textContent = current.slice(0, charIdx);
+      if (charIdx >= current.length) { deleting = true; pause = PAUSE_END; setTimeout(tick, 16); return; }
+      setTimeout(tick, SPEED);
+    } else {
+      charIdx--;
+      el.textContent = current.slice(0, charIdx);
+      if (charIdx <= 0) { deleting = false; lineIdx = (lineIdx + 1) % lines.length; pause = PAUSE_START; setTimeout(tick, 16); return; }
+      setTimeout(tick, DELETE_SPEED);
+    }
+  }
+  tick();
+})();
+
+/* 兜底 Hero 打字机（仅无文章时渲染 #hero-typed，存在才生效） */
+(function(){
+  var el = document.getElementById('hero-typed');
+  if (!el) return;
+  var subtitle = el.getAttribute('data-subtitle') || '';
+  var lines = subtitle
+    ? [subtitle, 'git commit -m "feat: awesome"', 'docker compose up -d', 'go build -o blog .']
+    : ['git push origin main', 'npm run build'];
+  lines = lines.filter(function(s){ return s.length > 0; });
+  if (lines.length === 0) return;
+
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) {
+    el.textContent = lines[0];
+    var caret = document.querySelector('.hero-caret');
+    if (caret) caret.style.animation = 'none';
+    return;
+  }
+
+  var lineIdx = 0, charIdx = 0, deleting = false, pause = 0;
+  var SPEED = 90, DELETE_SPEED = 45, PAUSE_END = 1200, PAUSE_START = 400;
+  function tick(){
+    var current = lines[lineIdx];
+    if (pause > 0) { pause -= 16; setTimeout(tick, 16); return; }
+    if (!deleting) {
+      charIdx++;
+      el.textContent = current.slice(0, charIdx);
+      if (charIdx >= current.length) { deleting = true; pause = PAUSE_END; setTimeout(tick, 16); return; }
+      setTimeout(tick, SPEED);
+    } else {
+      charIdx--;
+      el.textContent = current.slice(0, charIdx);
+      if (charIdx <= 0) { deleting = false; lineIdx = (lineIdx + 1) % lines.length; pause = PAUSE_START; setTimeout(tick, 16); return; }
+      setTimeout(tick, DELETE_SPEED);
+    }
+  }
+  tick();
+})();
+
+/* 封面 Hero：置顶精选三卡：   中卡正对居中，左右两张缩小平铺在两侧（不做 3D 倾斜），其余卡片缩到中卡背后隐藏；   只露三张，切换时重新排布。自动播放 + 底部箭头/圆点 + 拖拽 + 键盘 */
+(function(){
+  var root = document.getElementById('vc-cf');
+  if (!root) return;
+  var track = document.getElementById('vc-cf-track');
+  if (!track) return;
+  var items = Array.prototype.slice.call(track.querySelectorAll('.vc-cf-item'));
+  if (!items.length) return;
+  var total = items.length;
+  var dots = Array.prototype.slice.call(root.querySelectorAll('.vc-cf-dot'));
+  var prev = root.querySelector('.vc-cf-prev');
+  var next = root.querySelector('.vc-cf-next');
+  var interval = parseInt(root.getAttribute('data-interval'), 10) || 5200;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var narrow = window.matchMedia('(max-width: 760px)');
+
+  /* 侧卡参数：x 横向位移（% 卡宽）、s 缩放 */
+  var PLANS = {
+    desk: { x: 62, s: .84 },
+    mob:  { x: 56, s: .82 }
+  };
+  function plan(){ return narrow.matches ? PLANS.mob : PLANS.desk; }
+
+  var idx = 0, timer = null;
+
+  function render(){
+    var p = plan();
+    items.forEach(function(item, i){
+      var offset = (i - idx + total) % total;
+      if (offset > Math.floor(total / 2)) offset -= total;
+
+      var x = 0, s = 1, op = 1, zi = 10;
+      if (offset === -1 || offset === 1) {
+        x = offset < 0 ? -p.x : p.x;
+        s = p.s; zi = 6;
+      } else if (offset !== 0) {
+        /* 只露三张：其余缩到中卡背后 */
+        s = .5; op = 0; zi = 0;
+      }
+
+      item.style.transform = 'translateX(' + x + '%) scale(' + s + ')';
+      item.style.zIndex = zi;
+      item.style.opacity = op;
+      item.classList.toggle('is-center', offset === 0);
+      /* 三张可见的卡都显示标题：中卡完整、侧卡一行小字 */
+      var visible = offset === 0 || offset === -1 || offset === 1;
+      item.classList.toggle('is-side', visible && offset !== 0);
+      /* 右卡左半被中卡压住，标题靠右才露得出来 */
+      item.classList.toggle('is-left', offset === -1);
+      item.classList.toggle('is-right', offset === 1);
+      item.setAttribute('aria-hidden', visible ? 'false' : 'true');
+      var link = item.querySelector('.vc-link');
+      if (link) {
+        link.setAttribute('tabindex', offset === 0 ? '0' : '-1');
+        link.style.pointerEvents = offset === 0 ? 'auto' : 'none';
+      }
+    });
+    dots.forEach(function(d, i){ d.classList.toggle('active', i === idx); });
+  }
+
+  function go(n){ idx = (n + total) % total; render(); }
+  function stop(){ if (timer) { clearInterval(timer); timer = null; } }
+  function play(){
+    if (reduce || timer || total < 2) return;
+    timer = setInterval(function(){ go(idx + 1); }, interval);
+  }
+  function restart(){ stop(); play(); }
+
+  if (prev) prev.addEventListener('click', function(){ go(idx - 1); restart(); });
+  if (next) next.addEventListener('click', function(){ go(idx + 1); restart(); });
+  dots.forEach(function(d, i){ d.addEventListener('click', function(){ go(i); restart(); }); });
+
+  /* 点侧卡把它转到中间；中卡的覆盖链接照常跳转 */
+  items.forEach(function(item, i){
+    item.addEventListener('click', function(e){
+      if (dragged) { e.preventDefault(); return; }
+      if (i === idx) return;
+      e.preventDefault();
+      go(i); restart();
+    });
+  });
+
+  /* 指针进入暂停自动播放 */
+  root.addEventListener('mouseenter', stop);
+  root.addEventListener('mouseleave', play);
+  root.addEventListener('focusin', stop);
+  root.addEventListener('focusout', function(e){
+    if (!root.contains(e.relatedTarget)) play();
+  });
+
+  /* 拖拽 / 滑动：横向位移超过 48px 翻一张 */
+  var startX = 0, dragging = false, dragged = false;
+  root.addEventListener('pointerdown', function(e){
+    dragging = true; dragged = false; startX = e.clientX;
+    root.classList.add('dragging'); stop();
+  });
+  window.addEventListener('pointermove', function(e){
+    if (!dragging) return;
+    if (Math.abs(e.clientX - startX) > 8) dragged = true;
+  });
+  window.addEventListener('pointerup', function(e){
+    if (!dragging) return;
+    dragging = false;
+    root.classList.remove('dragging');
+    var diff = startX - e.clientX;
+    if (diff > 48) go(idx + 1);
+    else if (diff < -48) go(idx - 1);
+    setTimeout(function(){ dragged = false; }, 0);
+    play();
+  });
+
+  root.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowLeft')  { e.preventDefault(); go(idx - 1); restart(); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); go(idx + 1); restart(); }
+  });
+
+  document.addEventListener('visibilitychange', function(){
+    if (document.hidden) stop(); else play();
+  });
+  narrow.addEventListener ? narrow.addEventListener('change', render) : narrow.addListener(render);
+
+  render();
+  play();
+})();
+
+/* 滚动提示：点击平滑滚到正文区 */
+(function(){
+  var btn = document.getElementById('vc-scroll');
+  var body = document.getElementById('vc-body');
+  if (!btn || !body) return;
+  btn.addEventListener('click', function(){
+    body.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+})();
+
+/* 滚动上浮显现：公告、通栏、网格、话题/作者卡进入视口时浮现 */
+(function(){
+  var els = document.querySelectorAll('.hp-notice, .plate, .vc-topics, .vc-author');
+  if (!els.length) return;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || !('IntersectionObserver' in window)) {
+    els.forEach(function(e){ e.classList.add('rv', 'on'); });
+    return;
+  }
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if (en.isIntersecting) { en.target.classList.add('on'); io.unobserve(en.target); }
+    });
+  }, { threshold: 0.1, rootMargin: '0px 0px -6% 0px' });
+  els.forEach(function(e, i){
+    e.classList.add('rv');
+    if (e.classList.contains('plate')) e.style.transitionDelay = ((i % 3) * 70) + 'ms';
+    io.observe(e);
+  });
+})();
+
+/* 最新文章索引列表：鼠标经过 / 键盘聚焦撑开该行；触屏点一下展开
+   （触屏没有 hover，所以点击也走同一套；同时只开一行） */
+(function(){
+  var list = document.getElementById('plateList');
+  if (!list) return;
+
+  /* 封面折叠时不下载：进入该行才把 data-src 提到 src 上 */
+  function lazyFill(plate){
+    var imgs = plate.querySelectorAll('img[data-src]');
+    for (var i = 0; i < imgs.length; i++){
+      imgs[i].setAttribute('src', imgs[i].getAttribute('data-src'));
+      imgs[i].removeAttribute('data-src');
+    }
+  }
+
+  function togglePlate(plate){
+    var open = plate.classList.contains('is-open');
+    var all = list.querySelectorAll('.plate.is-open');
+    for (var i = 0; i < all.length; i++){
+      all[i].classList.remove('is-open');
+      all[i].setAttribute('aria-expanded', 'false');
+    }
+    if (!open){
+      plate.classList.add('is-open');
+      plate.setAttribute('aria-expanded', 'true');
+      lazyFill(plate);
+    }
+  }
+
+  /* pointerover 会冒泡，能代理到每一行；pointerenter 不会冒泡，
+     挂在父容器上收不到子元素的进入事件 */
+  list.addEventListener('pointerover', function(e){
+    var p = e.target.closest('.plate');
+    if (p) lazyFill(p);
+  });
+
+  list.addEventListener('focusin', function(e){
+    var p = e.target.closest('.plate');
+    if (p) lazyFill(p);
+  });
+
+  /* 有 hover 的设备（桌面）：鼠标经过由 CSS 撑开，点击直接进文章。
+     没有 hover 的设备（手机/平板）：第一次点只展开，展开后再点才进文章，
+     否则点一下就直接跳走了，封面和摘要永远没机会显示。 */
+  var hoverCapable = window.matchMedia && window.matchMedia('(hover: hover)').matches;
+
+  list.addEventListener('click', function(e){
+    var p = e.target.closest('.plate');
+    if (!p) return;
+    if (e.target.closest('a')) {
+      if (hoverCapable) return;                       /* 桌面：链接自己跳转 */
+      if (p.classList.contains('is-open')) return;    /* 手机上已展开，放行跳转 */
+      e.preventDefault();                             /* 手机上第一次点：只展开 */
+      lazyFill(p);
+      togglePlate(p);
+      return;
+    }
+    togglePlate(p);
+  });
+
+  list.addEventListener('keydown', function(e){
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.closest('a')) return;
+    var p = e.target.closest('.plate');
+    if (!p) return;
+    e.preventDefault();
+    togglePlate(p);
+  });
+})();
+
+function closeAppDownloadModal() {  document.getElementById('appDownloadOverlay').classList.remove('show');
+}
+function showAppDownloadModal() {
+  document.getElementById('appDownloadOverlay').classList.add('show');
+}
+
+/* ---------- 订阅终端命令行（原首页功能，结构未变）---------- */
+(function(){
+  var box   = document.getElementById('hero-cmd');
+  if (!box) return;
+
+  var input = document.getElementById('hero-cmd-input');
+  var enter = document.getElementById('hero-cmd-enter');
+  var kbd   = document.getElementById('hero-cmd-kbd');
+  var edit  = document.getElementById('hero-cmd-edit');
+  var done  = document.getElementById('hero-cmd-done');
+  var email = box.getAttribute('data-email') || '';
+
+  var isSub  = function(){ return box.getAttribute('data-subscribed') === 'true'; };
+  var isBusy = function(){ return box.classList.contains('is-busy'); };
+
+  var measure = document.createElement('span');
+  measure.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;' +
+    'font:inherit;font-size:12.5px;letter-spacing:normal;';
+  box.appendChild(measure);
+
+  var MAX_LEN = 15;
+
+  function clampInput(){
+    if (!input) return;
+    var v = input.value || '';
+    var chars = Array.from(v);
+    if (chars.length > MAX_LEN) {
+      input.value = chars.slice(0, MAX_LEN).join('');
+    }
+  }
+
+  function syncInputWidth(){
+    if (!input) return;
+    var val = input.value || '';
+    measure.textContent = val || ' ';
+    var w = measure.getBoundingClientRect().width;
+    input.style.width = Math.max(w, 8) + 'px';
+  }
+
+  function sync(){
+    var sub = isSub();
+    box.classList.toggle('is-subbed', sub);
+
+    if (sub) {
+      if (edit) { edit.hidden = true; }
+      if (done) {
+        done.hidden = false;
+        done.textContent = '已订阅成功，有新文章会发送至您的邮箱 ' + email;
+      }
+      if (kbd)   { kbd.textContent = 'Esc'; }
+      if (enter) {
+        enter.setAttribute('aria-label', '取消订阅');
+        enter.setAttribute('title', '取消订阅');
+      }
+      if (input) {
+        input.value = '';
+        syncInputWidth();
+      }
+      if (enter && document.activeElement !== enter) {
+        try { enter.focus({ preventScroll: true }); } catch (e) { enter.focus(); }
+      }
+    } else {
+      if (edit) { edit.hidden = false; }
+      if (done) { done.hidden = true; done.textContent = ''; }
+      if (kbd)  { kbd.textContent = 'Enter'; }
+      if (enter) {
+        enter.setAttribute('aria-label', '订阅新文章通知');
+        enter.setAttribute('title', '订阅');
+      }
+      if (input) { input.value = ''; syncInputWidth(); }
+    }
+  }
+
+  function doToggle(){
+    if (isBusy()) return;
+    var next = !isSub();
+    var url  = next ? '/subscribe' : '/unsubscribe';
+
+    box.classList.add('is-busy');
+    fetch(url, {method:'POST', headers:{'Accept':'application/json'}})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        box.classList.remove('is-busy');
+        if (d.ok) {
+          box.setAttribute('data-subscribed', next ? 'true' : 'false');
+          sync();
+          showToast(next ? '订阅成功' : '已取消订阅', 'success');
+        } else if (d.error) {
+          showToast(d.error, 'error');
+        }
+      })
+      .catch(function(){
+        box.classList.remove('is-busy');
+        showToast('操作失败，请稍后重试', 'error');
+      });
+  }
+
+  if (enter) {
+    enter.addEventListener('click', function(e){
+      e.stopPropagation();
+      doToggle();
+    });
+    enter.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        doToggle();
+      }
+    });
+  }
+
+  if (input) {
+    input.addEventListener('input', function(){
+      clampInput();
+      syncInputWidth();
+    });
+    input.addEventListener('compositionend', function(){
+      clampInput();
+      syncInputWidth();
+    });
+    input.addEventListener('focus', function(){
+      box.classList.add('is-focus');
+      syncInputWidth();
+    });
+    input.addEventListener('blur', function(){ box.classList.remove('is-focus'); });
+
+    input.addEventListener('beforeinput', function(e){
+      if (!e.inputType || e.inputType.indexOf('insert') !== 0) return;
+      if (e.inputType === 'insertCompositionText') return;
+      var cur = Array.from(input.value || '').length;
+      var sel = (input.selectionEnd || 0) - (input.selectionStart || 0);
+      var add = e.data ? Array.from(e.data).length : 0;
+      if (cur - sel + add > MAX_LEN) {
+        e.preventDefault();
+        showToast('最多输入 ' + MAX_LEN + ' 个字符', 'warning');
+      }
+    });
+
+    input.addEventListener('keydown', function(e){
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        doToggle();
+        return;
+      }
+      if (e.key === 'Escape' && isSub()) {
+        e.preventDefault();
+        doToggle();
+      }
+    });
+
+    syncInputWidth();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(syncInputWidth);
+    }
+  }
+
+  document.addEventListener('keydown', function(e){
+    if (e.key !== 'Escape') return;
+    if (!isSub()) return;
+    if (input && document.activeElement === input) return;
+    e.preventDefault();
+    doToggle();
+  });
+
+  sync();
+})();
+</script>
+
+<div class="app-download-overlay" id="appDownloadOverlay">
+  <div class="app-download-modal">
+    <button class="app-download-close" onclick="closeAppDownloadModal()">&times;</button>
+    <div class="app-download-top">
+      <img src="/static/favicon.png" alt="Fool Blog" class="app-download-logo">
+      <div class="app-download-info">
+        <h3>Fool Blog App</h3>
+        <p>随时随地阅读最新文章</p>
+      </div>
+    </div>
+    <div style="text-align:center;padding:20px 0">
+      <i class="fa fa-mobile" style="font-size:48px;color:var(--text-tertiary);opacity:0.5"></i>
+    </div>
+    <p style="text-align:center;color:var(--text-secondary);font-size:14px;margin:12px 0">
+      请联系管理员获取安装包    </p>
+    <button class="app-download-later" onclick="closeAppDownloadModal()" style="width:100%;margin-top:8px">关闭</button>
+  </div>
+</div>
+{{ end }}

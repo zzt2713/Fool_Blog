@@ -1,6 +1,6 @@
 {{ define "article" }}
 {{ template "head" . }}
-{{ template "nav" . }}
+{{ template "nav-collapsible" . }}
 
 <div class="article-layout">
   <nav class="article-toc" id="article-toc">
@@ -17,22 +17,20 @@
   </nav>
 
   <div class="article-main">
-    <div class="ai-review-card" id="ai-review" data-article-id="{{ .Article.ID }}" data-ai-review="{{ .Article.AIReview }}">
+    <div class="ai-review-card" id="ai-review" data-article-id="{{ .Article.ID }}">
       <div class="ai-review-header">
         <i class="fa fa-magic"></i>
         <span>AI 点评</span>
         <button class="ai-review-toggle" onclick="toggleAIReview()" type="button"><i class="fa fa-chevron-down"></i> 展开</button>
       </div>
       <div class="ai-review-body" id="ai-review-body" style="display:none">
-        <div class="ai-review-content markdown-body" id="ai-review-content">
-          {{ if .AIReviewHTML }}{{ .AIReviewHTML }}<span class="ai-cursor">|</span>{{ else }}<span class="ai-loading">正在生成 AI 点评…</span>{{ end }}
-        </div>
+        <div class="ai-review-content markdown-body" id="ai-review-content">{{ if .AIReviewHTML }}{{ .AIReviewHTML }}{{ else }}<span class="ai-loading">正在生成 AI 点评…</span>{{ end }}</div>
       </div>
     </div>
 
     <article class="card article-detail">
       {{ $cover := .Article.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
-      {{ if $cover }}<img class="article-cover" src="{{ $cover }}" alt="cover" loading="lazy">{{ end }}
+      {{ if $cover }}<img class="article-cover" src="{{ $cover }}" alt="cover" loading="lazy" {{ if .Article.CoverPos }}style="object-position:{{ .Article.CoverPos }}"{{ end }}>{{ end }}
       {{ if .CurrentUser }}
       <div class="sub-bar">
         <button id="sub-btn" class="sub-btn {{ if .Subscribed }}subscribed{{ end }}" onclick="toggleSub(this)" data-subscribed="{{ .Subscribed }}">
@@ -104,7 +102,8 @@
   </div>
 </div>
 
-    <section class="card" id="comments">
+    <section class="card" id="comments" data-article-id="{{ .Article.ID }}"
+      {{ if .CurrentUser }}data-user-id="{{ .CurrentUser.ID }}" data-user-nickname="{{ .CurrentUser.Nickname }}" data-user-avatar="{{ .CurrentUser.Avatar }}" data-user-level="{{ .CurrentUser.Level }}"{{ end }}>
       <h2 style="display:flex;align-items:center;gap:12px">
         评论（{{ .CommentCount }}）
         <div style="display:flex;gap:4px;margin-left:auto;font-size:13px">
@@ -127,7 +126,7 @@
       {{ end }}
       <ul class="comment-list">
       {{ range .CommentItems }}
-        <li class="comment-item" style="padding-left:{{ mul .Depth 32 }}px">
+        <li class="comment-item" style="--depth:{{ .Depth }}; padding-left:{{ mul .Depth 32 }}px">
           <div class="comment-avatar">
             {{ if .Comment.User }}<div class="avatar-wrap" style=" {{ if .Comment.User.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .Comment.User.AvatarFrame }}');{{ end }}">
               <a href="/user/{{ .Comment.User.ID }}" class="avatar-link" title="查看 {{ .Comment.User.Nickname }} 的主页">{{ if .Comment.User.Avatar }}<img src="{{ .Comment.User.Avatar }}" alt="">{{ else }}{{ firstChar .Comment.User.Nickname }}{{ end }}</a>
@@ -385,14 +384,81 @@ function submitComment(form){
   var ta=form.querySelector('textarea[name="content"]');
   if(!ta||!ta.value.trim()){showToast('请输入评论内容','warning');if(ta)ta.focus();return;}
   var fd=new FormData(form);
-  fetch(form.action,{method:'POST',body:fd,redirect:'follow'})
-    .then(function(r){return r.json?r.json():r.text().then(function(t){return{error:t};});})
+  var submitBtn=form.querySelector('button[type="submit"]');
+  if(submitBtn){submitBtn.disabled=true;submitBtn.textContent='发送中…';}
+  fetch(form.action,{method:'POST',body:fd,redirect:'manual',headers:{'X-Requested-With':'XMLHttpRequest','Accept':'application/json'}})
+    .then(function(r){if(r.type==='opaqueredirect')return{error:'请先登录'};return r.json();})
     .then(function(d){
-      if(d&&d.ok!==undefined){showToast('评论发表成功','success');setTimeout(function(){location.reload();},800);}
-      else if(d&&d.error){showToast(d.error,'error');}
-      else{showToast('评论发表成功','success');setTimeout(function(){location.reload();},800);}
+      if(d&&d.ok!==undefined){
+        showToast('评论发表成功','success');
+        var section=document.getElementById('comments');
+        var userId=section?section.getAttribute('data-user-id'):'';
+        var userNickname=section?section.getAttribute('data-user-nickname'):'';
+        var userAvatar=section?section.getAttribute('data-user-avatar'):'';
+        var userLevel=section?section.getAttribute('data-user-level'):'1';
+        var content=ta.value.trim();
+        var parentId=fd.get('parent_id')||'';
+        var tempDiv=document.createElement('div');
+        tempDiv.textContent=content;
+        var safeContent=tempDiv.innerHTML;
+        var now=new Date();
+        var timeStr=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')+' '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+        var avatarHtml=userAvatar
+          ?'<img src="'+userAvatar+'" alt="">'
+          :userNickname.charAt(0);
+        var html='<li class="comment-item comment-item-enter" style="--depth:'+(parentId?'1':'0')+';padding-left:'+(parentId?'32':'0')+'px">'
+          +'<div class="comment-avatar"><div class="avatar-wrap"><a class="avatar-link">'+avatarHtml+'</a></div></div>'
+          +'<div class="comment-content">'
+          +'<div class="comment-head">'
+          +'<strong>'+userNickname+'</strong>'
+          +'<span class="level-badge level-badge-'+userLevel+'">Lv.'+userLevel+'</span>'
+          +'<span class="muted">'+timeStr+'</span>'
+          +'</div>'
+          +(parentId?'<span class="reply-at">回复中…</span>':'')
+          +'<div class="comment-body">'+safeContent+'</div>'
+          +'<div class="comment-actions">'
+          +'<span class="muted" style="font-size:12px">刷新后可点赞</span>'
+          +'</div></div></li>';
+        var list=document.querySelector('.comment-list');
+        if(parentId){
+          var parentItem=document.querySelector('.comment-item');
+          var insertTarget=list;
+          var allItems=list.querySelectorAll('.comment-item');
+          for(var i=0;i<allItems.length;i++){
+            if(allItems[i].querySelector('#reply-form-'+parentId)){
+              insertTarget=allItems[i].parentElement===list?allItems[i]:list;
+              break;
+            }
+          }
+          var tmp=document.createElement('ul');
+          tmp.innerHTML=html;
+          var newItem=tmp.firstChild;
+          insertTarget.parentNode.insertBefore(newItem,insertTarget.nextSibling);
+        }else{
+          var tmp2=document.createElement('ul');
+          tmp2.innerHTML=html;
+          var newItem2=tmp2.firstChild;
+          list.insertBefore(newItem2,list.firstChild);
+        }
+        var h2=document.querySelector('#comments h2');
+        if(h2){
+          var m=h2.textContent.match(/\d+/);
+          if(m){h2.innerHTML='评论（'+(parseInt(m[0])+1)+'）<div style="display:flex;gap:4px;margin-left:auto;font-size:13px"><a href="?sort=new" class="comment-sort active">最新</a><a href="?sort=hot" class="comment-sort">热门</a></div>';}
+        }
+        ta.value='';
+        var replyForm=form.closest('.reply-form');
+        if(replyForm){replyForm.style.display='none';}
+      }else if(d&&d.error){
+        showToast(d.error,'error');
+      }else{
+        showToast('评论发表失败','error');
+      }
+      if(submitBtn){submitBtn.disabled=false;submitBtn.textContent=form.closest('.reply-form')?'回复':'发表评论';}
     })
-    .catch(function(){showToast('评论发表成功','success');setTimeout(function(){location.reload();},800);});
+    .catch(function(){
+      showToast('网络错误，请重试','error');
+      if(submitBtn){submitBtn.disabled=false;submitBtn.textContent=form.closest('.reply-form')?'回复':'发表评论';}
+    });
 }
 
 // 回复表单
@@ -411,6 +477,10 @@ function hideReplyForm(id){
   if(form){form.style.display='none';form.querySelector('textarea').value='';}
 }
 
+// 暂时关闭回复功能
+document.querySelectorAll('.reply-btn').forEach(function(btn){btn.style.display='none';});
+document.querySelectorAll('.reply-form').forEach(function(f){f.style.display='none';});
+
 // AI 点评展开/收起
 function toggleAIReview(){
   var body=document.getElementById('ai-review-body');
@@ -425,18 +495,17 @@ function toggleAIReview(){
   }
 }
 
-// AI 点评：打字机效果 + 无点评时异步生成
+// AI 点评：内容由服务端渲染成 HTML（.AIReviewHTML），不再用打字机回放原始 markdown，
+// 也不再额外请求 /api/ai-review（该接口 10 分钟 10 次限流，429 后会静默失败）。
+// 只有文章还没有点评时才异步请求生成。
 (function(){
   var card=document.getElementById('ai-review');
   if(!card)return;
-  var saved=card.getAttribute('data-ai-review');
-  var id=card.getAttribute('data-article-id');
   var content=document.getElementById('ai-review-content');
-  if(saved){
-    // 有保存的点评，打字机显示纯文本，完成后替换为渲染HTML
-    typewrite(content, saved);
-  }else{
+  if(!content)return;
+  if(content.querySelector('.ai-loading')){
     // 无点评，自动展开并请求生成
+    var id=card.getAttribute('data-article-id');
     var body=document.getElementById('ai-review-body');
     var btn=document.querySelector('.ai-review-toggle');
     if(body)body.style.display='block';
@@ -444,34 +513,6 @@ function toggleAIReview(){
     generateAIReview(id, content);
   }
 })();
-
-function typewrite(el, rawText){
-  el.innerHTML='';
-  var i=0;
-  var cursor=document.createElement('span');
-  cursor.className='ai-cursor';
-  cursor.textContent='|';
-  function tick(){
-    if(i<rawText.length){
-      el.textContent=rawText.substring(0, i+1);
-      el.appendChild(cursor);
-      i++;
-      var delay = rawText[i-1]==='\n' ? 80 : 20;
-      setTimeout(tick, delay);
-    }else{
-      // 打字完成，渲染 markdown
-      cursor.remove();
-      fetch('/api/ai-review/'+document.getElementById('ai-review').getAttribute('data-article-id'))
-        .then(function(r){return r.json();})
-        .then(function(data){
-          if(data.code===0 && data.data && data.data.rendered){
-            el.innerHTML=data.data.rendered;
-          }
-        }).catch(function(){});
-    }
-  }
-  tick();
-}
 
 function generateAIReview(articleId, el){
   el.innerHTML='<span class="ai-loading">正在生成 AI 点评…</span>';

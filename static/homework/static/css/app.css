@@ -1,0 +1,416 @@
+/* ==========================================================================
+   个人作品集 —— 基础样式表（全站共用）
+   内容：设计令牌 / 重置 / 排版 / 布局 / 按钮 / 卡片 / 页脚 / 动画 / 响应式
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. 设计令牌：全站配色、字号、间距、圆角都从这里取，改一处全站生效
+   -------------------------------------------------------------------------- */
+:root {
+  /* 色板 —— 深色底 + 青绿主色，只有一套色，保证「整体配色统一」 */
+  --bg:          #0d1117;
+  --bg-elev:     #161b22;
+  --bg-elev-2:   #1c222b;
+  --border:      #262d36;
+  --border-soft: #1e252d;
+
+  --text:        #e6edf3;
+  --text-dim:    #9aa4b2;
+  --text-faint:  #6b7684;
+
+  --accent:      #2dd4bf;
+  --accent-deep: #14b8a6;
+  --accent-soft: rgba(45, 212, 191, 0.12);
+
+  /* 辅助色：仅用于作品缩略图的第二、三色，不参与界面 */
+  --violet:      #7c8cf8;
+  --amber:       #f5b642;
+
+  /* 字号 */
+  --fs-xs:   0.78rem;
+  --fs-sm:   0.875rem;
+  --fs-base: 1rem;
+  --fs-lg:   1.125rem;
+  --fs-xl:   1.5rem;
+  --fs-2xl:  2rem;
+  --fs-3xl:  2.75rem;
+
+  /* 布局与其它 */
+  --maxw:      1140px;
+  --radius:    14px;
+  --radius-sm: 8px;
+  --shadow:    0 10px 30px rgba(0, 0, 0, 0.35);
+  --ease:      cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* 中文字体栈：只用系统字体，不依赖网络 */
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+/* --------------------------------------------------------------------------
+   2. 重置
+   -------------------------------------------------------------------------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  /* 导航吸顶后，锚点跳转不被导航盖住 */
+  scroll-padding-top: 90px;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-base);
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+  transition: color 0.25s var(--ease);
+}
+
+a:hover {
+  color: #5eead4;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+p {
+  margin: 0;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* --------------------------------------------------------------------------
+   3. 通用排版
+   -------------------------------------------------------------------------- */
+/* 区块标题：上方一行小字 + 主标题，形成层次 */
+.section {
+  padding: 96px 0;
+}
+
+.section--tight {
+  padding: 64px 0;
+}
+
+.section__head {
+  margin-bottom: 48px;
+  max-width: 640px;
+}
+
+.section__eyebrow {
+  display: inline-block;
+  margin-bottom: 12px;
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.section__title {
+  font-size: var(--fs-2xl);
+}
+
+.section__desc {
+  margin-top: 14px;
+  color: var(--text-dim);
+  font-size: var(--fs-lg);
+}
+
+/* --------------------------------------------------------------------------
+   4. 布局容器
+   -------------------------------------------------------------------------- */
+.container {
+  width: 100%;
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* --------------------------------------------------------------------------
+   5. 按钮
+   -------------------------------------------------------------------------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 26px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  transition: background 0.25s var(--ease), border-color 0.25s var(--ease),
+              color 0.25s var(--ease), transform 0.25s var(--ease);
+}
+
+.btn:hover {
+  transform: translateY(-2px);
+}
+
+.btn:active {
+  transform: translateY(0);
+}
+
+/* 主按钮：实心青绿 */
+.btn--primary {
+  background: var(--accent);
+  color: #06211d;
+}
+
+.btn--primary:hover {
+  background: #5eead4;
+  color: #06211d;
+}
+
+/* 次按钮：描边 */
+.btn--ghost {
+  border-color: var(--border);
+  color: var(--text);
+  background: transparent;
+}
+
+.btn--ghost:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* --------------------------------------------------------------------------
+   6. 卡片
+   -------------------------------------------------------------------------- */
+.card {
+  background: var(--bg-elev);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  transition: border-color 0.3s var(--ease), transform 0.3s var(--ease),
+              box-shadow 0.3s var(--ease);
+}
+
+.card:hover {
+  border-color: var(--border);
+  transform: translateY(-4px);
+  box-shadow: var(--shadow);
+}
+
+/* --------------------------------------------------------------------------
+   7. 页脚
+   -------------------------------------------------------------------------- */
+.footer {
+  padding: 56px 0 32px;
+  border-top: 1px solid var(--border-soft);
+  background: #0a0e13;
+}
+
+.footer__grid {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr;
+  gap: 48px;
+  margin-bottom: 44px;
+}
+
+.footer__brand {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.footer__brand span {
+  color: var(--accent);
+}
+
+.footer__desc {
+  margin-top: 14px;
+  max-width: 320px;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.footer__heading {
+  margin-bottom: 16px;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.footer__list li + li {
+  margin-top: 10px;
+}
+
+.footer__list a {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.footer__list a:hover {
+  color: var(--accent);
+}
+
+.footer__social {
+  display: flex;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.footer__social a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text-dim);
+  font-size: 15px;
+  transition: all 0.25s var(--ease);
+}
+
+.footer__social a:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.footer__bottom {
+  padding-top: 24px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+
+/* --------------------------------------------------------------------------
+   8. 滚动进场动画
+   .reveal 初始下移 + 透明，被 JS 加上 .is-visible 后归位
+   -------------------------------------------------------------------------- */
+.reveal {
+  opacity: 0;
+  transform: translateY(26px);
+  transition: opacity 0.7s var(--ease), transform 0.7s var(--ease);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* 尊重系统「减少动态效果」设置 */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   9. 回到顶部按钮
+   -------------------------------------------------------------------------- */
+.to-top {
+  position: fixed;
+  right: 28px;
+  bottom: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg-elev);
+  color: var(--text-dim);
+  font-size: 16px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(12px);
+  transition: all 0.3s var(--ease);
+  z-index: 90;
+}
+
+.to-top.is-shown {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+.to-top:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* --------------------------------------------------------------------------
+   10. 响应式
+   -------------------------------------------------------------------------- */
+@media (max-width: 900px) {
+  .section {
+    padding: 64px 0;
+  }
+
+  .footer__grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 36px;
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    --fs-2xl: 1.6rem;
+    --fs-3xl: 2rem;
+  }
+
+  .container {
+    padding: 0 18px;
+  }
+
+  .section {
+    padding: 52px 0;
+  }
+
+  .footer__grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+
+  .to-top {
+    right: 16px;
+    bottom: 16px;
+  }
+}

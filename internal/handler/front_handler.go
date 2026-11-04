@@ -1,15 +1,19 @@
 package handler
 
 import (
+	"fmt"
 	"html/template"
+	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"fool_blog_go/internal/ai"
 	"fool_blog_go/internal/middleware"
@@ -35,8 +39,18 @@ func clampPage(page int, total int64, pageSize int) int {
 	return page
 }
 
-// Index 首页：置顶 + 最新文章列表
+// Index 首页（新版布局）：编辑部风格，站点入口
 func (h *Handler) Index() gin.HandlerFunc {
+	return h.indexPage("home_new")
+}
+
+// HomeV2 首页（旧版布局）：置顶 + 最新文章列表，保留在 /home 供切换
+func (h *Handler) HomeV2() gin.HandlerFunc {
+	return h.indexPage("index")
+}
+
+// indexPage 首页通用数据加载与渲染，tpl 指定模板名
+func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 		if page < 1 {
@@ -48,7 +62,7 @@ func (h *Handler) Index() gin.HandlerFunc {
 		h.DB.Preload("Author").Preload("Tags").
 			Where("status = ? AND is_top = ? AND pin_hidden = ? AND (pin_expire_at IS NULL OR pin_expire_at > ?)",
 				model.ArticleStatusPublished, model.ArticleTop, false, time.Now()).
-			Order("COALESCE(published_at, created_at) DESC").Limit(5).Find(&topArticles)
+			Order("display_time DESC").Limit(5).Find(&topArticles)
 
 		var articles []model.Article
 		var total int64
@@ -56,7 +70,7 @@ func (h *Handler) Index() gin.HandlerFunc {
 		page = clampPage(page, total, pageSize)
 		h.DB.Preload("Author").Preload("Tags").
 			Where("status = ? AND is_top = ? AND pin_hidden = ?", model.ArticleStatusPublished, model.ArticleNotTop, false).
-			Order("pin_bottom ASC, COALESCE(published_at, created_at) DESC").
+			Order("pin_bottom ASC, display_time DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
 		var tags []model.Tag
@@ -91,7 +105,15 @@ func (h *Handler) Index() gin.HandlerFunc {
 		data["AboutArticle"] = aboutArticle
 		data["AuthorUser"] = authorUser
 		data["FavCounts"] = h.favoriteCounts(topArticles, articles)
-		c.HTML(http.StatusOK, "index", data)
+		// 首页订阅卡片的已订阅状态（与文章详情页同一判定）
+		var subscribed bool
+		if u := middleware.CurrentUser(c); u != nil {
+			var subCount int64
+			h.DB.Model(&model.Subscription{}).Where("user_id = ?", u.ID).Count(&subCount)
+			subscribed = subCount > 0
+		}
+		data["Subscribed"] = subscribed
+		c.HTML(http.StatusOK, tpl, data)
 	}
 }
 
@@ -127,29 +149,25 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		slug := c.Param("slug")
 		var article model.Article
-		// 先尝试按 slug 查，找不到再按 ID 查
-		q := h.DB.Preload("Author").Preload("Tags").Where("status = ?", model.ArticleStatusPublished)
-		if err := q.Where("slug = ?", slug).First(&article).Error; err != nil {
-			log.Printf("[ArticleDetail] slug=%q not found, trying ID lookup", slug)
-			if err := h.DB.Preload("Author").Preload("Tags").Where("status = ? AND id = ?", model.ArticleStatusPublished, slug).First(&article).Error; err != nil {
-				log.Printf("[ArticleDetail] id=%q not found: %v", slug, err)
-				c.String(http.StatusNotFound, "文章不存在")
-				return
-			}
+		// 按 slug 或 id 查找（单次查询）
+		if err := h.DB.Preload("Author").Preload("Tags").
+			Where("status = ? AND (slug = ? OR id = ?)", model.ArticleStatusPublished, slug, slug).
+			First(&article).Error; err != nil {
+			log.Printf("[ArticleDetail] %q not found: %v", slug, err)
+			h.notFoundPage(c)
+			return
 		}
-		// 重新渲染 contentHTML，注入代码语言标签
-		if rendered, err := service.RenderMarkdown(article.ContentMD); err == nil {
+		// 重新渲染 contentHTML，注入代码语言标签。
+		// 渲染结果只取决于正文源文本，按正文哈希缓存，正文一改就自动失效。
+		if cached, ok := h.contentCache.Get(article.ID, article.ContentMD); ok {
+			article.ContentHTML = cached
+		} else if rendered, err := service.RenderMarkdown(article.ContentMD); err == nil {
 			article.ContentHTML = service.FixImageURLs(rendered)
+			h.contentCache.Set(article.ID, article.ContentMD, article.ContentHTML)
 		}
-		// 浏览量 + 1
-		h.DB.Model(&article).UpdateColumn("view_count", article.ViewCount+1)
+		// 浏览量 +1（原子递增）
+		h.DB.Model(&model.Article{}).Where("id = ?", article.ID).UpdateColumn("view_count", gorm.Expr("view_count + 1"))
 		article.ViewCount++
-
-		// 从点赞表重新计算，确保一致
-		var realLikeCount int64
-		h.DB.Model(&model.ArticleLike{}).Where("article_id = ?", article.ID).Count(&realLikeCount)
-		article.LikeCount = int(realLikeCount)
-		h.DB.Model(&article).UpdateColumn("like_count", article.LikeCount)
 
 		toc := service.ExtractTOC(article.ContentHTML)
 
@@ -163,11 +181,15 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 			h.DB.Preload("User").Preload("Parent.User").Where("article_id = ? AND status = ?", article.ID, model.CommentStatusNormal).
 				Order("created_at ASC").Find(&comments)
 		}
-		// 加载当前用户对每条评论的点赞状态
+		// 加载当前用户对本页评论的点赞状态（只查当前页的 comment_id）
 		commentLikedMap := make(map[uint]bool)
-		if u := middleware.CurrentUser(c); u != nil {
+		if u := middleware.CurrentUser(c); u != nil && len(comments) > 0 {
+			var commentIDs []uint
+			for _, cm := range comments {
+				commentIDs = append(commentIDs, cm.ID)
+			}
 			var likedIDs []uint
-			h.DB.Model(&model.CommentLike{}).Where("user_id = ?", u.ID).Pluck("comment_id", &likedIDs)
+			h.DB.Model(&model.CommentLike{}).Where("user_id = ? AND comment_id IN ?", u.ID, commentIDs).Pluck("comment_id", &likedIDs)
 			for _, id := range likedIDs {
 				commentLikedMap[id] = true
 			}
@@ -237,7 +259,24 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 					Limit(6).Find(&relatedArticles)
 			}
 
-			c.HTML(http.StatusOK, "article", h.viewData(c, gin.H{
+			// 上一篇/下一篇：与前台列表同口径（display_time 倒序），取相邻两篇
+			var prevArticle, nextArticle *model.Article
+			var pa model.Article
+			if h.DB.Where("status = ? AND (display_time, id) < (?, ?)",
+				model.ArticleStatusPublished, article.DisplayTime, article.ID).
+				Order("display_time DESC, id DESC").Limit(1).
+				First(&pa).Error == nil {
+				prevArticle = &pa
+			}
+			var na model.Article
+			if h.DB.Where("status = ? AND (display_time, id) > (?, ?)",
+				model.ArticleStatusPublished, article.DisplayTime, article.ID).
+				Order("display_time ASC, id ASC").Limit(1).
+				First(&na).Error == nil {
+				nextArticle = &na
+			}
+
+			c.HTML(http.StatusOK, pageTpl(c, "article"), h.viewData(c, gin.H{
 				"Title":         article.Title,
 				"Article":       article,
 				"TOC":           toc,
@@ -250,6 +289,10 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 				"Subscribed":    subscribed,
 				"AIReviewHTML":    aiReviewHTML,
 				"RelatedArticles": relatedArticles,
+				"PrevArticle":     prevArticle,
+				"NextArticle":     nextArticle,
+				// 新版详情页的样式表要在 head 里引入，由 partials.html 判断这个标记
+				"ArticleNewCSS": isNewRoute(c),
 			}));
 	}
 }
@@ -287,7 +330,7 @@ func (h *Handler) Search() gin.HandlerFunc {
 				Order("published_at DESC, created_at DESC").
 				Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 		}
-		c.HTML(http.StatusOK, "search", h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, pageTpl(c, "search"), h.viewData(c, gin.H{
 			"Title":    "搜索: " + q,
 			"Q":        q,
 			"Articles": articles,
@@ -322,7 +365,7 @@ func (h *Handler) TagList() gin.HandlerFunc {
 			tagCounts[t.TagID] = t.Count
 		}
 
-		c.HTML(http.StatusOK, "tags", h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, pageTpl(c, "tags"), h.viewData(c, gin.H{
 			"Title":     "标签",
 			"Tags":      tags,
 			"TagCounts": tagCounts,
@@ -342,7 +385,7 @@ func (h *Handler) TagDetail() gin.HandlerFunc {
 
 		var tag model.Tag
 		if err := h.DB.First(&tag, id).Error; err != nil {
-			c.String(http.StatusNotFound, "标签不存在")
+			h.notFoundPage(c)
 			return
 		}
 
@@ -360,7 +403,7 @@ func (h *Handler) TagDetail() gin.HandlerFunc {
 			Order("articles.published_at DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
-		c.HTML(http.StatusOK, "tag", h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, pageTpl(c, "tag"), h.viewData(c, gin.H{
 			"Title":    "标签: " + tag.Name,
 			"Tag":      tag,
 			"Articles": articles,
@@ -370,6 +413,56 @@ func (h *Handler) TagDetail() gin.HandlerFunc {
 			"HasNext":  int64(page*pageSize) < total,
 			"HasPrev":  page > 1,
 		}))
+	}
+}
+
+// ArchiveArticles 归档页时间轴卡片分页接口：按发布时间倒序返回文章，
+// 供前端滚动到底时懒加载，避免一次性把所有文章塞进归档页 HTML。
+func (h *Handler) ArchiveArticles() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		const pageSize = 8
+		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		if page < 1 {
+			page = 1
+		}
+
+		query := h.DB.Model(&model.Article{}).Where("status = ?", model.ArticleStatusPublished)
+		if tagID := c.Query("tag"); tagID != "" {
+			query = query.Joins("JOIN article_tags at ON at.article_id = articles.id").
+				Where("at.tag_id = ?", tagID)
+		}
+
+		var total int64
+		query.Count(&total)
+		page = clampPage(page, total, pageSize)
+
+		var articles []model.Article
+		query.Select("id", "title", "slug", "summary", "cover", "cover_pos", "created_at", "published_at").
+			Order("published_at DESC").
+			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
+
+		items := make([]gin.H, len(articles))
+		defaultCover := h.loadSite().DefaultCover
+		for i, a := range articles {
+			t := a.CreatedAt
+			if a.PublishedAt != nil {
+				t = *a.PublishedAt
+			}
+			cover := a.Cover
+			if cover == "" {
+				cover = defaultCover
+			}
+			items[i] = gin.H{
+				"id": a.ID, "slug": a.Slug, "title": a.Title, "summary": a.Summary,
+				"cover": cover, "cover_pos": a.CoverPos,
+				"year": t.Year(), "date": t.Format("2006-01-02"),
+			}
+		}
+
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
+			"items": items, "page": page, "total": total,
+			"has_next": int64(page*pageSize) < total,
+		}})
 	}
 }
 
@@ -392,7 +485,7 @@ func (h *Handler) Archive() gin.HandlerFunc {
 		var filterTag bool
 
 		var articles []model.Article
-		query := h.DB.Where("status = ?", model.ArticleStatusPublished)
+		query := h.DB.Select("id", "title", "slug", "summary", "cover", "created_at", "published_at").Where("status = ?", model.ArticleStatusPublished)
 
 		if tagID != "" {
 			var tag model.Tag
@@ -462,11 +555,12 @@ func (h *Handler) Archive() gin.HandlerFunc {
 			tagCounts[t.TagID] = t.Count
 		}
 
-		c.HTML(http.StatusOK, "archive", h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, pageTpl(c, "archive"), h.viewData(c, gin.H{
 			"Title":     "归档",
 			"Years":     years,
 			"Tags":      tags,
 			"TagName":   tagName,
+			"TagID":     tagID,
 			"FilterTag": filterTag,
 			"TagCounts": tagCounts,
 		}))
@@ -479,12 +573,12 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 		if c.Request.Method == "POST" {
 			u := middleware.CurrentUser(c)
 			if u == nil {
-				c.Redirect(http.StatusFound, "/login")
+				c.Redirect(http.StatusFound, pagePath(c, "/login"))
 				return
 			}
 			content := strings.TrimSpace(c.PostForm("content"))
 			if content == "" {
-				c.Redirect(http.StatusFound, "/guestbook?error=1")
+				c.Redirect(http.StatusFound, pagePath(c, "/guestbook")+"?error=1")
 				return
 			}
 			// AI 内容审核
@@ -492,7 +586,7 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 			if aiErr != nil {
 				log.Printf("[AI] 留言审核失败: %v", aiErr)
 			} else if !safe {
-				c.Redirect(http.StatusFound, "/guestbook?error=2&reason="+reason)
+				c.Redirect(http.StatusFound, pagePath(c, "/guestbook")+"?error=2&reason="+reason)
 				return
 			}
 			msg := &model.Message{
@@ -506,7 +600,7 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 			}
 			h.DB.Create(msg)
 			go service.GrantExp(h.DB, u.ID, 1, "guestbook")
-			c.Redirect(http.StatusFound, "/guestbook?posted=1")
+			c.Redirect(http.StatusFound, pagePath(c, "/guestbook")+"?posted=1")
 			return
 		}
 
@@ -526,7 +620,7 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 			Order("created_at DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&messages)
 
-		c.HTML(http.StatusOK, "guestbook", h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, pageTpl(c, "guestbook"), h.viewData(c, gin.H{
 			"Title":    "留言板",
 			"Messages": messages,
 			"Page":     page,
@@ -556,7 +650,7 @@ func (h *Handler) About() gin.HandlerFunc {
 				h.DB.Model(&model.Favorite{}).Where("article_id = ? AND user_id = ?", aboutArticle.ID, u.ID).Count(&favCount)
 				favorited = favCount > 0
 			}
-			c.HTML(http.StatusOK, "about", h.viewData(c, gin.H{
+			c.HTML(http.StatusOK, pageTpl(c, "about"), h.viewData(c, gin.H{
 				"Title":       "关于",
 				"AboutArticle": aboutArticle,
 				"AuthorUser":   authorUser,
@@ -755,6 +849,7 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 	}
 	data["Site"] = site
 	data["RequestURI"] = c.Request.RequestURI
+	data["SiteHost"] = h.siteHost()
 	cu := middleware.CurrentUser(c)
 	data["CurrentUser"] = cu
 	if cu != nil {
@@ -795,19 +890,33 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 	vs := middleware.GetVisitorStats(c)
 	data["TodayVisitors"] = vs.TodayCount
 	data["TotalVisitors"] = vs.TotalCount
-	// 文章总浏览数
+	// 文章总浏览数（缓存 1 分钟）
 	var totalArticleViews int64
-	h.DB.Model(&model.Article{}).Select("COALESCE(SUM(view_count), 0)").Scan(&totalArticleViews)
+	if v, ok := h.viewsCache.Get(); ok {
+		totalArticleViews = v.(int64)
+	} else {
+		h.DB.Model(&model.Article{}).Select("COALESCE(SUM(view_count), 0)").Scan(&totalArticleViews)
+		h.viewsCache.Set(totalArticleViews, 1*time.Minute)
+	}
 	data["TotalArticleViews"] = totalArticleViews
 	return data
+}
+
+// notFoundPage 资源不存在时渲染 404 页面；路径含 _new 时用新版模板
+func (h *Handler) notFoundPage(c *gin.Context) {
+	tpl := "404"
+	if strings.Contains(c.Request.URL.Path, "_new") {
+		tpl = "404_new"
+	}
+	c.HTML(http.StatusNotFound, tpl, h.viewData(c, gin.H{
+		"Title": "页面不存在",
+	}))
 }
 
 // NotFound 自定义 404 页面
 func (h *Handler) NotFound() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.HTML(http.StatusNotFound, "404", h.viewData(c, gin.H{
-			"Title": "页面不存在",
-		}))
+		h.notFoundPage(c)
 	}
 }
 
@@ -857,7 +966,7 @@ func (h *Handler) UserProfile() gin.HandlerFunc {
 		id := c.Param("id")
 		var user model.User
 		if err := h.DB.First(&user, id).Error; err != nil {
-			c.String(http.StatusNotFound, "用户不存在")
+			h.notFoundPage(c)
 			return
 		}
 		tab := c.DefaultQuery("tab", "favorites")
@@ -906,7 +1015,7 @@ func (h *Handler) UserProfile() gin.HandlerFunc {
 				Offset((page - 1) * pageSize).Limit(pageSize).Find(&cwtList)
 
 			levelTitle := service.GetLevelTitle(h.DB, user.Level)
-			c.HTML(http.StatusOK, "user_profile", h.viewData(c, gin.H{
+			c.HTML(http.StatusOK, pageTpl(c, "user_profile"), h.viewData(c, gin.H{
 				"Title":          user.Nickname + " 的个人主页",
 				"ProfileUser":    &user,
 				"LevelTitle":     levelTitle,
@@ -923,7 +1032,7 @@ func (h *Handler) UserProfile() gin.HandlerFunc {
 		case "articles":
 			// 仅管理员可查看发布的文章
 			if !user.IsAdmin() {
-				c.String(http.StatusNotFound, "页面不存在")
+				h.notFoundPage(c)
 				return
 			}
 			h.DB.Model(&model.Article{}).
@@ -939,7 +1048,7 @@ func (h *Handler) UserProfile() gin.HandlerFunc {
 		}
 
 		levelTitle := service.GetLevelTitle(h.DB, user.Level)
-		c.HTML(http.StatusOK, "user_profile", h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, pageTpl(c, "user_profile"), h.viewData(c, gin.H{
 			"Title":       user.Nickname + " 的个人主页",
 			"ProfileUser": &user,
 			"LevelTitle":  levelTitle,
@@ -991,7 +1100,7 @@ func (h *Handler) NotificationsPage() gin.HandlerFunc {
 		// 拉取后统一标记已读
 		h.DB.Model(&model.Notification{}).Where("user_id = ? AND is_read = ?", u.ID, false).Update("is_read", true)
 
-		c.HTML(http.StatusOK, "notifications", h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, pageTpl(c, "notifications"), h.viewData(c, gin.H{
 			"Title":         "我的通知",
 			"Notifications": list,
 			"Page":          page,
@@ -1017,4 +1126,84 @@ func (h *Handler) resolveWallpaper(site model.SiteSetting) string {
 		return h.Cfg.Wallpaper.CustomURL
 	}
 	return h.Cfg.Wallpaper.API
+}
+
+// WallpaperProxy 解析 uapis 随机壁纸的最终直链返回给前端（上游 302 到具体图片文件）。
+// 图片字节不过本服务器：前端拿到直链后由浏览器直连 CDN 加载（上游资产自带 7 天浏览器缓存），
+// 这里只做重定向解析（上游无 CORS，浏览器自己读不到 Location）
+func (h *Handler) WallpaperProxy() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		device := c.Query("device")
+		if device != "mb" {
+			device = "pc"
+		}
+		upstream := "https://uapis.cn/api/v1/random/image?category=acg&type=" + device
+		client := &http.Client{
+			Timeout: 10 * time.Second,
+			// 不跟随重定向，直接读 302 的 Location
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
+		resp, err := client.Get(upstream)
+		if err != nil {
+			c.JSON(http.StatusBadGateway, gin.H{"code": 1, "msg": "wallpaper upstream error"})
+			return
+		}
+		defer resp.Body.Close()
+		c.Header("Cache-Control", "no-store")
+		if loc := resp.Header.Get("Location"); loc != "" && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+			c.JSON(200, gin.H{"code": 0, "msg": "ok", "data": gin.H{"url": loc}})
+			return
+		}
+		if resp.StatusCode != http.StatusOK {
+			c.JSON(http.StatusBadGateway, gin.H{"code": 1, "msg": fmt.Sprintf("wallpaper upstream status %d", resp.StatusCode)})
+			return
+		}
+		// 兜底：上游直接 200 吐图（行为变化）时无直链可解析，返回上游地址本身
+		c.JSON(200, gin.H{"code": 0, "msg": "ok", "data": gin.H{"url": upstream}})
+	}
+}
+
+// AdminFetchImage 服务端下载外链图片（封面裁剪用：外链图浏览器 canvas 直读会被 CORS 污染）。仅管理员可用。
+func (h *Handler) AdminFetchImage() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		src := c.Query("src")
+		u, err := url.Parse(src)
+		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			c.String(http.StatusBadRequest, "invalid url")
+			return
+		}
+		host := strings.ToLower(u.Hostname())
+		if host == "localhost" || strings.HasPrefix(host, "127.") || strings.HasPrefix(host, "10.") ||
+			strings.HasPrefix(host, "192.168.") || strings.HasPrefix(host, "169.254.") || strings.HasPrefix(host, "0.") {
+			c.String(http.StatusBadRequest, "forbidden host")
+			return
+		}
+		if strings.HasPrefix(host, "172.") {
+			if p2, err := strconv.Atoi(strings.Split(host, ".")[1]); err == nil && p2 >= 16 && p2 <= 31 {
+				c.String(http.StatusBadRequest, "forbidden host")
+				return
+			}
+		}
+		client := &http.Client{Timeout: 15 * time.Second}
+		resp, err := client.Get(src)
+		if err != nil {
+			c.String(http.StatusBadGateway, "fetch failed")
+			return
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			c.String(http.StatusBadGateway, "upstream status %d", resp.StatusCode)
+			return
+		}
+		contentType := resp.Header.Get("Content-Type")
+		if !strings.HasPrefix(contentType, "image/") {
+			contentType = "image/jpeg"
+		}
+		c.Header("Cache-Control", "no-store")
+		c.Header("Content-Type", contentType)
+		c.Status(http.StatusOK)
+		_, _ = io.Copy(c.Writer, io.LimitReader(resp.Body, 12<<20))
+	}
 }

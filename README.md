@@ -38,6 +38,10 @@
 - 个人中心（修改资料/随机头像）
 - 忘记密码 / 重置密码
 
+### 自动化脚本
+
+input.bat 可以自动上传服务器并重启服务
+
 ## 技术栈
 
 | 组件 | 技术 |
@@ -184,6 +188,10 @@ fool-blog/
 | GET | `/tag/:id` | 标签详情 |
 | GET | `/archive` | 归档 |
 | GET | `/about` | 关于页面 |
+| GET | `/rss` | RSS 2.0 订阅源（最近 30 篇） |
+| GET | `/sitemap.xml` | 站点地图 |
+| GET | `/me/contributions` | 个人贡献热力图（登录） |
+| GET | `/user/:id/contributions` | 用户贡献热力图 |
 | POST | `/article/:id/like` | 点赞 |
 | POST | `/article/:id/comment` | 评论 |
 | GET | `/api/ai-review/:id` | AI 点评 |
@@ -216,7 +224,8 @@ fool-blog/
 | GET | `/admin/articles` | 文章列表 |
 | POST | `/admin/articles` | 创建文章 |
 | POST | `/admin/articles/:id` | 更新文章 |
-| POST | `/admin/articles/:id/delete` | 删除文章 |
+| POST | `/admin/articles/:id/delete` | 删除文章（移入回收站，30 天后清理） |
+| GET | `/admin/articles/:id/restore` | 从回收站恢复文章 |
 | POST | `/admin/articles/import` | 导入 Markdown |
 | GET | `/admin/articles/:id/export` | 导出 Markdown |
 | POST | `/admin/articles/:id/notify` | 发送文章通知 |

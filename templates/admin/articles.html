@@ -15,6 +15,7 @@
     <button class="btn">筛选</button>
   </form>
   <div class="right">
+    {{ if .Trash }}<a class="btn" href="/admin/articles"><i class="fa fa-arrow-left"></i> 返回文章列表</a>{{ else }}<a class="btn" href="/admin/articles?trash=1"><i class="fa fa-trash-o"></i> 回收站</a>{{ end }}
     <a class="btn primary" href="/admin/articles/new">新建文章</a>
   </div>
 </div>
@@ -22,17 +23,18 @@
 <table class="data-table">
   <thead>
     <tr>
-      <th class="row-check"><input type="checkbox" id="check-all"></th>
-      <th>ID</th><th>标题</th><th>状态</th><th>置顶管理</th><th>浏览</th><th>评论</th><th>创建时间</th><th>操作</th>
+      {{ if not .Trash }}<th class="row-check"><input type="checkbox" id="check-all"></th>{{ end }}
+      <th>ID</th><th>标题</th><th>状态</th>{{ if not .Trash }}<th>置顶管理</th>{{ end }}<th>浏览</th><th>评论</th><th>{{ if .Trash }}删除时间{{ else }}创建时间{{ end }}</th><th>操作</th>
     </tr>
   </thead>
   <tbody>
   {{ range .Articles }}
     <tr>
-      <td class="row-check"><input type="checkbox" name="ids" value="{{ .ID }}" class="row-check-box"></td>
+      {{ if not $.Trash }}<td class="row-check"><input type="checkbox" name="ids" value="{{ .ID }}" class="row-check-box"></td>{{ end }}
       <td class="muted">#{{ .ID }}</td>
-      <td><a href="/admin/articles/{{ .ID }}/edit"><strong>{{ .Title }}</strong></a></td>
-      <td>{{ if eq .Status 1 }}<span class="badge ok">已发布</span>{{ else }}<span class="badge warn">草稿</span>{{ end }}</td>
+      <td>{{ if $.Trash }}<strong>{{ .Title }}</strong>{{ else }}<a href="/admin/articles/{{ .ID }}/edit"><strong>{{ .Title }}</strong></a>{{ end }}</td>
+      <td>{{ if $.Trash }}<span class="badge warn">已删除</span>{{ else if eq .Status 1 }}<span class="badge ok">已发布</span>{{ else }}<span class="badge warn">草稿</span>{{ end }}</td>
+      {{ if not $.Trash }}
       <td>
         <div class="pin-controls" data-id="{{ .ID }}">
           <button type="button" class="pin-toggle {{ if eq .IsTop 1 }}active{{ end }}" onclick="event.stopPropagation();togglePin({{ .ID }},'is_top',{{ if eq .IsTop 1 }}0{{ else }}1{{ end }},this)" title="置顶">置顶</button>
@@ -49,24 +51,30 @@
           <input type="datetime-local" class="pin-expire-custom" data-id="{{ .ID }}" style="display:none" onchange="onPinExpireCustom(this)">
         </div>
       </td>
+      {{ end }}
       <td>{{ .ViewCount }}</td>
       <td>{{ .CommentCount }}</td>
-      <td class="muted">{{ formatTime .CreatedAt }}</td>
+      <td class="muted">{{ if $.Trash }}{{ formatTime .DeletedAt.Time }}{{ else }}{{ formatTime .CreatedAt }}{{ end }}</td>
       <td>
         <div class="actions">
+          {{ if $.Trash }}
+          <a href="/admin/articles/{{ .ID }}/restore" onclick="return confirm('恢复该文章？')"><i class="fa fa-undo"></i> 恢复</a>
+          {{ else }}
           <a href="/admin/articles/{{ .ID }}/preview" target="_blank"><i class="fa fa-external-link"></i> 预览</a>
           {{ if and (eq .Status 1) $.CurrentUser.IsSuperAdmin }}<button type="button" class="link-btn" onclick="notifyArticle('/admin/articles/{{ .ID }}/notify', this)" title="通知订阅者"><i class="fa fa-bell-o"></i> 通知</button>{{ end }}
           <a href="/admin/articles/{{ .ID }}/export"><i class="fa fa-download"></i> 导出</a>
-          <button type="button" class="link-btn danger" onclick="deleteItem('/admin/articles/{{ .ID }}/delete', this, '确认删除该文章？')"><i class="fa fa-trash-o"></i> 删除</button>
+          <button type="button" class="link-btn danger" onclick="deleteItem('/admin/articles/{{ .ID }}/delete', this, '确认将该文章移入回收站？')"><i class="fa fa-trash-o"></i> 删除</button>
+          {{ end }}
         </div>
       </td>
     </tr>
   {{ else }}
-    <tr><td colspan="9" class="empty-state">暂无文章</td></tr>
+    <tr><td colspan="{{ if .Trash }}6{{ else }}9{{ end }}" class="empty-state">{{ if .Trash }}回收站为空{{ else }}暂无文章{{ end }}</td></tr>
   {{ end }}
   </tbody>
 </table>
 
+{{ if not .Trash }}
 <form id="bulk-form" method="post" action="/admin/articles/export/zip">
 <div class="selection-bar" id="selection-bar">
   <span>已选 <strong id="sel-count">0</strong> 篇</span>
@@ -74,6 +82,7 @@
   <button type="button" class="link-btn" style="color:#fff" onclick="clearSel()">取消</button>
 </div>
 </form>
+{{ end }}
 
 {{ template "pagination" . }}
 
@@ -194,8 +203,10 @@ if (bulkForm) {
     }
   });
 }
-allBox.addEventListener('change', e => { boxes().forEach(b => b.checked = e.target.checked); refresh(); });
-boxes().forEach(b => b.addEventListener('change', refresh));
+if (allBox) {
+  allBox.addEventListener('change', e => { boxes().forEach(b => b.checked = e.target.checked); refresh(); });
+  boxes().forEach(b => b.addEventListener('change', refresh));
+}
 function clearSel() { boxes().forEach(b => b.checked = false); allBox.checked = false; refresh(); }
 function notifyArticle(url, btn) {
   btn.disabled = true;

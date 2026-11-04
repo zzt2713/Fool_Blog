@@ -53,15 +53,19 @@ func (h *Handler) ProfilePage() gin.HandlerFunc {
 		now := time.Now()
 		monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 		monthEnd := monthStart.AddDate(0, 1, 0)
-		var checkinDates []string
-		h.DB.Model(&model.ExpLog{}).
+		var checkinLogs []model.ExpLog
+		h.DB.Select("created_at").
 			Where("user_id = ? AND source = ? AND created_at >= ? AND created_at < ?",
 				u.ID, "checkin", monthStart, monthEnd).
-			Pluck("DATE_FORMAT(created_at, '%Y-%m-%d')", &checkinDates)
+			Find(&checkinLogs)
+		checkinDates := make([]string, 0, len(checkinLogs))
+		for _, l := range checkinLogs {
+			checkinDates = append(checkinDates, l.CreatedAt.Format("2006-01-02"))
+		}
 
 		avatarFrames := listAvatarFrames()
 
-		c.HTML(http.StatusOK, "profile", h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, pageTpl(c, "profile"), h.viewData(c, gin.H{
 			"Title":          "个人中心",
 			"Me":             u,
 			"LevelTitle":     levelTitle,
@@ -155,7 +159,7 @@ func (h *Handler) ProfileUpdate() gin.HandlerFunc {
 		if u.LastCheckInAt != nil && u.LastCheckInAt.Format("2006-01-02") == time.Now().Format("2006-01-02") {
 			checkedInToday = true
 		}
-		c.HTML(http.StatusOK, "profile", h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, pageTpl(c, "profile"), h.viewData(c, gin.H{
 			"Title":          "个人中心",
 			"Me":             u,
 			"LevelTitle":     levelTitle,
@@ -310,12 +314,66 @@ func (h *Handler) CheckInCalendar() gin.HandlerFunc {
 		}
 		monthStart := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.Local)
 		monthEnd := monthStart.AddDate(0, 1, 0)
-		var dates []string
-		h.DB.Model(&model.ExpLog{}).
+		var logs []model.ExpLog
+		h.DB.Select("created_at").
 			Where("user_id = ? AND source = ? AND created_at >= ? AND created_at < ?",
 				u.ID, "checkin", monthStart, monthEnd).
-			Pluck("DATE_FORMAT(created_at, '%Y-%m-%d')", &dates)
+			Find(&logs)
+		dates := make([]string, 0, len(logs))
+		for _, l := range logs {
+			dates = append(dates, l.CreatedAt.Format("2006-01-02"))
+		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "dates": dates})
+	}
+}
+
+// ContributionCalendar 返回过去一年（365天）的每日贡献次数
+// 路由 /me/contributions 取当前用户；/user/:id/contributions 取目标用户
+func (h *Handler) ContributionCalendar() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var userID uint
+		if id := c.Param("id"); id != "" {
+			var user model.User
+			if err := h.DB.First(&user, id).Error; err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"code": 404, "msg": "用户不存在"})
+				return
+			}
+			userID = user.ID
+		} else {
+			u := middleware.CurrentUser(c)
+			if u == nil {
+				c.JSON(http.StatusOK, gin.H{"code": 401, "msg": "未登录"})
+				return
+			}
+			userID = u.ID
+		}
+		days := 365
+		now := time.Now()
+		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+		start := today.AddDate(0, 0, -(days - 1))
+
+		var logs []model.ExpLog
+		h.DB.Select("source", "created_at").
+			Where("user_id = ? AND source <> ? AND created_at >= ?", userID, "visitor", start).
+			Find(&logs)
+
+		counts := make(map[string]int)
+		breakdown := make(map[string]map[string]int)
+		for _, l := range logs {
+			d := l.CreatedAt.Format("2006-01-02")
+			counts[d]++
+			if breakdown[d] == nil {
+				breakdown[d] = map[string]int{}
+			}
+			breakdown[d][l.Source]++
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
+			"start":     start.Format("2006-01-02"),
+			"days":      days,
+			"total":     len(logs),
+			"counts":    counts,
+			"breakdown": breakdown,
+		}})
 	}
 }
 

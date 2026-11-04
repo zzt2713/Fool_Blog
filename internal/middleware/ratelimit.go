@@ -198,6 +198,39 @@ func RecordEmailSendWithLimit(email, ip string) {
 	}
 }
 
+// AI 点评接口：同一 IP 10 分钟内最多 10 次，防止遍历文章 ID 刷 AI 额度
+type aiRequestRecord struct {
+	count   int
+	resetAt time.Time
+}
+
+var aiRequests sync.Map // ip -> *aiRequestRecord
+
+func AIRateLimit() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ip := c.ClientIP()
+		now := time.Now()
+		val, ok := aiRequests.Load(ip)
+		if !ok {
+			aiRequests.Store(ip, &aiRequestRecord{count: 1, resetAt: now.Add(10 * time.Minute)})
+			c.Next()
+			return
+		}
+		rec := val.(*aiRequestRecord)
+		if now.After(rec.resetAt) {
+			rec.count = 1
+			rec.resetAt = now.Add(10 * time.Minute)
+		} else if rec.count >= 10 {
+			c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "msg": "请求过于频繁，请稍后再试"})
+			c.Abort()
+			return
+		} else {
+			rec.count++
+		}
+		c.Next()
+	}
+}
+
 func formatSeconds(s int) string {
 	if s < 60 {
 		return "约 " + itoa(s) + " 秒"

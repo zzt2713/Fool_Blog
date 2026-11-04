@@ -4,10 +4,10 @@
 
 <section class="card">
   <h2>搜索文章</h2>
-  <form action="/search" method="get" class="search-form">
-    <input type="text" name="q" value="{{ .Q }}" placeholder="输入关键词（标题 / 摘要 / 正文 / 标签）" autofocus>
-    <button type="submit">搜索</button>
-  </form>
+  <div class="search-form">
+    <input type="text" id="search-input" value="{{ .Q }}" placeholder="输入关键词（标题 / 摘要 / 正文 / 标签）" autofocus>
+  </div>
+  <div id="search-results">
   {{ if .Q }}
     {{ if .Articles }}
     <p class="muted">共 {{ .Total }} 条结果</p>
@@ -28,21 +28,64 @@
     </ul>
     {{ else }}<p class="empty">没有匹配的文章。</p>{{ end }}
   {{ end }}
-  {{ template "pagination" . }}
+  </div>
 </section>
 
 {{ template "foot" . }}
-{{ if .Q }}<script>
+<script>
 (function(){
-  var q = {{ .Q }};
-  try {
-    var escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    var re = new RegExp('(' + escaped + ')', 'gi');
-    document.querySelectorAll('.title, .summary').forEach(function(el) {
-      if (el.children.length) return;
-      el.innerHTML = el.textContent.replace(re, '<mark>$1</mark>');
+  var input = document.getElementById('search-input');
+  var results = document.getElementById('search-results');
+  var timer = null;
+
+  function doSearch(query) {
+    if (!query || query.length < 2) {
+      results.innerHTML = '';
+      return;
+    }
+    fetch('/search?q=' + encodeURIComponent(query))
+    .then(function(r){ return r.text(); })
+    .then(function(html){
+      var parser = new DOMParser();
+      var doc = parser.parseFromString(html, 'text/html');
+      var list = doc.querySelector('.article-list');
+      var empty = doc.querySelector('.empty');
+      var muted = doc.querySelector('.muted');
+      if (list) {
+        results.innerHTML = (muted ? muted.outerHTML : '') + list.outerHTML;
+      } else if (empty) {
+        results.innerHTML = empty.outerHTML;
+      } else {
+        results.innerHTML = '';
+      }
+      highlight(query);
+    })
+    .catch(function(){});
+  }
+
+  function highlight(query) {
+    try {
+      var escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      var re = new RegExp('(' + escaped + ')', 'gi');
+      results.querySelectorAll('.title, .summary').forEach(function(el) {
+        if (el.children.length) return;
+        el.innerHTML = el.textContent.replace(re, '<mark>$1</mark>');
+      });
+    } catch(e) {}
+  }
+
+  if (input) {
+    input.addEventListener('input', function(){
+      clearTimeout(timer);
+      var val = this.value.trim();
+      timer = setTimeout(function(){ doSearch(val); }, 300);
+      history.replaceState(null, '', val ? '/search?q=' + encodeURIComponent(val) : '/search');
     });
-  } catch(e) {}
+  }
+
+  // 初始高亮（服务端渲染的结果）
+  var q = input ? input.value.trim() : '';
+  if (q) highlight(q);
 })();
-</script>{{ end }}
+</script>
 {{ end }}

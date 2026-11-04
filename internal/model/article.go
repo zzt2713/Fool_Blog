@@ -1,6 +1,10 @@
 package model
 
-import "time"
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
 
 const (
 	ArticleStatusDraft     = 0
@@ -18,6 +22,7 @@ type Article struct {
 	ContentMD    string     `gorm:"type:longtext" json:"content_md"`
 	ContentHTML  string     `gorm:"type:longtext" json:"content_html"`
 	Cover        string     `gorm:"size:255" json:"cover"`
+	CoverPos     string     `gorm:"size:32" json:"cover_pos"`
 	Status       int        `gorm:"default:0;index" json:"status"`
 	IsTop        int        `gorm:"default:0;index" json:"is_top"`
 	PinExpireAt  *time.Time `gorm:"index" json:"pin_expire_at"`
@@ -35,6 +40,8 @@ type Article struct {
 	UpdatedAt    time.Time  `json:"updated_at"`
 	PublishedAt  *time.Time `json:"published_at"`
 	PublishAt    *time.Time `gorm:"index" json:"publish_at"`
+	DisplayTime  time.Time  `gorm:"index;not null;default:'1970-01-01 00:00:00'" json:"display_time"`
+	DeletedAt    gorm.DeletedAt `gorm:"index" json:"deleted_at"`
 }
 
 func (Article) TableName() string { return "articles" }

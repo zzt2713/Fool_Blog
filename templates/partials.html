@@ -5,50 +5,85 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ .Title }} · {{ .Site.SiteName }}</title>
+{{ if .Article }}<meta name="description" content="{{ .Article.Summary }}">{{ else if .Site.SiteSubtitle }}<meta name="description" content="{{ .Site.SiteSubtitle }}">{{ end }}
+<link rel="alternate" type="application/rss+xml" title="{{ .Site.SiteName }} RSS" href="/rss">
+{{ $host := .SiteHost }}{{ if not $host }}{{ $host = "https://fool-blog.site" }}{{ end }}
 <meta property="og:title" content="{{ .Title }}">
 <meta property="og:site_name" content="{{ .Site.SiteName }}">
-<meta property="og:url" content="https://fool-blog.site{{ .RequestURI }}">
+<meta property="og:url" content="{{ $host }}{{ .RequestURI }}">
 <meta property="og:type" content="{{ if .Article }}article{{ else }}website{{ end }}">
 {{ if .Article }}
   {{ $cover := .Article.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
   {{ if .Article.Summary }}<meta property="og:description" content="{{ .Article.Summary }}">{{ end }}
-  {{ if $cover }}<meta property="og:image" content="{{ if or (hasPrefix $cover "http://") (hasPrefix $cover "https://") }}{{ $cover }}{{ else }}https://fool-blog.site{{ $cover }}{{ end }}">{{ end }}
+  {{ if $cover }}<meta property="og:image" content="{{ if or (hasPrefix $cover "http://") (hasPrefix $cover "https://") }}{{ $cover }}{{ else }}{{ $host }}{{ $cover }}{{ end }}">{{ end }}
 {{ else }}
   {{ if .Site.SiteSubtitle }}<meta property="og:description" content="{{ .Site.SiteSubtitle }}">{{ end }}
-  <meta property="og:image" content="https://fool-blog.site/static/favicon.png">
+  <meta property="og:image" content="{{ $host }}/static/og.png">
 {{ end }}
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ .Title }}">
 {{ if .Article }}
   {{ if .Article.Summary }}<meta name="twitter:description" content="{{ .Article.Summary }}">{{ end }}
   {{ $cover := .Article.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
-  {{ if $cover }}<meta name="twitter:image" content="{{ if or (hasPrefix $cover "http://") (hasPrefix $cover "https://") }}{{ $cover }}{{ else }}https://fool-blog.site{{ $cover }}{{ end }}">{{ end }}
+  {{ if $cover }}<meta name="twitter:image" content="{{ if or (hasPrefix $cover "http://") (hasPrefix $cover "https://") }}{{ $cover }}{{ else }}{{ $host }}{{ $cover }}{{ end }}">{{ end }}
 {{ else }}
   {{ if .Site.SiteSubtitle }}<meta name="twitter:description" content="{{ .Site.SiteSubtitle }}">{{ end }}
-  <meta name="twitter:image" content="https://fool-blog.site/static/favicon.png">
+  <meta name="twitter:image" content="{{ $host }}/static/og.png">
 {{ end }}
 <link rel="icon" type="image/png" href="/static/favicon.png">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
-<link rel="stylesheet" href="/static/app.css?v=69">
+<link rel="stylesheet" href="/static/fa/css/font-awesome.min.css?v=4.7.0">
+<link rel="stylesheet" href="/static/app.css?v=86">
+<link rel="stylesheet" href="/static/ui-reset.css?v=24">
+<link rel="stylesheet" href="/static/navtop.css?v=13">
 <link rel="stylesheet" href="/static/chroma-light.css">
 <link rel="stylesheet" href="/static/chroma-dark.css">
+{{/* 文章详情（新版）的样式表。必须写在 head 里：排在 body 里的样式块之后解析时，
+     浏览器会先按默认样式把导航和 128×128 的 logo 原图画出来，再跳成正常布局。 */}}
+{{ if .ArticleNewCSS }}<link rel="stylesheet" href="/static/article_new.css?v=4">{{ end }}
 <script>
 function showToast(msg, type) {
-  var icons = { success: '✓', error: '✗', warning: '⚠', info: 'ℹ' };
+  var svgCheck = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l5 5 9-10"/></svg>';
+  var svgX = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var svgWarn = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 9v5"/><path d="M12 17.2v.2"/></svg>';
+  var svgInfo = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5v.2"/></svg>';
+  var icons = { success: svgCheck, error: svgX, warning: svgWarn, info: svgInfo };
+  var closeSvg = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   var old = document.querySelectorAll('.ms-toast');
   for (var i = 0; i < old.length; i++) { old[i].remove(); }
   var t = document.createElement('div');
   t.className = 'ms-toast ms-toast-' + (type || 'info');
   t.innerHTML = '<div class="ms-toast-icon">' + (icons[type] || icons.info) + '</div>'
     + '<div class="ms-toast-body"><div class="ms-toast-msg">' + msg + '</div></div>'
-    + '<button class="ms-toast-close" onclick="this.closest(\'.ms-toast\').remove()">&times;</button>'
+    + '<button class="ms-toast-close" aria-label="close" onclick="this.closest(\'.ms-toast\').remove()">' + closeSvg + '</button>'
     + '<div class="ms-toast-bar-wrap"><div class="ms-toast-bar"></div></div>';
   document.body.appendChild(t);
   requestAnimationFrame(function() { t.classList.add('ms-toast-show'); });
-  setTimeout(function() {
+  var duration = 3000;
+  var timer, start = Date.now(), remaining = duration, hovering = false;
+  function dismiss() {
     t.classList.remove('ms-toast-show');
-    setTimeout(function() { t.remove(); }, 350);
-  }, 2000);
+    setTimeout(function() { if (t.parentNode) t.remove(); }, 350);
+  }
+  function arm(ms) {
+    start = Date.now();
+    timer = setTimeout(dismiss, ms);
+  }
+  arm(duration);
+  t.addEventListener('mouseenter', function() {
+    hovering = true;
+    clearTimeout(timer);
+    remaining -= Date.now() - start;
+    if (remaining < 200) remaining = 200;
+    var bar = t.querySelector('.ms-toast-bar');
+    if (bar) bar.style.animationPlayState = 'paused';
+  });
+  t.addEventListener('mouseleave', function() {
+    if (!hovering) return;
+    hovering = false;
+    var bar = t.querySelector('.ms-toast-bar');
+    if (bar) bar.style.animationPlayState = 'running';
+    arm(remaining);
+  });
 }
 // 收藏切换（全站复用）
 function toggleFav(btn){
@@ -92,6 +127,8 @@ var WALLPAPER_CONFIG = {
 function applyWallpaper(url){
   var b=document.body;
   if(!b)return;
+  b.classList.add('has-wallpaper');
+  b.setAttribute('data-wallpaper','true');
   if(!b._wpBefore){
     b._wpBefore=document.createElement('style');
     b._wpBefore.id='wp-bg';
@@ -100,8 +137,8 @@ function applyWallpaper(url){
   var dark=document.documentElement.classList.contains('dark');
   var bgColor=localStorage.getItem('darkBgColor')||'#111827';
   var overlay=dark
-    ?'linear-gradient(180deg,'+bgColor+'b8,'+bgColor+'d9)'
-    :'linear-gradient(180deg,rgba(240,242,245,0.82),rgba(240,242,245,0.9))';
+    ?'linear-gradient(180deg,'+bgColor+'66,'+bgColor+'73)'
+    :'linear-gradient(180deg,rgba(240,242,245,0.30),rgba(240,242,245,0.38))';
   b._wpBefore.textContent=
     'body::before{content:"";position:fixed;inset:0;background-image:url("'+url+'");background-size:cover;background-position:center;background-repeat:no-repeat;z-index:-2;}'+
     'body::after{content:"";position:fixed;inset:0;background:'+overlay+';z-index:-1;}';
@@ -113,115 +150,193 @@ function applyWallpaper(url){
 {{ end }}
 
 {{ define "nav" }}
-<header class="site-header">
-  <div class="container nav">
-    <a class="brand" href="/">
-      <img class="brand-icon" src="/static/favicon.png" alt="">
+{{ template "nav-shell" (navCtx . "") }}
+{{ end }}
+
+{{/* 新版导航：链接全部指向 *_new 页面，brand 回 /（新版首页即站点入口）；皮肤由 home.css 覆盖 */}}
+{{ define "nav-home" }}
+{{ template "nav-shell" (navCtx . "_new") }}
+{{ end }}
+
+{{/* 文章详情页导航：整条不渲染，正文直接顶到窗口上沿，把整屏留给阅读。
+     仍然要输出 <main> 开标签 —— foot 模板里有对应的 </main>。 */}}
+{{ define "nav-collapsible" }}
+<main class="container content">
+{{ end }}
+
+{{/* 导航外壳：玻璃浮条
+     整条导航内嵌成一块圆角磨砂面板，与页面顶边留出间隙。
+     页面链接（首页/归档/标签/搜索/关于/留言板）在浮条中间，
+     站名在左，通知/账户/工具在右。 */}}
+{{ define "nav-shell" }}
+<header class="gnav-wrap">
+  <div class="gnav">
+    <a class="gnav-brand" href="{{ if .Suffix }}/{{ else }}/home{{ end }}">
+      <img class="gnav-icon" src="/static/favicon.png" alt="">
       <span>{{ .Site.SiteName }}</span>
     </a>
-    <nav class="nav-links">
-      <a href="/"><i class="fa fa-home"></i> 首页</a>
-      <a href="/archive"><i class="fa fa-archive"></i> 归档</a>
-      <a href="/tags"><i class="fa fa-tags"></i> 标签</a>
-      <a href="/search"><i class="fa fa-search"></i> 搜索</a>
-      <a href="/about"><i class="fa fa-user"></i> 关于</a>
-	      <a href="/guestbook"><i class="fa fa-commenting-o"></i> 留言板</a>
-      {{ if .CurrentUser }}
-	        <a href="/me/notifications" class="nav-bell" title="通知"><i class="fa fa-bell-o"></i>&nbsp;通知{{ if .UnreadNotifications }}<span class="nav-badge">{{ if gt .UnreadNotifications 99 }}99+{{ else }}{{ .UnreadNotifications }}{{ end }}</span>{{ end }}</a>
-	        	        <div class="user-dropdown">
-	          <a href="/me" class="user-chip" id="userChip">
-	            {{ if .CurrentUser.Avatar }}<img src="{{ .CurrentUser.Avatar }}" alt="">{{ else }}<span class="avatar-fallback">{{ firstChar .CurrentUser.Nickname }}</span>{{ end }}
-	            {{ .CurrentUser.Nickname }}
-	          </a>
-	          <div class="dropdown-menu" id="dropdownMenu">
-	            <a href="/user/{{ .CurrentUser.ID }}"><i class="fa fa-user"></i> 个人主页</a>
-	            <a href="/me"><i class="fa fa-cog"></i> 个人中心</a>
-	            {{ if .CurrentUser.IsAdmin }}<a href="/admin"><i class="fa fa-dashboard"></i> 后台管理</a>{{ end }}
-	            <hr>
-	            <form action="/logout" method="post" class="inline-form"><button class="link-btn dropdown-btn"><i class="fa fa-sign-out"></i> 退出登录</button></form>
-	          </div>
-	        </div>
-	      {{ else }}
-        <a href="/login">登录</a>
-        <a href="/register" class="btn-mini">注册</a>
-      {{ end }}
-      <button class="icon-btn" id="colorPickerToggle" title="背景颜色"><i class="fa fa-paint-brush"></i></button>
-	      <button class="icon-btn" id="wpRefresh" title="换一张壁纸"><i class="fa fa-picture-o"></i></button>
-      <button class="icon-btn" id="darkToggle" title="切换暗黑模式"><i class="fa fa-moon-o"></i></button>
+    <nav class="gnav-links" id="gnavLinks" aria-label="主导航">
+      {{/* 首页落点：新版页面（.Suffix="_new"）回 / —— 新版首页即站点入口；旧版页面回 /home */}}
+      <a href="{{ if .Suffix }}/{{ else }}/home{{ end }}">首页</a>
+      <a href="/archive{{ .Suffix }}">归档</a>
+      <a href="/album{{ .Suffix }}">相册</a>
+      <a href="/tags{{ .Suffix }}">标签</a>
+      <a href="/about{{ .Suffix }}">关于</a>
+      <a href="/guestbook{{ .Suffix }}">留言板</a>
     </nav>
-    <div id="color-picker">
-	      <div class="cp-mode-tabs">
-	        <button class="cp-tab active" data-mode="light">浅色</button>
-	        <button class="cp-tab" data-mode="dark">暗色</button>
-	      </div>
-	      <div class="cp-presets" id="cp-presets-light">
-	        <button style="background:#f0f2f5" data-color="#f0f2f5" title="浅灰"></button>
-	        <button style="background:#ffffff" data-color="#ffffff" title="纯白"></button>
-	        <button style="background:#fdf2f2" data-color="#fdf2f2" title="暖白"></button>
-	        <button style="background:#f0fdf4" data-color="#f0fdf4" title="青白"></button>
-	        <button style="background:#f5f3ff" data-color="#f5f3ff" title="淡紫"></button>
-	        <button style="background:#fff7ed" data-color="#fff7ed" title="奶油"></button>
-	        <button style="background:#ecfdf5" data-color="#ecfdf5" title="淡绿"></button>
-	        <button style="background:#fef2f2" data-color="#fef2f2" title="淡粉"></button>
-	      </div>
-	      <div class="cp-presets" id="cp-presets-dark" style="display:none">
-	        <button style="background:#111827" data-color="#111827" title="深蓝"></button>
-	        <button style="background:#0a0a0a" data-color="#0a0a0a" title="纯黑"></button>
-	        <button style="background:#1a1018" data-color="#1a1018" title="暗红"></button>
-	        <button style="background:#0f1a1a" data-color="#0f1a1a" title="墨绿"></button>
-	        <button style="background:#1c1a2e" data-color="#1c1a2e" title="深紫"></button>
-	        <button style="background:#2d2520" data-color="#2d2520" title="咖啡"></button>
-	        <button style="background:#1e293b" data-color="#1e293b" title="石板色"></button>
-	        <button style="background:#282828" data-color="#282828" title="暗灰"></button>
-	      </div>
-	      <div class="cp-custom">
-	        <label>自定义颜色</label>
-	        <div class="cp-slider-row">
-	          <input type="color" id="cp-color-input" value="#f0f2f5">
-	          <input type="text" id="cp-hex-input" value="#f0f2f5" maxlength="7" placeholder="#hex">
-	        </div>
-	      </div>
-	    </div>
-    <button class="menu-toggle" id="menuToggle"><i class="fa fa-bars"></i></button>
+    {{ template "nav-body" . }}
   </div>
 </header>
 <main class="container content">
 {{ end }}
+{{/* 导航右侧：常驻区（通知/账户）+ 工具区（背景/壁纸/明暗）
+     .Suffix 为空 → 旧版链接；为 "_new" → 新版链接
+     窄屏时常驻区仍在浮条上可见，工具区收进「更多」菜单。 */}}
+{{ define "nav-body" }}
+    <div class="nav-tools">
+      {{/* 常驻区：搜索 + 通知 + 账户，任何宽度都显示。
+           搜索：点击图标直接跳转搜索页 */}}
+      <div class="nav-primary">
+        {{/* 搜索：悬停/聚焦滑出输入框，回车跳搜索页；未登录也显示 */}}
+        <div class="nav-search" data-search-url="/search{{ .Suffix }}">
+          <input type="text" id="navSearchInput" placeholder="搜索文章…" aria-label="搜索文章">
+          <button class="icon-btn nav-search-btn" id="navSearchBtn" type="button" title="搜索"><i class="fa fa-search"></i></button>
+        </div>
+        {{ if .CurrentUser }}
+        <a href="/me/notifications{{ .Suffix }}" class="nav-bell" title="通知">
+          <i class="fa fa-bell-o"></i><span class="nav-bell-text">通知</span>{{ if .UnreadNotifications }}<span class="nav-badge">{{ if gt .UnreadNotifications 99 }}99+{{ else }}{{ .UnreadNotifications }}{{ end }}</span>{{ end }}
+        </a>
+        <div class="user-dropdown">
+          <a href="/me{{ .Suffix }}" class="user-chip" id="userChip">
+            {{ if .CurrentUser.Avatar }}<img src="{{ .CurrentUser.Avatar }}" alt="">{{ else }}<span class="avatar-fallback">{{ firstChar .CurrentUser.Nickname }}</span>{{ end }}
+            <span class="user-chip-name">{{ .CurrentUser.Nickname }}</span>
+          </a>
+          <div class="dropdown-menu" id="dropdownMenu">
+            <a href="/user{{ .Suffix }}/{{ .CurrentUser.ID }}"><i class="fa fa-user"></i> 个人主页</a>
+            <a href="/me{{ .Suffix }}"><i class="fa fa-cog"></i> 个人中心</a>
+            {{ if .CurrentUser.IsAdmin }}<a href="/admin"><i class="fa fa-dashboard"></i> 后台管理</a>{{ end }}
+            <hr>
+            <form action="/logout" method="post" class="inline-form"><button class="link-btn dropdown-btn"><i class="fa fa-sign-out"></i> 退出登录</button></form>
+          </div>
+        </div>
+        {{ else }}
+        <a href="/login{{ .Suffix }}" class="nav-auth-link">登录</a>
+        <a href="/register{{ .Suffix }}" class="nav-auth-link nav-auth-primary">注册</a>
+        {{ end }}
+      </div>
+
+      {{/* 工具区：窄屏收进「更多」菜单。
+           窄屏时页面链接也在这里重复一份 —— 顶栏的 .gnav-links 会被隐藏。 */}}
+      <div class="nav-links">
+        {{/* 窄屏浮层里的页面链接（宽屏由 .gnav-links 承担，这里隐藏） */}}
+        <div class="nav-links-pages">
+          <a href="{{ if .Suffix }}/{{ else }}/home{{ end }}">首页</a>
+          <a href="/archive{{ .Suffix }}">归档</a>
+          <a href="/album{{ .Suffix }}">相册</a>
+          <a href="/tags{{ .Suffix }}">标签</a>
+          <a href="/about{{ .Suffix }}">关于</a>
+          <a href="/guestbook{{ .Suffix }}">留言板</a>
+        </div>
+        <button class="icon-btn" id="colorPickerToggle" title="背景颜色"><i class="fa fa-paint-brush"></i></button>
+        <button class="icon-btn" id="wpUpload" title="上传本地背景（仅自己可见）"><i class="fa fa-upload"></i></button>
+        <input type="file" id="wpUploadInput" accept="image/*" style="display:none">
+        <button class="icon-btn" id="wpRefresh" title="换一张壁纸"><i class="fa fa-picture-o"></i></button>
+        {{/* 明/暗模式分段开关（smooth-option-switcher 平面两选项适配）：
+             两个 radio 必须是 .mode-switch 的前置兄弟，滑块靠 :checked ~ 选择器位移 */}}
+        <fieldset class="mode-field" aria-label="明暗模式">
+          <input type="radio" name="themeMode" id="modeLight" class="mode-input" checked aria-label="明亮模式">
+          <input type="radio" name="themeMode" id="modeDark" class="mode-input" aria-label="暗黑模式">
+          <div class="mode-switch">
+            <div class="mode-content">
+              <label for="modeLight" class="mode-opt" title="明亮"><i class="fa fa-sun-o" aria-hidden="true"></i></label>
+              <label for="modeDark" class="mode-opt" title="暗黑"><i class="fa fa-moon-o" aria-hidden="true"></i></label>
+            </div>
+            <div class="mode-slider" aria-hidden="true"></div>
+          </div>
+        </fieldset>
+        {{/* 暗黑状态在 head 内联脚本里已写入 html.dark，这里在解析时同步选中项，避免首屏滑块位置闪动 */}}
+        <script>if(document.documentElement.classList.contains('dark'))document.getElementById('modeDark').checked=true;</script>
+      </div>
+      {{/* 窄屏「更多」按钮：展开上方 .nav-links 工具浮层 */}}
+      <button class="menu-toggle" id="menuToggle" aria-label="更多菜单" aria-expanded="false"><i class="fa fa-bars"></i></button>
+    </div>
+    <div id="color-picker">
+      <div class="cp-mode-tabs">
+        <button class="cp-tab active" data-mode="light">浅色</button>
+        <button class="cp-tab" data-mode="dark">暗色</button>
+      </div>
+      <div class="cp-presets" id="cp-presets-light">
+        <button style="background:#f0f2f5" data-color="#f0f2f5" title="浅灰"></button>
+        <button style="background:#ffffff" data-color="#ffffff" title="纯白"></button>
+        <button style="background:#fdf2f2" data-color="#fdf2f2" title="暖白"></button>
+        <button style="background:#f0fdf4" data-color="#f0fdf4" title="青白"></button>
+        <button style="background:#f5f3ff" data-color="#f5f3ff" title="淡紫"></button>
+        <button style="background:#fff7ed" data-color="#fff7ed" title="奶油"></button>
+        <button style="background:#ecfdf5" data-color="#ecfdf5" title="淡绿"></button>
+        <button style="background:#fef2f2" data-color="#fef2f2" title="淡粉"></button>
+      </div>
+      <div class="cp-presets" id="cp-presets-dark" style="display:none">
+        <button style="background:#111827" data-color="#111827" title="深蓝"></button>
+        <button style="background:#0a0a0a" data-color="#0a0a0a" title="纯黑"></button>
+        <button style="background:#1a1018" data-color="#1a1018" title="暗红"></button>
+        <button style="background:#0f1a1a" data-color="#0f1a1a" title="墨绿"></button>
+        <button style="background:#1c1a2e" data-color="#1c1a2e" title="深紫"></button>
+        <button style="background:#2d2520" data-color="#2d2520" title="咖啡"></button>
+        <button style="background:#1e293b" data-color="#1e293b" title="石板色"></button>
+        <button style="background:#282828" data-color="#282828" title="暗灰"></button>
+      </div>
+      <div class="cp-custom">
+        <label>自定义颜色</label>
+        <div class="cp-slider-row">
+          <input type="color" id="cp-color-input" value="#f0f2f5">
+          <input type="text" id="cp-hex-input" value="#f0f2f5" maxlength="7" placeholder="#hex">
+        </div>
+        <div class="cp-clear-wp"><a href="javascript:void(0)" id="wpClear">清除自定义背景</a></div>
+      </div>
+    </div>
+{{- end }}
 
 {{ define "foot" }}
 </main>
 <footer class="site-footer">
-  <div class="container">
-    <p class="muted" style="font-size:12px">
-      {{ .Site.SiteSubtitle }}
-      <span style="margin:0 12px">|</span>
-      {{ if .Site.FooterText }}{{ .Site.FooterText }}{{ else }}Powered by Fool Blog · Go{{ end }}
-    </p>
-    <p class="muted" style="font-size:12px">
-      <i class="fa fa-eye"></i> 今日访问 {{ .TodayVisitors }} · 总访问 {{ .TotalVisitors }}
-      <span style="margin:0 12px">|</span>
-      <i class="fa fa-book"></i> 文章浏览 {{ .TotalArticleViews }}
-      {{ if .Site.SiteCreatedAt }}<span style="margin:0 12px">|</span><i class="fa fa-clock-o"></i> 已运行 {{ siteUptime .SiteSeconds }}{{ end }}
-    </p>
-    {{ if .Site.FooterExtra }}<p class="muted" style="font-size:12px;white-space:pre-wrap">{{ .Site.FooterExtra }}</p>{{ end }}
-    <div style="display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0">
+  <div class="container footer-inner">
+    <div class="footer-top">
+      <div class="footer-signature">
+        <img src="/static/favicon.png" alt="">
+        <div class="footer-signature-text">
+          <strong>{{ .Site.SiteName }}</strong>
+          {{ if .Site.SiteSubtitle }}<span>{{ .Site.SiteSubtitle }}</span>{{ end }}
+        </div>
+      </div>
+      {{ if .Site.FooterExtra }}<span class="footer-extra">{{ .Site.FooterExtra }}</span>{{ end }}
+      <div class="footer-stats" aria-label="站点统计">
+        <span title="今日访问"><i class="fa fa-eye"></i><b>{{ .TodayVisitors }}</b> 今日</span>
+        <span title="总访问"><i class="fa fa-line-chart"></i><b>{{ .TotalVisitors }}</b> 总访</span>
+        <span title="文章浏览"><i class="fa fa-book"></i><b>{{ .TotalArticleViews }}</b> 阅读</span>
+        {{ if .Site.SiteCreatedAt }}<span title="运行时间"><i class="fa fa-clock-o"></i>{{ siteUptime .SiteSeconds }}</span>{{ end }}
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span class="footer-powered">{{ if .Site.FooterText }}{{ .Site.FooterText }}{{ else }}Powered by Fool Blog · Go{{ end }}</span>
+      <div class="footer-links">
       {{ if .Site.ICPInfo }}
-      <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:var(--text-tertiary);font-size:12px;text-decoration:none">
+      <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">
         {{ .Site.ICPInfo }}
       </a>
       {{ end }}
       {{ if .Site.SecurityRecordInfo }}
-      <a href="http://www.beian.gov.cn/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">
-        <img src="/static/beian.png" alt="公安备案" style="height:28px;margin-right:4px">
-        <span style="color:var(--text-tertiary);font-size:12px">{{ .Site.SecurityRecordInfo }}</span>
+      <a href="http://www.beian.gov.cn/" target="_blank" rel="noopener">
+        <img src="/static/beian.png" alt="公安备案">
+        <span>{{ .Site.SecurityRecordInfo }}</span>
       </a>
       {{ end }}
-      {{ if .PrivacyArticleSlug }}<a href="/article/{{ .PrivacyArticleSlug }}" style="color:var(--text-tertiary);font-size:12px;text-decoration:none">隐私政策</a>{{ end }}
-      {{ if .TermsArticleSlug }}<a href="/article/{{ .TermsArticleSlug }}" style="color:var(--text-tertiary);font-size:12px;text-decoration:none">用户协议</a>{{ end }}
+      {{ if .PrivacyArticleSlug }}<a href="/article/{{ .PrivacyArticleSlug }}">隐私</a>{{ end }}
+      {{ if .TermsArticleSlug }}<a href="/article/{{ .TermsArticleSlug }}">条款</a>{{ end }}
+      </div>
     </div>
   </div>
 </footer>
-<script src="/static/app.js?v=21" defer></script>
+<script src="/static/app.js?v=40" defer></script>
 </body>
 </html>
 {{ end }}

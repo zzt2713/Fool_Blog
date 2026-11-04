@@ -12,13 +12,18 @@ function pgJump(form, last) {
 }
 
 function togglePwd(btn) {
-  var wrap = btn.closest('.input-eye-wrap');
+  // 兼容两种包裹层类名：旧版 .input-eye-wrap、新版 .np-input-wrap。
+  // 都找不到时退回到按钮的父元素，避免 closest 返回 null 导致点击无反应。
+  var wrap = btn.closest('.input-eye-wrap') || btn.closest('.np-input-wrap') || btn.parentElement;
+  if (!wrap) return;
   var input = wrap.querySelector('input');
+  if (!input) return;
   var isPwd = input.type === 'password';
   input.type = isPwd ? 'text' : 'password';
   btn.innerHTML = isPwd
     ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>'
     : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  btn.setAttribute('aria-label', isPwd ? '隐藏密码' : '显示密码');
 }
 
 function bindAuthTransition() {
@@ -115,6 +120,57 @@ document.addEventListener('DOMContentLoaded', function() {
     var icon = darkToggle ? darkToggle.querySelector('i') : null;
     if (!icon) return;
     icon.className = document.documentElement.classList.contains('dark') ? 'fa fa-sun-o' : 'fa fa-moon-o';
+  }
+
+  // 明/暗模式分段开关（导航栏）
+  var modeLight = document.getElementById('modeLight');
+  var modeDark = document.getElementById('modeDark');
+  if (modeLight && modeDark) {
+    // 暗黑状态由 head 内联脚本先行恢复，这里把选中项对齐到实际模式
+    var syncModeSwitch = function() {
+      modeDark.checked = document.documentElement.classList.contains('dark');
+      modeLight.checked = !modeDark.checked;
+    };
+    syncModeSwitch();
+    var onModeChange = function() {
+      var isDark = modeDark.checked;
+      document.documentElement.classList.toggle('dark', isDark);
+      localStorage.setItem('darkMode', isDark);
+      var wp = localStorage.getItem('wallpaper');
+      if (wp) applyWallpaper(wp);
+    };
+    modeLight.addEventListener('change', onModeChange);
+    modeDark.addEventListener('change', onModeChange);
+  }
+
+  // 文章详情页右下角的明暗切换按钮。
+  // 该页隐藏了顶部导航，没有分段开关，这里补一个等效入口：
+  // 走同一套逻辑（html.dark + localStorage.darkMode + 重刷壁纸），两边状态始终一致。
+  var themeBtn = document.getElementById('btn-theme');
+  if (themeBtn) {
+    var syncThemeBtn = function() {
+      var isDark = document.documentElement.classList.contains('dark');
+      themeBtn.innerHTML = '<i class="fa ' + (isDark ? 'fa-sun-o' : 'fa-moon-o') + '"></i>';
+      themeBtn.setAttribute('title', isDark ? '切换到亮色' : '切换到暗黑');
+      themeBtn.setAttribute('aria-label', isDark ? '切换到亮色' : '切换到暗黑');
+    };
+    themeBtn.addEventListener('click', function() {
+      var isDark = !document.documentElement.classList.contains('dark');
+      document.documentElement.classList.toggle('dark', isDark);
+      localStorage.setItem('darkMode', isDark);
+      // 与分段开关保持一致：暗色壁纸需要按新底色重新叠加遮罩
+      var wp = localStorage.getItem('wallpaper');
+      if (wp) applyWallpaper(wp);
+      // 同步顶部导航的分段开关（若本页存在）
+      var mDark = document.getElementById('modeDark');
+      var mLight = document.getElementById('modeLight');
+      if (mDark && mLight) {
+        mDark.checked = isDark;
+        mLight.checked = !isDark;
+      }
+      syncThemeBtn();
+    });
+    syncThemeBtn();
   }
 
   // 独立背景颜色选择器
@@ -262,17 +318,13 @@ document.addEventListener('DOMContentLoaded', function() {
       var rgb2 = hexToRgb(adjustLightness(primaryColor, 0.85));
       var rgb2Str = rgb2[0]+','+rgb2[1]+','+rgb2[2];
       style.textContent =
-        'html.dark body{background:' + color + ' !important}' +
-        'html.dark body::after{background:linear-gradient(180deg,' + color + 'cc,' + color + 'd9) !important}' +
-        'html.dark .site-header{background:rgba(0,0,0,0.4) !important}' +
-        'html.dark .card,html.dark .hero{background:rgba(255,255,255,0.06) !important}' +
-        'html.dark .card.narrow{background:rgba(255,255,255,0.08) !important}' +
-        'html.dark .article-item{background:rgba(255,255,255,0.05) !important}' +
-        'html.dark{--primary:' + primaryColor + ' !important;--primary-light:' + adjustLightness(primaryColor, 0.85) + ' !important;--primary-dark:' + adjustDarkness(primaryColor, 0.85) + ' !important;--primary-rgb:' + rgbStr + ' !important;--primary-light-rgb:' + rgb2Str + ' !important;}';
+        'html.dark body{background-color:' + color + ' !important}' +
+        'html.dark body::after{background:linear-gradient(180deg,' + color + '59,' + color + '8c) !important}' +
+        'html.dark{--primary:' + primaryColor + ' !important;--primary-light:' + adjustLightness(primaryColor, 0.72) + ' !important;--primary-dark:' + adjustDarkness(primaryColor, 0.78) + ' !important;--primary-rgb:' + rgbStr + ' !important;--primary-light-rgb:' + rgb2Str + ' !important;}';
     } else {
       style.textContent =
-        'html:not(.dark) body{background:' + color + ' !important}' +
-        'html:not(.dark) body::after{background:linear-gradient(180deg,' + color + 'cc,' + color + 'd9) !important}';
+        'html:not(.dark) body{background-color:' + color + ' !important}' +
+        'html:not(.dark) body::after{background:linear-gradient(180deg,' + color + '7a,' + color + 'ad) !important}';
     }
   }
 
@@ -315,30 +367,44 @@ document.addEventListener('DOMContentLoaded', function() {
   }  // 壁纸功能
   var wpApi = (typeof WALLPAPER_CONFIG !== 'undefined' && WALLPAPER_CONFIG.api) ? WALLPAPER_CONFIG.api : '';
   var wpEnabled = (typeof WALLPAPER_CONFIG !== 'undefined') ? WALLPAPER_CONFIG.enabled : false;
+  // 主源：同源接口解析 uapis 随机图 302 落地的直链（上游无 CORS，浏览器读不到 Location），
+  // 按设备区分电脑（pc）/手机（mb）
+  var wpPrimary = '/api/wallpaper?device=' +
+    (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ? 'mb' : 'pc');
 
   // 判断是否为直接图片链接
   function isDirectImage(url) {
     return /\.(jpg|jpeg|png|gif|webp|bmp)(\?.*)?$/i.test(url);
   }
 
-  // 加载壁纸（支持 API 和直接链接）
-  function loadWallpaper(source) {
-    if (isDirectImage(source)) {
-      // 直接图片链接
-      localStorage.setItem('wallpaper', source);
-      applyWallpaper(source);
-      return Promise.resolve(source);
-    } else {
-      // API 接口
-      return fetch(source)
-        .then(function(r) { var u = r.url; return r.blob().then(function(){ return u; }); })
-        .then(function(url) { localStorage.setItem('wallpaper', url); applyWallpaper(url); return url; });
-    }
+  function saveAndApply(url) {
+    localStorage.setItem('wallpaper', url);
+    // 用户重新设置了壁纸，撤销「已关闭」状态
+    localStorage.removeItem('wallpaperOff');
+    applyWallpaper(url);
+    return url;
   }
 
-  // 首次访问自动加载壁纸
-  if (wpEnabled && wpApi && !localStorage.getItem('wallpaper')) {
-    loadWallpaper(wpApi).catch(function(){});
+  // 主源：接口返回 {data:{url}}，url 是上游 302 落地的壁纸直链（如 uapis.cn/assets/...jpg）。
+  // 只存这个直链，浏览器直连 CDN 加载图片（资产自带 7 天浏览器缓存），字节不过本站服务器
+  function refreshWallpaper() {
+    return fetch(wpPrimary).then(function(r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function(d) {
+      var u = d && d.data && d.data.url;
+      if (!u) throw new Error('wallpaper api no url');
+      return saveAndApply(u);
+    });
+  }
+
+  // 首次访问自动加载壁纸。
+  // wallpaperOff 标记：用户主动清空过壁纸，之后不再自动拉取，
+  // 否则清空只是删掉 wallpaper，下次进页面又会被当成「首次访问」重新随机。
+  // 旧版本存过 /api/wallpaper 形式的 URL（该接口现在返回 JSON 而非图片），自动重新解析成直链
+  var wpStored = localStorage.getItem('wallpaper');
+  if (wpEnabled && wpApi && (!wpStored || wpStored.indexOf('/api/wallpaper') === 0) && !localStorage.getItem('wallpaperOff')) {
+    refreshWallpaper().catch(function(){});
   }
 
   // 换壁纸
@@ -353,27 +419,171 @@ document.addEventListener('DOMContentLoaded', function() {
       } else {
         wpBtn.addEventListener('click', function() {
           wpBtn.querySelector('i').className = 'fa fa-spinner fa-spin';
-          loadWallpaper(wpApi)
-            .then(function() { wpBtn.querySelector('i').className = 'fa fa-picture-o'; })
-            .catch(function() { wpBtn.querySelector('i').className = 'fa fa-picture-o'; });
+          refreshWallpaper()
+            .then(function() {
+              wpBtn.querySelector('i').className = 'fa fa-picture-o';
+              showToast('壁纸已切换', 'success');
+            })
+            .catch(function() {
+              wpBtn.querySelector('i').className = 'fa fa-picture-o';
+              showToast('壁纸加载失败，请稍后重试', 'error');
+            });
         });
       }
     }
   }
 
-  // 移动端菜单
+  // 上传本地背景（仅保存在自己浏览器，不影响他人看到的背景）
+  var wpUploadBtn = document.getElementById('wpUpload');
+  var wpUploadInput = document.getElementById('wpUploadInput');
+  if (wpUploadBtn && wpUploadInput) {
+    wpUploadBtn.addEventListener('click', function() { wpUploadInput.click(); });
+    wpUploadInput.addEventListener('change', function() {
+      var file = wpUploadInput.files && wpUploadInput.files[0];
+      wpUploadInput.value = '';
+      if (!file) return;
+      if (!/^image\//.test(file.type)) { showToast('请选择图片文件', 'error'); return; }
+      wpUploadBtn.querySelector('i').className = 'fa fa-spinner fa-spin';
+      compressImage(file)
+        .then(function(dataURL) {
+          wpUploadBtn.querySelector('i').className = 'fa fa-upload';
+          if (dataURL.length > 4.5 * 1024 * 1024) {
+            showToast('图片压缩后仍过大，请换小一点的图', 'error');
+            return;
+          }
+          try {
+            localStorage.setItem('wallpaper', dataURL);
+            // 用户主动上传壁纸，撤销「已关闭」状态
+            localStorage.removeItem('wallpaperOff');
+          } catch (e) {
+            showToast('浏览器存储空间不足，无法设置背景', 'error');
+            return;
+          }
+          applyWallpaper(dataURL);
+          showToast('背景已设置（仅本浏览器可见）', 'success');
+        })
+        .catch(function() {
+          wpUploadBtn.querySelector('i').className = 'fa fa-upload';
+          showToast('图片处理失败', 'error');
+        });
+    });
+  }
+
+  // 清除自定义背景（恢复默认）
+  var wpClearBtn = document.getElementById('wpClear');
+  if (wpClearBtn) {
+    wpClearBtn.addEventListener('click', function() {
+      localStorage.removeItem('wallpaper');
+      // 记录「用户已关闭壁纸」，阻止下次进页面时自动重新随机
+      localStorage.setItem('wallpaperOff', '1');
+      clearWallpaper();
+      showToast('已恢复默认背景', 'success');
+    });
+  }
+
+  // 压缩图片：最长边 2200px、JPEG 0.82，优先用 createImageBitmap 处理 EXIF 方向
+  function compressImage(file) {
+    return loadImageForWallpaper(file).then(function(img) {
+      var maxSide = 2200;
+      var w = img.width, h = img.height;
+      var scale = Math.min(1, maxSide / Math.max(w, h));
+      var cw = Math.round(w * scale), ch = Math.round(h * scale);
+      var canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(img, 0, 0, cw, ch);
+      if (img.close) img.close();
+      return canvas.toDataURL('image/jpeg', 0.82);
+    });
+  }
+
+  function loadImageForWallpaper(file) {
+    if (window.createImageBitmap) {
+      return createImageBitmap(file, { imageOrientation: 'from-image' })
+        .catch(function() { return loadViaImg(file); });
+    }
+    return loadViaImg(file);
+  }
+
+  function loadViaImg(file) {
+    return new Promise(function(resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function() { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function() { URL.revokeObjectURL(url); reject(new Error('image decode failed')); };
+      img.src = url;
+    });
+  }
+
+  function clearWallpaper() {
+    var b = document.body;
+    if (!b) return;
+    var st = document.getElementById('wp-bg');
+    if (st) st.textContent = '';
+    b.classList.remove('has-wallpaper');
+    b.removeAttribute('data-wallpaper');
+  }
+
+  // 玻璃浮条：滚动后加深阴影，让浮条与内容分层更清楚
+  // at-top：处于页面顶部时配合「开着壁纸」切透明叠图态（navtop.css），滚离即恢复玻璃
+  var gnavWrap = document.querySelector('.gnav-wrap');
+  if (gnavWrap) {
+    var syncGnav = function() {
+      var y = window.pageYOffset || 0;
+      gnavWrap.classList.toggle('scrolled', y > 6);
+      gnavWrap.classList.toggle('at-top', y < 40);
+    };
+    window.addEventListener('scroll', syncGnav, { passive: true });
+    syncGnav();
+  }
+
+  // 移动端「更多」菜单：展开顶部 .nav-links 工具浮层
   var menuBtn = document.getElementById('menuToggle');
   var navLinks = document.querySelector('.nav-links');
   if (menuBtn && navLinks) {
-    menuBtn.addEventListener('click', function() {
-      navLinks.classList.toggle('open');
+    var setOpen = function(open) {
+      navLinks.classList.toggle('open', open);
+      menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    menuBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      setOpen(!navLinks.classList.contains('open'));
     });
     var links = navLinks.querySelectorAll('a');
     for (var i = 0; i < links.length; i++) {
       links[i].addEventListener('click', function() {
-        navLinks.classList.remove('open');
+        setOpen(false);
       });
     }
+    document.addEventListener('click', function(e) {
+      if (!navLinks.contains(e.target) && !menuBtn.contains(e.target)) {
+        setOpen(false);
+      }
+    });
+    // 浮层贴顶部而非 Dock，滚出视口后自动收起
+    window.addEventListener('resize', function() {
+      if (window.innerWidth > 980) setOpen(false);
+    });
+  }
+
+  // 导航搜索（常驻区，通知左侧）：点击图标聚焦展开，回车跳 /search{Suffix}?q=关键词
+  var navSearchInput = document.getElementById('navSearchInput');
+  var navSearchBtn = document.getElementById('navSearchBtn');
+  if (navSearchInput && navSearchBtn) {
+    navSearchBtn.addEventListener('click', function() { navSearchInput.focus(); });
+    navSearchInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        var q = navSearchInput.value.trim();
+        if (q) {
+          var box = navSearchInput.closest('.nav-search');
+          var base = box ? (box.getAttribute('data-search-url') || '/search') : '/search';
+          location.href = base + '?q=' + encodeURIComponent(q);
+        }
+      }
+    });
   }
 
   // 点赞
@@ -385,17 +595,21 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(function(r) { return r.json(); })
         .then(function(data) {
           if (data.code === 0) {
-            var countEl = document.getElementById('like-count');
-            if (countEl && data.data && data.data.like_count != null) {
-              countEl.textContent = data.data.like_count;
-            }
-            likeBtn.innerHTML = '已赞 <span id="like-count">' + (data.data ? data.data.like_count : '') + '</span>';
+            likeBtn.classList.remove('like-animate');
+            void likeBtn.offsetWidth;
+            likeBtn.classList.add('like-animate');
+            var count = data.data ? data.data.like_count : 0;
+            likeBtn.innerHTML = '已赞 <span id="like-count">' + count + '</span>';
+            var statEl = document.getElementById('like-count-stat');
+            if (statEl) statEl.textContent = count;
             likeBtn.disabled = true;
             showToast('点赞成功', 'success');
+            setTimeout(function() { likeBtn.classList.remove('like-animate'); }, 500);
           } else if (data.code === 401) {
             showToast('请先登录', 'warning');
           } else if (data.code === 1) {
-            likeBtn.innerHTML = '已赞 <span id="like-count">' + (data.data ? data.data.like_count : '') + '</span>';
+            var count2 = data.data ? data.data.like_count : 0;
+            likeBtn.innerHTML = '已赞 <span id="like-count">' + count2 + '</span>';
             likeBtn.disabled = true;
           }
         })
@@ -425,9 +639,9 @@ document.addEventListener('DOMContentLoaded', function() {
     },true);
   })();
 
-  // 当前导航高亮
+  // 当前导航高亮：顶栏浮条的 .gnav-links，以及窄屏浮层里的 .nav-links-pages
   var path = location.pathname;
-  var navItems = document.querySelectorAll('.nav-links > a');
+  var navItems = document.querySelectorAll('.gnav-links > a, .nav-links-pages > a');
   for (var i = 0; i < navItems.length; i++) {
     var a = navItems[i];
     var href = a.getAttribute('href');
@@ -438,4 +652,146 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   }
 
+  // 贡献热力图
+  var contribSection = document.querySelector('.contrib-section');
+  if (contribSection && contribSection.dataset.url) {
+    fetch(contribSection.dataset.url)
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (res.code === 0) { _contribData = res.data; contribRender(res.data); }
+      })
+      .catch(function() {});
+  }
+
 });
+
+var _srcDesc = {
+  login: '登录', register: '注册', comment: '发表评论', guestbook: '留言',
+  article: '发布文章', like_received: '评论被点赞', comment_received: '文章被评论',
+  article_liked: '文章被点赞', checkin: '签到', read_article: '阅读文章',
+  article_shared: '分享文章', checkin_streak_3: '连签3天', checkin_streak_7: '连签7天',
+  checkin_streak_14: '连签14天', checkin_streak_30: '连签30天',
+  profile_avatar: '设置头像', profile_nickname: '设置昵称', profile_bio: '填写简介',
+  favorite_article: '收藏文章', favorite_author: '文章被收藏',
+  admin_grant: '官方赠送', visitor: '每日访问'
+};
+
+function _fmtDate(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+var _contribMonths = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+var _contribData = null;   // 保存最近一次数据，窗口尺寸变化时重渲染
+
+function _contribThousands(n) {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function contribRender(data) {
+  var grid = document.getElementById('contrib-grid');
+  var monthsEl = document.getElementById('contrib-months');
+  if (!grid || !data) return;
+  var counts = data.counts || {};
+  var breakdown = data.breakdown || {};
+
+  // level thresholds: quartiles of nonzero counts
+  var nonzero = Object.keys(counts).map(function(k) { return counts[k]; }).sort(function(a, b) { return a - b; });
+  function quart(p) { return nonzero.length ? nonzero[Math.min(nonzero.length - 1, Math.floor(nonzero.length * p))] : 1; }
+  var q1 = quart(0.25), q2 = quart(0.5), q3 = quart(0.75);
+  function levelOf(v) {
+    if (v <= 0) return 0;
+    if (v <= q1) return 1;
+    if (v <= q2) return 2;
+    if (v <= q3) return 3;
+    return 4;
+  }
+
+  var days = data.days || 365;
+  var today = new Date();
+  today = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+  /* ---- 尺寸 ----
+     格子基准 10px（GitHub 同款），容器放不下时按可用宽度等比缩到 6px；
+     仍放不下则由 .contrib-gh 的 overflow-x 横向滚动。 */
+  var section = grid.closest('.contrib-section');
+  var host = section && section.parentElement;
+  var avail = host ? host.clientWidth - 48 : 0;   // 48 = 卡片左右内边距
+  var gap = 3;   // 与 app.css 的 --gap 一致
+  var weeks = Math.ceil(days / 7);
+  var cs = 10;
+  if (avail > 0) {
+    cs = Math.max(6, Math.min(10, (avail - 32 - (weeks - 1) * gap) / weeks));   // 32 = 星期列宽 + 间距
+  }
+  if (section) section.style.setProperty('--cs', cs + 'px');
+
+  var start = new Date(data.start + 'T00:00:00');
+
+  // align to Sunday
+  var cur = new Date(start.getTime());
+  cur.setDate(cur.getDate() - cur.getDay());
+
+  grid.innerHTML = '';
+  monthsEl.innerHTML = '';
+
+  /* ---- 月份标签（中文 + 防重叠）----
+     每个标签挂在其起始周的列上（grid-column 显式定位）；
+     与上一标签列距不足 3 列时整月跳过 —— 月中起始也不会叠字 */
+  var lastMonth = -1, lastYear = -1, lastLabelCol = -99, week = 0;
+
+  while (cur <= today) {
+    if (cur.getDay() === 0) {
+      var mspan = document.createElement('span');
+      mspan.style.gridColumn = (week + 1);
+      if ((cur.getMonth() !== lastMonth || cur.getFullYear() !== lastYear) &&
+          (week - lastLabelCol >= 3 || lastLabelCol < 0)) {
+        mspan.textContent = _contribMonths[cur.getMonth()];
+        lastMonth = cur.getMonth(); lastYear = cur.getFullYear(); lastLabelCol = week;
+      }
+      monthsEl.appendChild(mspan);
+      week++;
+    }
+    var cell = document.createElement('span');
+    cell.className = 'contrib-cell';
+    var ds = _fmtDate(cur);
+    var v = counts[ds] || 0;
+    if (v > 0) {
+      cell.setAttribute('data-level', levelOf(v));
+      var parts = [];
+      var bk = breakdown[ds] || {};
+      Object.keys(bk).forEach(function(s) {
+        parts.push((_srcDesc[s] || s) + ' ×' + bk[s]);
+      });
+      cell.title = ds + ' · ' + v + ' 次' + (parts.length ? '：' + parts.join('，') : '');
+    } else if (cur < start) {
+      cell.classList.add('is-empty');
+    }
+    grid.appendChild(cell);
+    cur.setDate(cur.getDate() + 1);
+  }
+
+  // pad last week to 7 rows (grid-auto-flow column requires full rows)
+  var remainder = grid.children.length % 7;
+  if (remainder !== 0) {
+    for (var i = remainder; i < 7; i++) {
+      var pad = document.createElement('span');
+      pad.className = 'contrib-cell is-empty';
+      grid.appendChild(pad);
+    }
+  }
+
+  var totalEl = document.getElementById('contrib-total');
+  if (totalEl) {
+    totalEl.innerHTML = '过去一年共 <b>' + _contribThousands(data.total || 0) + '</b> 次活动';
+  }
+}
+
+/* 窗口尺寸变化：防抖后按新宽度重渲染（缩窗/格子缩放跟随） */
+(function(){
+  var t = null;
+  window.addEventListener('resize', function() {
+    if (t) clearTimeout(t);
+    t = setTimeout(function() {
+      if (_contribData) contribRender(_contribData);
+    }, 200);
+  });
+})();

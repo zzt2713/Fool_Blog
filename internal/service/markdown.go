@@ -2,15 +2,27 @@ package service
 
 import (
 	"bytes"
+	"image"
+	"os"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
+	"unicode"
 
 	chromahtml "github.com/alecthomas/chroma/v2/formatters/html"
 	"github.com/yuin/goldmark"
 	highlighting "github.com/yuin/goldmark-highlighting/v2"
+	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer/html"
+
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
+
+	_ "golang.org/x/image/webp"
 )
 
 // FixImageURLs 将文章中的绝对图片链接转换为相对路径
@@ -31,6 +43,77 @@ func FixImageURLs(content string) string {
 var md goldmark.Markdown
 var fencedLangRe = regexp.MustCompile(`(?m)^` + "```" + `(\w+)`)
 
+// customHeadingIDs 实现 goldmark 的 parser.IDs 接口，替换默认的锚点生成逻辑。
+// 默认实现（goldmark 内置）有两个问题：
+//  1. 中文标题会被剥成空串，全部塌缩为 heading / heading-1 / heading-2 …，
+//     目录锚点失去语义，且跨文章不稳定；
+//  2. 「## Comments」这类标题会生成 id="comments"，与页面固有的 #comments、
+//     #ai-review 等元素撞车，使 getElementById 取到正文标题，评论与 AI 点评的 JS 失效。
+//
+// 本实现：保留中日韩文字生成可读锚点、统一加 h- 前缀、并主动避开页面保留 id。
+type customHeadingIDs struct {
+	used map[string]bool
+}
+
+const headingIDPrefix = "h-"
+
+// reservedHeadingIDs：模板里已占用的 id，正文锚点必须避开（否则同 id 重复）
+var reservedHeadingIDs = map[string]bool{
+	"comments": true, "ai-review": true, "article-toc": true,
+	"toc-toggle-btn": true, "mobile-toc-dropdown": true,
+	"like-count": true, "fav-btn": true, "sub-btn": true,
+	"qr-modal": true, "emoji-picker": true, "float-actions": true,
+	"btn-top": true, "progress-bar": true, "site-days": true,
+	"hero-typed": true, "menuToggle": true, "colorPickerToggle": true,
+	"wpUpload": true, "wpRefresh": true, "darkToggle": true,
+}
+
+func newCustomHeadingIDs() *customHeadingIDs {
+	return &customHeadingIDs{used: map[string]bool{}}
+}
+
+// slugifyHeading 由标题原文生成锚点片段，保留中日韩文字与字母数字。
+func slugifyHeading(text string) string {
+	var b strings.Builder
+	prevDash := false
+	for _, r := range text {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			b.WriteRune(unicode.ToLower(r))
+			prevDash = false
+		case r == ' ' || r == '-' || r == '_' || r == '/' || r == '.' ||
+			r == '、' || r == '，' || r == ',':
+			if !prevDash && b.Len() > 0 {
+				b.WriteByte('-')
+				prevDash = true
+			}
+		}
+		// 其余标点（含全角）直接丢弃
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+func (c *customHeadingIDs) Generate(value []byte, kind ast.NodeKind) []byte {
+	base := headingIDPrefix + slugifyHeading(string(value))
+	if base == headingIDPrefix {
+		base = headingIDPrefix + "section"
+	}
+	if reservedHeadingIDs[strings.TrimPrefix(base, headingIDPrefix)] {
+		base += "-sec"
+	}
+	id := base
+	for i := 2; c.used[id]; i++ {
+		id = base + "-" + strconv.Itoa(i)
+	}
+	c.used[id] = true
+	return []byte(id)
+}
+
+// Put 登记模板显式指定的 id（标题后跟 {#custom-id} 语法时用到）
+func (c *customHeadingIDs) Put(value []byte) {
+	c.used[string(value)] = true
+}
+
 func init() {
 	md = goldmark.New(
 		goldmark.WithExtensions(
@@ -48,14 +131,20 @@ func init() {
 				),
 			),
 		),
-		goldmark.WithParserOptions(parser.WithAutoHeadingID()),
+		goldmark.WithParserOptions(
+			parser.WithAutoHeadingID(),
+			parser.WithHeadingAttribute(),
+		),
 		goldmark.WithRendererOptions(html.WithUnsafe()),
 	)
 }
 
 func RenderMarkdown(src string) (string, error) {
 	var buf bytes.Buffer
-	if err := md.Convert([]byte(src), &buf); err != nil {
+	// 每次渲染都用新的 id 集合，保证同一篇文章内锚点唯一，
+	// 且不会因跨请求复用而把编号一直往后累加。
+	ctx := parser.NewContext(parser.WithIDs(newCustomHeadingIDs()))
+	if err := md.Convert([]byte(src), &buf, parser.WithContext(ctx)); err != nil {
 		return "", err
 	}
 	html := buf.String()
@@ -79,10 +168,77 @@ func RenderMarkdown(src string) (string, error) {
 		html = sb.String()
 	}
 
-	// 自动修复图片链接，避免 HTTPS 混合内容问题
+// 自动修复图片链接，避免 HTTPS 混合内容问题
 	html = FixImageURLs(html)
 
+	// 正文图片补懒加载与固有宽高，避免整页图片同时下载、加载后跳版
+	html = addImageAttrs(html)
+
 	return html, nil
+}
+
+// 匹配渲染结果里的 <img ...>，只处理还没有 loading 属性的（避免重复注入）
+var imgTagRe = regexp.MustCompile(`<img\b[^>]*>`)
+
+// 已在 <img> 上的 loading 属性
+var loadingAttrRe = regexp.MustCompile(`\bloading\s*=`)
+
+func addImageAttrs(renderedHTML string) string {
+	return imgTagRe.ReplaceAllStringFunc(renderedHTML, func(tag string) string {
+		if loadingAttrRe.MatchString(tag) {
+			return tag
+		}
+		var sb strings.Builder
+		// 在 <img 后面插入属性，保留原有 src/alt 顺序
+		sb.WriteString(`<img loading="lazy" decoding="async"`)
+		rest := tag[len("<img"):]
+
+		// 有 src 才值得读宽高；读出来按固有比例写 width/height，
+		// CSS 的 max-width:100%;height:auto 仍会让它等比缩放到容器内。
+		if src := imgSrcRe.FindStringSubmatch(tag); src != nil && src[1] != "" {
+			if w, h := imageIntrinsicSize(src[1]); w > 0 && h > 0 {
+				sb.WriteString(` width="`)
+				sb.WriteString(strconv.Itoa(w))
+				sb.WriteString(`" height="`)
+				sb.WriteString(strconv.Itoa(h))
+				sb.WriteString(`"`)
+			}
+		}
+		sb.WriteString(rest)
+		return sb.String()
+	})
+}
+
+var imgSrcRe = regexp.MustCompile(`\bsrc\s*=\s*"([^"]*)"`)
+
+// imageSizeCache 缓存 URL → 宽高，渲染同一篇文章时不必反复读同一个文件
+var imageSizeCache sync.Map
+
+// imageIntrinsicSize 读本地图片头拿固有宽高。外部链接、读取失败都返回 0,0，
+// 此时只加 loading/decoding 不写尺寸（宁可少写，不写错的宽高比）。
+func imageIntrinsicSize(src string) (int, int) {
+	if !strings.HasPrefix(src, "/uploads/") {
+		return 0, 0
+	}
+	if v, ok := imageSizeCache.Load(src); ok {
+		s := v.([2]int)
+		return s[0], s[1]
+	}
+	w, h := 0, 0
+	// 去掉可能的查询串，转成相对工作目录的文件路径
+	path := strings.TrimPrefix(strings.SplitN(src, "?", 2)[0], "/")
+	if f, err := os.Open(filepathFromSlash(path)); err == nil {
+		if cfg, _, err := image.DecodeConfig(f); err == nil {
+			w, h = cfg.Width, cfg.Height
+		}
+		f.Close()
+	}
+	imageSizeCache.Store(src, [2]int{w, h})
+	return w, h
+}
+
+func filepathFromSlash(p string) string {
+	return strings.ReplaceAll(p, "/", string(os.PathSeparator))
 }
 
 type TOCItem struct {

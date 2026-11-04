@@ -44,7 +44,7 @@
         {{ if .Summary }}<p class="summary">{{ .Summary }}</p>{{ end }}
       </div>
       {{ $cover := .Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
-      {{ if $cover }}<a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}" class="article-item-cover"><img src="{{ $cover }}" alt="{{ .Title }}" loading="lazy"></a>{{ end }}
+      {{ if $cover }}<a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}" class="article-item-cover"><img src="{{ $cover }}" alt="{{ .Title }}" loading="lazy" {{ if .CoverPos }}style="object-position:{{ .CoverPos }}"{{ end }}></a>{{ end }}
     </li>
   {{ end }}
   </ul>
@@ -73,7 +73,7 @@
         {{ if .Summary }}<p class="summary">{{ .Summary }}</p>{{ end }}
       </div>
       {{ $cover := .Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
-      {{ if $cover }}<a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}" class="article-item-cover"><img src="{{ $cover }}" alt="{{ .Title }}" loading="lazy"></a>{{ end }}
+      {{ if $cover }}<a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}" class="article-item-cover"><img src="{{ $cover }}" alt="{{ .Title }}" loading="lazy" {{ if .CoverPos }}style="object-position:{{ .CoverPos }}"{{ end }}></a>{{ end }}
     </li>
   {{ end }}
   </ul>
@@ -144,6 +144,21 @@
 {{ end }}
 
 </div>
+
+<style>
+.switch-home-v2 {
+  position: fixed; right: 22px; bottom: 26px; z-index: 900;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 10px 18px; border-radius: 999px;
+  background: #1f2937; color: #f9fafb;
+  font-size: 13.5px; text-decoration: none; letter-spacing: .04em;
+  box-shadow: 0 4px 14px rgba(0,0,0,.22);
+  transition: background .15s, transform .15s;
+}
+.switch-home-v2:hover { background: var(--primary); color: #fff; transform: translateY(-1px); }
+html.dark .switch-home-v2 { background: #4b5563; }
+</style>
+<a class="switch-home-v2" href="/"><i class="fa fa-compass"></i> 切换新版</a>
 
 {{ template "foot" . }}
 <script>

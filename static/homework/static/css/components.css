@@ -1,0 +1,569 @@
+/* ==========================================================================
+   个人作品集 —— 组件样式表（全站共用）
+   内容：顶部导航（含二级下拉菜单）/ 轮播图 / 移动端菜单
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. 顶部导航
+   -------------------------------------------------------------------------- */
+.header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 100;
+  /* 初始透明，靠 .is-scrolled 切换成毛玻璃底 */
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  transition: background 0.35s var(--ease), border-color 0.35s var(--ease),
+              backdrop-filter 0.35s var(--ease);
+}
+
+.header.is-scrolled {
+  background: rgba(13, 17, 23, 0.82);
+  border-bottom-color: var(--border-soft);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.header__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 72px;
+}
+
+/* 站名 / Logo */
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.logo:hover {
+  color: var(--text);
+}
+
+.logo__mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, var(--accent), var(--violet));
+  color: #06211d;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.logo__dot {
+  color: var(--accent);
+}
+
+/* 主导航 */
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nav__item {
+  position: relative;
+}
+
+.nav__link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  transition: color 0.25s var(--ease), background 0.25s var(--ease);
+}
+
+.nav__link:hover,
+.nav__item.is-active > .nav__link {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* 当前页高亮：文字变主色 + 底部一条短线 */
+.nav__item.is-active > .nav__link {
+  color: var(--accent);
+}
+
+/* 下拉小箭头 */
+.nav__caret {
+  font-size: 0.62rem;
+  opacity: 0.7;
+  transition: transform 0.28s var(--ease);
+}
+
+.nav__item:hover .nav__caret {
+  transform: rotate(180deg);
+}
+
+/* --------------------------------------------------------------------------
+   2. 二级导航（下拉子菜单）
+   纯 CSS 实现：靠父元素 :hover / :focus-within 控制显示，不使用 JS
+   -------------------------------------------------------------------------- */
+.subnav {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  min-width: 190px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+  /* 默认隐藏：透明 + 上移 8px，不可见也不可点 */
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -8px);
+  transition: opacity 0.26s var(--ease), transform 0.26s var(--ease),
+              visibility 0.26s var(--ease);
+}
+
+/* 悬停或键盘聚焦到子项时展开 */
+.nav__item:hover > .subnav,
+.nav__item:focus-within > .subnav {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+/* 鼠标移入父项和子菜单之间的空隙时，用一个透明伪元素接住，防止菜单闪退 */
+.nav__item--has-subnav::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: 12px;
+}
+
+.subnav__link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  transition: color 0.2s var(--ease), background 0.2s var(--ease);
+}
+
+.subnav__link i {
+  width: 16px;
+  color: var(--text-faint);
+  font-size: 0.85rem;
+  text-align: center;
+  transition: color 0.2s var(--ease);
+}
+
+.subnav__link:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.subnav__link:hover i {
+  color: var(--accent);
+}
+
+/* 导航右侧按钮组 */
+.nav__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 移动端汉堡按钮，桌面端隐藏 */
+.nav-toggle {
+  display: none;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 17px;
+}
+
+/* --------------------------------------------------------------------------
+   3. 轮播图
+   -------------------------------------------------------------------------- */
+.carousel {
+  position: relative;
+  /* 用 grid 把三屏叠在同一个格子里：
+     各屏都能参与高度计算（内容多也不会被裁掉），同时还能做淡入淡出 */
+  display: grid;
+  /* 高度要留够，fixed 导航（72px）会压在上面，靠内容垂直居中躲开它 */
+  min-height: clamp(600px, 80vh, 780px);
+  overflow: hidden;
+  background: var(--bg-elev);
+}
+
+/* 每一屏：三屏共用同一格 -> 互相叠放 */
+.carousel__slide {
+  position: relative;
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  /* 未激活：完全透明，且不接收鼠标事件 */
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.8s var(--ease), visibility 0.8s var(--ease);
+}
+
+.carousel__slide.is-active {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* 每屏的背景色由 CSS 变量控制：不同作品用不同渐变色，但都落在同一色板里 */
+.carousel__bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(900px 480px at 78% 18%, var(--slide-glow, rgba(45, 212, 191, 0.22)), transparent 62%),
+    radial-gradient(700px 420px at 12% 82%, var(--slide-glow-2, rgba(124, 140, 248, 0.16)), transparent 60%),
+    linear-gradient(180deg, #0d1117 0%, #10161e 100%);
+}
+
+/* 背景上的网格纹理，让纯色底不显得空 */
+.carousel__grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 64px 64px;
+  /* 顶部渐隐，避免纹理盖到导航 */
+  mask-image: radial-gradient(circle at 50% 40%, #000 30%, transparent 78%);
+  -webkit-mask-image: radial-gradient(circle at 50% 40%, #000 30%, transparent 78%);
+}
+
+.carousel__inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  align-items: center;
+  gap: 56px;
+  width: 100%;
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* 文字区 */
+.carousel__tag {
+  display: inline-block;
+  padding: 5px 12px;
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.carousel__title {
+  margin-top: 20px;
+  font-size: var(--fs-3xl);
+  line-height: 1.15;
+}
+
+.carousel__text {
+  margin-top: 18px;
+  max-width: 460px;
+  color: var(--text-dim);
+  font-size: var(--fs-lg);
+}
+
+.carousel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 32px;
+}
+
+/* 右侧视觉区：一个渐变色方块 + 浮动装饰点 */
+.carousel__visual {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background:
+    linear-gradient(140deg, var(--slide-accent, #2dd4bf) 0%, transparent 58%),
+    var(--bg-elev-2);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+/* 视觉块中央的大图标 */
+.carousel__visual i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 5rem;
+  opacity: 0.9;
+}
+
+/* 视觉块上的斜线纹理 */
+.carousel__visual::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.07) 0 1px,
+    transparent 1px 14px
+  );
+}
+
+/* 滑动时文字做一个轻微上浮，增强「切换感」 */
+.carousel__slide.is-active .carousel__copy {
+  animation: slideUp 0.85s var(--ease) both;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 左右箭头 */
+.carousel__arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: rgba(13, 17, 23, 0.6);
+  color: var(--text-dim);
+  font-size: 15px;
+  transition: all 0.25s var(--ease);
+  z-index: 5;
+}
+
+.carousel__arrow:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.carousel__arrow--prev {
+  left: 24px;
+}
+
+.carousel__arrow--next {
+  right: 24px;
+}
+
+/* 底部圆点指示器 */
+.carousel__dots {
+  position: absolute;
+  bottom: 30px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  z-index: 5;
+}
+
+.carousel__dot {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.24);
+  transition: all 0.3s var(--ease);
+}
+
+.carousel__dot:hover {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+/* 激活的圆点拉长成胶囊 */
+.carousel__dot.is-active {
+  width: 26px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+/* 底部进度条：长度随自动播放推进 */
+.carousel__progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  z-index: 5;
+}
+
+.carousel__progress span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+}
+
+/* 自动播放时用动画把宽度从 0 拉到 100%，时长与 JS 的间隔一致 */
+.carousel__progress.is-running span {
+  animation: progressBar 5s linear forwards;
+}
+
+@keyframes progressBar {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   4. 响应式
+   -------------------------------------------------------------------------- */
+@media (max-width: 900px) {
+  /* 移动端：导航变成抽屉面板，默认收起 */
+  .nav {
+    position: fixed;
+    top: 72px;
+    left: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    width: 100%;
+    max-height: 0;
+    padding: 0 18px;
+    overflow: hidden;
+    background: var(--bg-elev);
+    border-bottom: 1px solid transparent;
+    transition: max-height 0.4s var(--ease), padding 0.4s var(--ease),
+                border-color 0.4s var(--ease);
+  }
+
+  .nav.is-open {
+    max-height: calc(100vh - 72px);
+    padding: 12px 18px 20px;
+    overflow-y: auto;
+    border-bottom-color: var(--border-soft);
+  }
+
+  .nav__link {
+    justify-content: space-between;
+    padding: 13px 12px;
+    font-size: var(--fs-base);
+  }
+
+  /* 移动端下拉改为常驻展开（点击父项不再需要悬停） */
+  .subnav {
+    position: static;
+    min-width: 0;
+    padding: 0 0 6px 14px;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    display: none;
+  }
+
+  .nav__item:hover > .subnav,
+  .nav__item:focus-within > .subnav {
+    transform: none;
+  }
+
+  /* 移动端由 JS 给父项加 .is-open 控制展开 */
+  .nav__item.is-open > .subnav {
+    display: block;
+  }
+
+  .nav__item--has-subnav::after {
+    display: none;
+  }
+
+  .nav-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* 移动端隐藏导航右侧的按钮，避免拥挤 */
+  .nav__actions .btn {
+    display: none;
+  }
+
+  .carousel {
+    height: auto;
+    min-height: 0;
+  }
+
+  .carousel__inner {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding: 104px 18px 76px;
+  }
+
+  /* 手机上把视觉块放到文字下面，并压一压高度 */
+  .carousel__visual {
+    aspect-ratio: 16 / 9;
+    order: 2;
+  }
+
+  .carousel__copy {
+    order: 1;
+  }
+
+  .carousel__visual i {
+    font-size: 3.2rem;
+  }
+
+  .carousel__arrow {
+    display: none;
+  }
+
+  .carousel__dots {
+    bottom: 22px;
+  }
+}
+
+@media (max-width: 600px) {
+  .carousel__actions .btn {
+    flex: 1;
+  }
+
+  .carousel__title {
+    font-size: 1.75rem;
+  }
+
+  .carousel__text {
+    font-size: var(--fs-base);
+  }
+}

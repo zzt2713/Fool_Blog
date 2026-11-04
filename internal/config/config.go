@@ -66,6 +66,12 @@ type UpdateConfig struct {
 	UpdateNotes   string `yaml:"update_notes"`
 }
 
+type QQConfig struct {
+	AppID    string `yaml:"app_id"`
+	AppKey   string `yaml:"app_key"`
+	Callback string `yaml:"callback"`
+}
+
 type Config struct {
 	App       AppConfig       `yaml:"app"`
 	Database  DatabaseConfig  `yaml:"database"`
@@ -76,6 +82,7 @@ type Config struct {
 	Email     EmailConfig     `yaml:"email"`
 	AI        AIConfig        `yaml:"ai"`
 	Update    UpdateConfig    `yaml:"update"`
+	QQ        QQConfig        `yaml:"qq"`
 }
 
 var Current *Config

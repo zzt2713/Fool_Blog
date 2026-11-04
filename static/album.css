@@ -1,0 +1,91 @@
+/* ---------- 相册页（/album_new） ---------- */
+/* 瀑布流：保持原图比例按列堆叠；列数随视口收窄 */
+
+.al-months {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px;
+}
+.al-month-link {
+  display: inline-flex; align-items: baseline; gap: 6px;
+  font-size: 13px; color: var(--text-secondary); text-decoration: none;
+  border: 1px solid var(--border); background: var(--np-glass);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  padding: 6px 13px; border-radius: 999px; transition: .16s;
+}
+.al-month-link:hover { border-color: var(--primary); color: var(--primary); }
+.al-month-link em {
+  font-style: normal; font-size: 11.5px; color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.al-year { margin-bottom: 30px; scroll-margin-top: 78px; }
+.al-year-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 14px;
+  margin-bottom: 16px; padding-bottom: 11px; border-bottom: 2px solid var(--text);
+}
+.al-year-head h2 {
+  margin: 0; color: var(--text);
+  font-family: var(--serif);
+  font-size: 20px; font-weight: 800; letter-spacing: .01em;
+}
+.al-year-note { font-size: 13px; color: var(--text-secondary); }
+
+.al-month {
+  background: var(--np-glass); border: 1px solid var(--np-glass-bd);
+  border-radius: var(--np-radius); box-shadow: var(--np-shadow);
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  padding: 16px 18px 18px; margin-bottom: 16px;
+  scroll-margin-top: 78px;
+}
+.al-month-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 13px; }
+.al-month-name { font-size: 14px; font-weight: 700; color: var(--text); }
+.al-month-count {
+  font-size: 12px; color: var(--text-tertiary); font-variant-numeric: tabular-nums;
+}
+.al-month-line { flex: 1; height: 1px; background: var(--border); }
+
+.al-grid { columns: 6; column-gap: 6px; }
+.al-item {
+  position: relative; display: block; overflow: hidden; cursor: zoom-in;
+  background: var(--surface-soft); border-radius: 6px;
+  margin-bottom: 6px; break-inside: avoid;
+}
+.al-item img {
+  display: block; width: 100%; height: auto;
+  transition: transform .32s cubic-bezier(.4, 0, .2, 1);
+}
+.al-item:hover img { transform: scale(1.035); }
+.al-cap {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 10px 8px;
+  font-size: 11.5px; line-height: 1.35; color: #fff; opacity: 0;
+  transition: opacity .2s; pointer-events: none;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(to top, rgba(0, 0, 0, .72), rgba(0, 0, 0, 0));
+}
+.al-item:hover .al-cap { opacity: 1; }
+
+.al-empty { text-align: center; padding: 58px 20px; color: var(--text-secondary); font-size: 14px; }
+
+/* 灯箱导航（复用 app.css 的 .img-lightbox 基础样式，这里只补上一张/下一张） */
+.al-lb-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  font-size: 12.5px; color: rgba(255, 255, 255, .78);
+  background: linear-gradient(to top, rgba(0, 0, 0, .55), transparent);
+}
+.al-lb-nav { display: flex; gap: 8px; }
+.al-lb-nav button {
+  border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .1);
+  color: #fff; font: inherit; font-size: 13px; padding: 7px 14px;
+  border-radius: 9px; cursor: pointer; transition: .15s;
+}
+.al-lb-nav button:hover { background: rgba(255, 255, 255, .22); }
+
+@media (max-width: 900px) {
+  .al-grid { columns: 4; }
+}
+@media (max-width: 640px) {
+  .al-grid { columns: 2; }
+  .al-month { padding: 13px 14px 15px; }
+  .al-lb-bar { flex-direction: column; align-items: flex-start; gap: 8px; }
+}

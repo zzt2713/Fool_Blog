@@ -2,7 +2,15 @@
 {{ template "admin_head" . }}
 {{ template "admin_shell_open" . }}
 
-<form method="post" class="form-grid" action="{{ if .IsNew }}/admin/articles{{ else }}/admin/articles/{{ .Article.ID }}{{ end }}" novalidate onsubmit="if(!this.title.value.trim()){showToast('请输入文章标题','warning');this.title.focus();return false;}">
+<form method="post" class="form-grid article-wizard" action="{{ if .IsNew }}/admin/articles{{ else }}/admin/articles/{{ .Article.ID }}{{ end }}" novalidate onsubmit="var t=this.querySelector('input[name=title]');if(!t.value.trim()){showToast('请输入文章标题','warning');if(window.wzGo)wzGo(1);t.focus();return false;}">
+
+  <div class="wz-steps">
+    <button type="button" class="wz-step cur" data-step="1"><span class="n">1</span><span class="t">写内容</span><span class="ln"></span></button>
+    <button type="button" class="wz-step" data-step="2"><span class="n">2</span><span class="t">封面与标签</span><span class="ln"></span></button>
+    <button type="button" class="wz-step" data-step="3"><span class="n">3</span><span class="t">发布设置</span></button>
+  </div>
+
+  <div class="wz-step-panel" data-step="1">
   <div class="main">
     <label>标题
       <input name="title" value="{{ .Article.Title }}" required placeholder="文章标题">
@@ -30,81 +38,32 @@
       </div>
     </div>
   </div>
-  <aside class="side">
-    <div class="panel">
-      <h4>选项</h4>
-      <div class="publish-options">
-        <div class="pin-grid">
-          <label class="pin-card">
-            <input type="checkbox" name="is_top" {{ if eq .Article.IsTop 1 }}checked{{ end }}>
-            <span class="pin-card-body">
-              <i class="fa fa-thumb-tack"></i>
-              <span class="pin-card-label">置顶</span>
-            </span>
-          </label>
-          <label class="pin-card">
-            <input type="checkbox" name="pin_locked" {{ if .Article.PinLocked }}checked{{ end }}>
-            <span class="pin-card-body">
-              <i class="fa fa-lock"></i>
-              <span class="pin-card-label">锁贴</span>
-            </span>
-          </label>
-          <label class="pin-card">
-            <input type="checkbox" name="pin_hidden" {{ if .Article.PinHidden }}checked{{ end }}>
-            <span class="pin-card-body">
-              <i class="fa fa-eye-slash"></i>
-              <span class="pin-card-label">隐藏</span>
-            </span>
-          </label>
-          <label class="pin-card">
-            <input type="checkbox" name="pin_bottom" {{ if .Article.PinBottom }}checked{{ end }}>
-            <span class="pin-card-body">
-              <i class="fa fa-arrow-down"></i>
-              <span class="pin-card-label">沉底</span>
-            </span>
-          </label>
-        </div>
-        <div class="pin-expire-row" id="pin-expire-row" data-expire="{{ if .Article.PinExpireAt }}{{ .Article.PinExpireAt.Format "2006-01-02T15:04" }}{{ end }}">
-          <label>置顶时长</label>
-          <select name="pin_expire_option" id="pin-expire-select" onchange="onPinExpireChange()">
-            <option value="3d">3 天</option>
-            <option value="5d">5 天</option>
-            <option value="7d">7 天</option>
-            <option value="permanent">永久</option>
-            <option value="custom">自定义时间</option>
-          </select>
-          <div id="pin-expire-custom" style="display:none;margin-top:6px;width:100%;min-width:0;flex:1;box-sizing:border-box">
-            <input type="datetime-local" id="pin-expire-custom-input" style="width:100%;box-sizing:border-box">
-          </div>
-          <input type="hidden" name="pin_expire_at" id="pin-expire-at">
-        </div>
-      </div>
-      <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px">
-        <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:4px">定时发布</label>
-        <input type="datetime-local" name="publish_at" value="{{ formatInputTime .Article.PublishAt }}" style="width:100%;box-sizing:border-box">
-        <span style="font-size:12px;color:var(--text-secondary);margin-top:4px;display:block">留空=立即发布；填未来时间=到点自动发布</span>
-      </div>
-    </div>
+  </div>
 
+  <div class="wz-step-panel" data-step="2" hidden>
+  <div class="side wz-grid2">
     <div class="panel">
       <h4>封面</h4>
-      <div class="cover-preview" id="cover-preview">
+      <div class="cover-preview" id="cover-preview" onclick="document.getElementById('cover-upload').click()">
         {{ if .Article.Cover }}<img src="{{ .Article.Cover }}" id="cover-img">
-        {{ else }}<span>暂无封面</span>{{ end }}
+        <div class="cover-overlay"><i class="fa fa-camera"></i> 更换封面</div>
+        {{ else }}<span><i class="fa fa-cloud-upload" style="font-size:24px;display:block;margin-bottom:6px"></i>点击上传封面</span>{{ end }}
       </div>
       <div class="cover-actions">
-        <button type="button" class="btn block" id="btn-upload-cover">上传封面</button>
-        <button type="button" class="btn block ghost" id="btn-url-cover">URL 设置</button>
+        <button type="button" class="btn" id="btn-upload-cover"><i class="fa fa-upload"></i> 上传</button>
+        <button type="button" class="btn ghost" id="btn-url-cover"><i class="fa fa-link"></i> URL</button>
+        <button type="button" class="btn ghost" id="btn-crop-cover" style="display:none"><i class="fa fa-crop"></i> 调整区域</button>
       </div>
       <input type="file" id="cover-upload" accept="image/*" style="display:none">
-      <div id="cover-url-form" style="display:none;margin-top:8px">
-        <input type="url" id="cover-url-input" placeholder="输入图片 URL" style="width:100%;margin-bottom:6px">
-        <div style="display:flex;gap:6px">
+      <div id="cover-url-form" class="cover-url-form">
+        <input type="url" id="cover-url-input" placeholder="输入图片 URL">
+        <div class="cover-url-actions">
           <button type="button" class="btn small primary" id="btn-url-confirm">确定</button>
           <button type="button" class="btn small ghost" id="btn-url-cancel">取消</button>
         </div>
       </div>
       <input type="hidden" name="cover" id="cover-url" value="{{ .Article.Cover }}">
+      <input type="hidden" name="cover_pos" id="cover-pos" value="{{ .Article.CoverPos }}">
     </div>
 
     <div class="panel">
@@ -116,21 +75,312 @@
       </div>
     </div>
 
-    <div class="panel">
-      <input type="hidden" name="status" id="status-field" value="{{ .Article.Status }}">
-      <button type="submit" class="btn primary block" onclick="document.getElementById('status-field').value='1'">发布</button>
-      <button type="submit" class="btn block" onclick="document.getElementById('status-field').value='0'">保存为草稿</button>
-      {{ if not .IsNew }}<a href="/article/{{ if .Article.Slug }}{{ .Article.Slug }}{{ else }}{{ .Article.ID }}{{ end }}" target="_blank" class="btn block">预览</a>{{ end }}
-      <a href="/admin/articles" class="btn block ghost">返回列表</a>
+  </div>
+  </div>
+
+  <div class="wz-step-panel" data-step="3" hidden>
+    <div class="side wz-grid2">
+      <div class="panel">
+        <h4>置顶与排序</h4>
+        <div class="publish-options">
+          <div class="pin-grid">
+            <label class="pin-card">
+              <input type="checkbox" name="is_top" {{ if eq .Article.IsTop 1 }}checked{{ end }}>
+              <span class="pin-card-body">
+                <i class="fa fa-thumb-tack"></i>
+                <span class="pin-card-label">置顶</span>
+              </span>
+            </label>
+            <label class="pin-card">
+              <input type="checkbox" name="pin_locked" {{ if .Article.PinLocked }}checked{{ end }}>
+              <span class="pin-card-body">
+                <i class="fa fa-lock"></i>
+                <span class="pin-card-label">锁贴</span>
+              </span>
+            </label>
+            <label class="pin-card">
+              <input type="checkbox" name="pin_hidden" {{ if .Article.PinHidden }}checked{{ end }}>
+              <span class="pin-card-body">
+                <i class="fa fa-eye-slash"></i>
+                <span class="pin-card-label">隐藏</span>
+              </span>
+            </label>
+            <label class="pin-card">
+              <input type="checkbox" name="pin_bottom" {{ if .Article.PinBottom }}checked{{ end }}>
+              <span class="pin-card-body">
+                <i class="fa fa-arrow-down"></i>
+                <span class="pin-card-label">沉底</span>
+              </span>
+            </label>
+          </div>
+          <div class="pin-expire-row" id="pin-expire-row" data-expire="{{ if .Article.PinExpireAt }}{{ .Article.PinExpireAt.Format "2006-01-02T15:04" }}{{ end }}">
+            <label>置顶时长</label>
+            <select name="pin_expire_option" id="pin-expire-select" onchange="onPinExpireChange()">
+              <option value="3d">3 天</option>
+              <option value="5d">5 天</option>
+              <option value="7d">7 天</option>
+              <option value="permanent">永久</option>
+              <option value="custom">自定义时间</option>
+            </select>
+            <div id="pin-expire-custom" style="display:none;margin-top:6px;width:100%;min-width:0;flex:1;box-sizing:border-box">
+              <input type="datetime-local" id="pin-expire-custom-input" style="width:100%;box-sizing:border-box">
+            </div>
+            <input type="hidden" name="pin_expire_at" id="pin-expire-at">
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h4>发布时间</h4>
+        <div class="schedule-section">
+          <label>定时发布</label>
+          <input type="datetime-local" name="publish_at" value="{{ formatInputTime .Article.PublishAt }}">
+          <span class="hint">留空=立即发布；填未来时间=到点自动发布</span>
+        </div>
+      </div>
     </div>
-  </aside>
+    <input type="hidden" name="status" id="status-field" value="{{ .Article.Status }}">
+  </div>
+
+  <div class="wz-nav">
+    <div class="wz-nav-left">
+      <a href="/admin/articles" class="btn ghost"><i class="fa fa-arrow-left"></i> 返回列表</a>
+      {{ if not .IsNew }}<a href="/article/{{ if .Article.Slug }}{{ .Article.Slug }}{{ else }}{{ .Article.ID }}{{ end }}" target="_blank" class="btn ghost"><i class="fa fa-eye"></i> 预览</a>{{ end }}
+    </div>
+    <div class="wz-nav-right">
+      <button type="button" class="btn" id="wz-prev" style="display:none"><i class="fa fa-arrow-left"></i> 上一步</button>
+      <button type="button" class="btn primary" id="wz-next">下一步：封面与标签 <i class="fa fa-arrow-right"></i></button>
+      <button type="submit" class="btn" id="wz-draft" style="display:none" onclick="document.getElementById('status-field').value='0'">存草稿</button>
+      <button type="submit" class="btn primary" id="wz-publish" style="display:none" onclick="document.getElementById('status-field').value='1'"><i class="fa fa-paper-plane"></i> 发布</button>
+    </div>
+  </div>
 </form>
 
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+.cover-crop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 1000; display: flex; align-items: center; justify-content: center; }
+.cover-crop-modal { background: var(--bg-card, #fff); border-radius: var(--radius-lg); padding: 20px; width: min(1080px, calc(100vw - 32px)); box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+.cover-crop-title { font-weight: 700; margin-bottom: 12px; }
+.cover-crop-viewport { position: relative; width: 100%; height: min(68vh, 620px); overflow: hidden; border-radius: var(--radius); background: #111; border: 1px solid var(--border); touch-action: none; user-select: none; }
+.cover-crop-viewport img { position: absolute; pointer-events: none; -webkit-user-drag: none; display: block; }
+.crop-rect { position: absolute; border: 2px dashed #fff; box-shadow: 0 0 0 9999px rgba(0,0,0,.55); cursor: move; min-width: 40px; min-height: 40px; }
+.crop-handle { position: absolute; width: 12px; height: 12px; background: #fff; border: 1px solid #333; border-radius: 2px; }
+.crop-handle[data-h="nw"] { left: -7px; top: -7px; cursor: nwse-resize; }
+.crop-handle[data-h="ne"] { right: -7px; top: -7px; cursor: nesw-resize; }
+.crop-handle[data-h="sw"] { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.crop-handle[data-h="se"] { right: -7px; bottom: -7px; cursor: nwse-resize; }
+.cover-crop-hint { font-size: 12.5px; color: var(--text-secondary, #6b7280); margin: 10px 0; }
+.cover-crop-actions { display: flex; justify-content: flex-end; gap: 8px; }
+</style>
+
+<div class="cover-crop-mask" id="cover-crop-mask" style="display:none">
+  <div class="cover-crop-modal">
+    <div class="cover-crop-title">框选封面展示区域</div>
+    <div class="cover-crop-viewport" id="crop-viewport">
+      <img id="crop-img" alt="" draggable="false">
+      <div class="crop-rect" id="crop-rect" style="display:none">
+        <i class="crop-handle" data-h="nw"></i><i class="crop-handle" data-h="ne"></i>
+        <i class="crop-handle" data-h="sw"></i><i class="crop-handle" data-h="se"></i>
+      </div>
+    </div>
+    <div class="cover-crop-hint" id="crop-hint">拖动虚线框调整位置，拖动四角调整大小</div>
+    <div class="cover-crop-actions">
+      <button type="button" class="btn small ghost" id="crop-cancel">取消</button>
+      <button type="button" class="btn small primary" id="crop-confirm">裁剪并使用</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/marked.min.js?v=15.0.12"></script>
 <script>
 function uploadFile(url, file, cb) {
   const fd = new FormData(); fd.append('file', file);
   return fetch(url, { method: 'POST', body: fd }).then(r => r.json()).then(cb);
+}
+
+// —— 封面设置后统一处理：更新预览（完整图即为封面，裁剪改为可选） ——
+function afterCoverSet(url) {
+  document.getElementById('cover-url').value = url;
+  document.getElementById('cover-preview').innerHTML = '<img src="' + url + '"><div class="cover-overlay"><i class="fa fa-camera"></i> 更换封面</div>';
+  document.getElementById('btn-crop-cover').style.display = '';
+  showToast('封面已设置，需要时可点「调整区域」裁剪', 'success');
+}
+
+// —— 封面虚线框裁剪 ——
+var cropMask = document.getElementById('cover-crop-mask');
+var cropImg = document.getElementById('crop-img');
+var cropVp = document.getElementById('crop-viewport');
+var cropRect = document.getElementById('crop-rect');
+var cropHint = document.getElementById('crop-hint');
+var cropLayout = null;
+var cropFrame = { x: 0, y: 0, w: 0, h: 0 };
+var cropDrag = null;
+
+function applyPreviewPos() {
+  var pi = document.querySelector('#cover-preview img');
+  if (pi) pi.style.objectPosition = document.getElementById('cover-pos').value || '50% 50%';
+}
+
+function openCoverCrop(url) {
+  cropMask.style.display = 'flex';
+  cropRect.style.display = 'none';
+  cropHint.textContent = '图片加载中…';
+  cropImg.onload = function() {
+    layoutCropImage();
+    cropRect.style.display = 'block';
+  };
+  cropImg.onerror = function() { showToast('封面图片加载失败', 'error'); closeCrop(); };
+  if (/^https?:\/\//i.test(url) && url.indexOf(location.host) < 0) {
+    fetch('/admin/fetch-image?src=' + encodeURIComponent(url))
+      .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(function(b) {
+        if (cropImg._blobUrl) URL.revokeObjectURL(cropImg._blobUrl);
+        cropImg._blobUrl = URL.createObjectURL(b);
+        cropImg.src = cropImg._blobUrl;
+      })
+      .catch(function() { showToast('图片获取失败，无法裁剪', 'error'); closeCrop(); });
+  } else {
+    cropImg.src = url;
+  }
+}
+
+function closeCrop() {
+  cropMask.style.display = 'none';
+  if (cropImg._blobUrl) { URL.revokeObjectURL(cropImg._blobUrl); cropImg._blobUrl = null; }
+  cropImg.removeAttribute('src');
+  cropRect.style.display = 'none';
+  cropLayout = null;
+  cropDrag = null;
+}
+
+function layoutCropImage() {
+  var vw = cropVp.clientWidth, vh = cropVp.clientHeight;
+  var nw = cropImg.naturalWidth || 1, nh = cropImg.naturalHeight || 1;
+  var scale = Math.min(vw / nw, vh / nh);
+  var iw = Math.round(nw * scale), ih = Math.round(nh * scale);
+  var ix = Math.round((vw - iw) / 2), iy = Math.round((vh - ih) / 2);
+  cropLayout = { ix: ix, iy: iy, iw: iw, ih: ih };
+  cropImg.style.left = ix + 'px';
+  cropImg.style.top = iy + 'px';
+  cropImg.style.width = iw + 'px';
+  cropImg.style.height = ih + 'px';
+  var fw = Math.round(iw * 0.85);
+  var fh = Math.round(fw * 9 / 16);
+  if (fh > ih * 0.9) { fh = Math.round(ih * 0.9); fw = Math.round(fh * 16 / 9); }
+  cropFrame = { x: ix + Math.round((iw - fw) / 2), y: iy + Math.round((ih - fh) / 2), w: fw, h: fh };
+  paintCropRect();
+}
+
+function paintCropRect() {
+  cropRect.style.left = cropFrame.x + 'px';
+  cropRect.style.top = cropFrame.y + 'px';
+  cropRect.style.width = cropFrame.w + 'px';
+  cropRect.style.height = cropFrame.h + 'px';
+  var s = (cropImg.naturalWidth || 0) / (cropLayout ? cropLayout.iw : 1);
+  cropHint.textContent = '选区约 ' + Math.round(cropFrame.w * s) + ' × ' + Math.round(cropFrame.h * s) + ' px · 拖动调整位置，角上拉伸大小';
+}
+
+function clampFrame() {
+  var L = cropLayout;
+  cropFrame.w = Math.max(40, Math.min(cropFrame.w, L.iw));
+  cropFrame.h = Math.max(40, Math.min(cropFrame.h, L.ih));
+  cropFrame.x = Math.max(L.ix, Math.min(cropFrame.x, L.ix + L.iw - cropFrame.w));
+  cropFrame.y = Math.max(L.iy, Math.min(cropFrame.y, L.iy + L.ih - cropFrame.h));
+}
+
+cropVp.addEventListener('pointerdown', function(e) {
+  if (!cropLayout) return;
+  var mode = null;
+  if (e.target.classList && e.target.classList.contains('crop-handle')) mode = e.target.getAttribute('data-h');
+  else if (e.target === cropRect) mode = 'move';
+  if (!mode) return;
+  cropDrag = { mode: mode, x0: e.clientX, y0: e.clientY, f0: { x: cropFrame.x, y: cropFrame.y, w: cropFrame.w, h: cropFrame.h } };
+  cropVp.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+
+cropVp.addEventListener('pointermove', function(e) {
+  if (!cropDrag || !cropLayout) return;
+  var dx = e.clientX - cropDrag.x0, dy = e.clientY - cropDrag.y0;
+  var f0 = cropDrag.f0, L = cropLayout;
+  if (cropDrag.mode === 'move') {
+    cropFrame = { x: f0.x + dx, y: f0.y + dy, w: f0.w, h: f0.h };
+  } else {
+    var west = cropDrag.mode.indexOf('w') >= 0;
+    var north = cropDrag.mode.indexOf('n') >= 0;
+    var ax = west ? f0.x + f0.w : f0.x;   // 固定边
+    var ay = north ? f0.y + f0.h : f0.y;
+    var nx = west ? f0.x + dx : f0.x + f0.w + dx;   // 移动边新位置（东/南边要加上原宽高）
+    var ny = north ? f0.y + dy : f0.y + f0.h + dy;
+    var w = Math.abs(ax - nx), h = Math.abs(ay - ny);
+    w = Math.max(40, Math.min(w, west ? ax - L.ix : L.ix + L.iw - ax));
+    h = Math.max(40, Math.min(h, north ? ay - L.iy : L.iy + L.ih - ay));
+    cropFrame = { x: west ? ax - w : ax, y: north ? ay - h : ay, w: w, h: h };
+  }
+  clampFrame();
+  paintCropRect();
+});
+
+cropVp.addEventListener('pointerup', function() { cropDrag = null; });
+cropVp.addEventListener('pointercancel', function() { cropDrag = null; });
+
+document.getElementById('crop-confirm').addEventListener('click', function() {
+  var btn = this;
+  if (!cropLayout) return;
+  btn.disabled = true;
+  btn.textContent = '裁剪中…';
+  exportCroppedCover()
+    .then(function(file) {
+      return new Promise(function(resolve, reject) {
+        uploadFile('/admin/upload/cover', file, function(data) {
+          if (data.code === 0) resolve(data.data.url);
+          else reject(new Error(data.msg || '上传失败'));
+        });
+      });
+    })
+    .then(function(url) {
+      document.getElementById('cover-url').value = url;
+      document.getElementById('cover-pos').value = '';
+      document.getElementById('cover-preview').innerHTML = '<img src="' + url + '"><div class="cover-overlay"><i class="fa fa-camera"></i> 更换封面</div>';
+      closeCrop();
+      showToast('封面已裁剪并更新', 'success');
+    })
+    .catch(function(err) { showToast(err.message || '裁剪失败', 'error'); })
+    .then(function() { btn.disabled = false; btn.textContent = '裁剪并使用'; });
+});
+
+function exportCroppedCover() {
+  var nw = cropImg.naturalWidth, nh = cropImg.naturalHeight;
+  var s = nw / cropLayout.iw;
+  var sx = Math.max(0, Math.min(Math.round((cropFrame.x - cropLayout.ix) * s), nw - 1));
+  var sy = Math.max(0, Math.min(Math.round((cropFrame.y - cropLayout.iy) * s), nh - 1));
+  var sw = Math.max(1, Math.min(Math.round(cropFrame.w * s), nw - sx));
+  var sh = Math.max(1, Math.min(Math.round(cropFrame.h * s), nh - sy));
+  var maxSide = 2560;
+  var k = Math.min(1, maxSide / Math.max(sw, sh));
+  var cw = Math.round(sw * k), ch = Math.round(sh * k);
+  var canvas = document.createElement('canvas');
+  canvas.width = cw; canvas.height = ch;
+  canvas.getContext('2d').drawImage(cropImg, sx, sy, sw, sh, 0, 0, cw, ch);
+  return new Promise(function(resolve, reject) {
+    canvas.toBlob(function(blob) {
+      if (!blob) { reject(new Error('画布导出失败')); return; }
+      resolve(new File([blob], 'cover.jpg', { type: 'image/jpeg' }));
+    }, 'image/jpeg', 0.88);
+  });
+}
+
+document.getElementById('crop-cancel').addEventListener('click', closeCrop);
+
+document.getElementById('btn-crop-cover').addEventListener('click', function() {
+  var url = document.getElementById('cover-url').value;
+  if (!url) { showToast('请先设置封面', 'warning'); return; }
+  openCoverCrop(url);
+});
+
+// 初始化：已有封面时显示调整按钮并应用已存位置
+if (document.getElementById('cover-url').value) {
+  document.getElementById('btn-crop-cover').style.display = '';
+  applyPreviewPos();
 }
 
 // 封面上传
@@ -139,8 +389,7 @@ document.getElementById('cover-upload').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
   uploadFile('/admin/upload/cover', f, data => {
     if (data.code === 0) {
-      document.getElementById('cover-url').value = data.data.url;
-      document.getElementById('cover-preview').innerHTML = '<img src="' + data.data.url + '">';
+      afterCoverSet(data.data.url);
     } else showToast(data.msg || '上传失败', 'error');
   });
 });
@@ -164,10 +413,8 @@ document.getElementById('btn-url-cancel').addEventListener('click', function() {
 document.getElementById('btn-url-confirm').addEventListener('click', function() {
   var url = urlInput.value.trim();
   if (!url) { showToast('请输入图片 URL', 'warning'); return; }
-  document.getElementById('cover-url').value = url;
-  document.getElementById('cover-preview').innerHTML = '<img src="' + url + '">';
+  afterCoverSet(url);
   urlForm.style.display = 'none';
-  showToast('封面已设置', 'success');
 });
 
 urlInput.addEventListener('keydown', function(e) {
@@ -217,7 +464,7 @@ if (importBtn) {
   });
 }
 
-// 实时预览 + 同步滚动
+// 编辑器基础变量
 var mdTa = document.getElementById('content_md');
 var mdPreview = document.getElementById('md-preview');
 var editorSplit = mdTa ? mdTa.parentNode : null;
@@ -266,28 +513,41 @@ if (mdTa) {
   });
 }
 
-// 实时预览 + 同步滚动
+// 实时预览 + 编辑框随内容自动长高（完全展开，页面级滚动）
 var mdTa = document.getElementById('content_md');
-function updatePreview() {
-  mdPreview.innerHTML = marked.parse(mdTa.value || '*暂无内容*');
+
+// 兜底渲染：marked 没加载成功时也要出预览，不能让一处失败把整段脚本带崩
+function renderMarkdown(text) {
+  if (window.marked && typeof window.marked.parse === 'function') {
+    try { return window.marked.parse(text); } catch (e) { /* 落到下面的兜底 */ }
+  }
+  var esc = String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return '<p>' + esc.replace(/\n{2,}/g, '</p><p>').replace(/\n/g, '<br>') + '</p>';
 }
 
-mdTa.addEventListener('scroll', function() {
-  if (!previewVisible) return;
-  var ratio = mdTa.scrollTop / (mdTa.scrollHeight - mdTa.clientHeight);
-  mdPreview.scrollTop = ratio * (mdPreview.scrollHeight - mdPreview.clientHeight);
-});
+function updatePreview() {
+  if (!mdTa || !mdPreview) return;
+  // 先算高度：预览渲染失败也必须让编辑框自适应，否则 overflow 会裁掉正文
+  mdTa.style.height = 'auto';
+  // 面板被向导隐藏时 scrollHeight 为 0，此时不要写高度，避免把编辑框压成 2px
+  if (mdTa.scrollHeight > 0) mdTa.style.height = (mdTa.scrollHeight + 2) + 'px';
+  mdPreview.innerHTML = renderMarkdown(mdTa.value || '*暂无内容*');
+}
 
-document.getElementById('btn-toggle-preview').addEventListener('click', function() {
+var togglePreviewBtn = document.getElementById('btn-toggle-preview');
+if (togglePreviewBtn) togglePreviewBtn.addEventListener('click', function() {
   previewVisible = !previewVisible;
   mdPreview.classList.toggle('hidden', !previewVisible);
-  editorSplit.classList.toggle('no-preview', !previewVisible);
+  if (editorSplit) editorSplit.classList.toggle('no-preview', !previewVisible);
   this.textContent = previewVisible ? '关闭预览' : '打开预览';
   if (previewVisible) updatePreview();
 });
 
-mdTa.addEventListener('input', updatePreview);
+if (mdTa) mdTa.addEventListener('input', updatePreview);
 updatePreview();
+// 字体/布局落定后再量一次：否则初次量到的高度偏小，配合 overflow:hidden 会把正文裁掉
+window.addEventListener('load', updatePreview);
+window.addEventListener('resize', updatePreview);
 
 // 置顶选项联动：勾选置顶后显示置顶时长
 (function() {
@@ -417,6 +677,65 @@ function onPinExpireChange() {
     localStorage.removeItem(draftKey);
     clearInterval(saveTimer);
   });
+})();
+
+// —— 分步向导：写内容 → 封面与标签 → 发布设置 ——
+(function() {
+  var form = document.querySelector('.article-wizard');
+  if (!form) return;
+  var steps = form.querySelectorAll('.wz-step');
+  var panels = form.querySelectorAll('.wz-step-panel');
+  var prevBtn = document.getElementById('wz-prev');
+  var nextBtn = document.getElementById('wz-next');
+  var draftBtn = document.getElementById('wz-draft');
+  var publishBtn = document.getElementById('wz-publish');
+  var LAST = 3;
+  var cur = 1;
+  var NEXT_TEXT = {
+    1: '下一步：封面与标签 <i class="fa fa-arrow-right"></i>',
+    2: '下一步：发布设置 <i class="fa fa-arrow-right"></i>'
+  };
+
+  function go(n) {
+    cur = Math.max(1, Math.min(LAST, n || 1));
+    Array.prototype.forEach.call(steps, function(s) {
+      var i = +s.getAttribute('data-step');
+      s.classList.toggle('cur', i === cur);
+      s.classList.toggle('done', i < cur);
+      s.querySelector('.n').innerHTML = i < cur ? '<i class="fa fa-check"></i>' : i;
+    });
+    Array.prototype.forEach.call(panels, function(p) {
+      p.hidden = +p.getAttribute('data-step') !== cur;
+    });
+    prevBtn.style.display = cur > 1 ? '' : 'none';
+    nextBtn.style.display = cur < LAST ? '' : 'none';
+    nextBtn.innerHTML = NEXT_TEXT[cur] || '';
+    draftBtn.style.display = cur === LAST ? '' : 'none';
+    publishBtn.style.display = cur === LAST ? '' : 'none';
+    // 隐藏时 textarea 的 scrollHeight 为 0，回到第 1 步必须重算高度和预览
+    if (cur === 1) setTimeout(function() { updatePreview(); }, 0);
+    window.scrollTo(0, 0);
+  }
+
+  window.wzGo = go;
+
+  Array.prototype.forEach.call(steps, function(s) {
+    s.addEventListener('click', function() { go(+s.getAttribute('data-step')); });
+  });
+  prevBtn.addEventListener('click', function() { go(cur - 1); });
+  nextBtn.addEventListener('click', function() { go(cur + 1); });
+
+  // 输入框里按回车不要隐式提交表单：非最后一步进下一步，最后一步直接吞掉
+  form.addEventListener('keydown', function(e) {
+    if (e.key !== 'Enter' || e.defaultPrevented) return;
+    var el = e.target;
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'BUTTON' || el.tagName === 'A') return;
+    if (el.type === 'checkbox' || el.type === 'submit') return;
+    e.preventDefault();
+    if (cur < LAST) go(cur + 1);
+  });
+
+  go(1);
 })();
 </script>
 

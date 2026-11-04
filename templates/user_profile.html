@@ -19,6 +19,27 @@
     </div>
   </div>
 
+  <div class="card contrib-section" data-url="/user/{{ .ProfileUser.ID }}/contributions">
+    <div class="contrib-title">贡献热力图</div>
+    <div class="contrib-total" id="contrib-total"></div>
+    <div class="contrib-gh">
+      <div class="contrib-wd"><span style="grid-row:2">一</span><span style="grid-row:4">三</span><span style="grid-row:6">五</span></div>
+      <div class="contrib-body">
+        <div class="contrib-months" id="contrib-months"></div>
+        <div class="contrib-grid" id="contrib-grid"></div>
+      </div>
+    </div>
+    <div class="contrib-legend">
+      <span>少</span>
+      <span class="contrib-cell" data-level="0"></span>
+      <span class="contrib-cell" data-level="1"></span>
+      <span class="contrib-cell" data-level="2"></span>
+      <span class="contrib-cell" data-level="3"></span>
+      <span class="contrib-cell" data-level="4"></span>
+      <span>多</span>
+    </div>
+  </div>
+
   <div class="profile-tabs card">
     {{ $self := false }}{{ if .CurrentUser }}{{ if eq .CurrentUser.ID .ProfileUser.ID }}{{ $self = true }}{{ end }}{{ end }}
     <nav class="profile-tab-nav">

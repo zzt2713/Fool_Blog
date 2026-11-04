@@ -15,6 +15,64 @@ import (
 	"net/http"
 )
 
+// APIQQLogin QQ 一键登录（移动端：SDK 已完成 OAuth，直接传 openid）
+func (h *Handler) APIQQLogin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req struct {
+			QQOpenID string `json:"qq_openid"`
+			QQToken  string `json:"qq_token"`
+			Nickname string `json:"nickname"`
+			Avatar   string `json:"avatar"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(200, gin.H{"code": 1, "msg": "参数格式错误"})
+			return
+		}
+		if req.QQOpenID == "" {
+			c.JSON(200, gin.H{"code": 1, "msg": "缺少 QQ OpenID"})
+			return
+		}
+
+		u, err := service.FindOrCreateByQQ(h.DB, req.QQOpenID, req.Nickname, req.Avatar)
+		if err != nil {
+			c.JSON(200, gin.H{"code": 1, "msg": "QQ 登录失败: " + err.Error()})
+			return
+		}
+
+		// 每日登录经验
+		now := time.Now()
+		if u.LastLoginAt == nil || u.LastLoginAt.Format("2006-01-02") != now.Format("2006-01-02") {
+			go service.GrantExp(h.DB, u.ID, 1, "login")
+			h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("last_login_at", now)
+		}
+
+		s := sessions.Default(c)
+		s.Set(middleware.SessionUserID, u.ID)
+		_ = s.Save()
+
+		levelTitle := service.GetLevelTitle(h.DB, u.Level)
+		nextExp := model.NextLevelExp(u.Level)
+		c.JSON(200, gin.H{"code": 0, "msg": "ok", "data": gin.H{
+			"user": gin.H{
+				"id":                  u.ID,
+				"username":            u.Username,
+				"nickname":            u.Nickname,
+				"email":               u.Email,
+				"avatar":              u.Avatar,
+				"avatar_frame":        u.AvatarFrame,
+				"bio":                 u.Bio,
+				"role":                u.Role,
+				"level":               u.Level,
+				"exp":                 u.Exp,
+				"level_title":         levelTitle,
+				"next_exp":            nextExp,
+				"consecutive_check_in": u.ConsecutiveCheckIn,
+				"created_at":          u.CreatedAt,
+			},
+		}})
+	}
+}
+
 // APILogin 账号登录
 func (h *Handler) APILogin() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -145,7 +203,7 @@ func (h *Handler) APIArticles() gin.HandlerFunc {
 		var articles []model.Article
 		h.DB.Preload("Author").Preload("Tags").
 			Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false).
-			Order("is_top DESC, pin_bottom ASC, COALESCE(published_at, created_at) DESC").
+			Order("is_top DESC, pin_bottom ASC, display_time DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
 		// 批量查询当前用户的点赞/收藏状态
@@ -277,14 +335,26 @@ func (h *Handler) APITags() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var tags []model.Tag
 		h.DB.Order("name").Find(&tags)
+
+		type tagCount struct {
+			TagID uint
+			Count int64
+		}
+		var tcList []tagCount
+		h.DB.Table("article_tags").
+			Select("tag_id, COUNT(*) AS count").
+			Joins("JOIN articles ON articles.id = article_tags.article_id").
+			Where("articles.status = ? AND articles.pin_hidden = ?", model.ArticleStatusPublished, false).
+			Group("tag_id").
+			Find(&tcList)
+		tagCounts := make(map[uint]int64)
+		for _, t := range tcList {
+			tagCounts[t.TagID] = t.Count
+		}
+
 		result := make([]gin.H, len(tags))
 		for i, t := range tags {
-			var count int64
-			h.DB.Model(&model.Article{}).
-				Joins("JOIN article_tags at ON at.article_id = articles.id").
-				Where("at.tag_id = ? AND articles.status = ? AND articles.pin_hidden = ?", t.ID, model.ArticleStatusPublished, false).
-				Count(&count)
-			result[i] = gin.H{"id": t.ID, "name": t.Name, "count": count}
+			result[i] = gin.H{"id": t.ID, "name": t.Name, "count": tagCounts[t.ID]}
 		}
 		c.JSON(200, gin.H{"code": 0, "data": gin.H{"tags": result}})
 	}
@@ -524,11 +594,15 @@ func (h *Handler) APIArticleComments() gin.HandlerFunc {
 			Order(orderClause).
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&comments)
 
-		// 加载当前用户对每条评论的点赞状态
+		// 加载当前用户对本页评论的点赞状态（只查当前页的 comment_id）
 		commentLikedMap := make(map[uint]bool)
-		if u := middleware.CurrentUser(c); u != nil {
+		if u := middleware.CurrentUser(c); u != nil && len(comments) > 0 {
+			var commentIDs []uint
+			for _, cm := range comments {
+				commentIDs = append(commentIDs, cm.ID)
+			}
 			var likedIDs []uint
-			h.DB.Model(&model.CommentLike{}).Where("user_id = ?", u.ID).Pluck("comment_id", &likedIDs)
+			h.DB.Model(&model.CommentLike{}).Where("user_id = ? AND comment_id IN ?", u.ID, commentIDs).Pluck("comment_id", &likedIDs)
 			for _, id := range likedIDs {
 				commentLikedMap[id] = true
 			}
@@ -812,7 +886,7 @@ func (h *Handler) APIUpdates() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var latestArticle model.Article
 		h.DB.Where("status = ?", model.ArticleStatusPublished).
-			Order("COALESCE(published_at, created_at) DESC").First(&latestArticle)
+			Order("display_time DESC").First(&latestArticle)
 
 		var latestMessage model.Message
 		h.DB.Where("status = ?", 0).
@@ -1027,7 +1101,7 @@ func (h *Handler) APISearchArticles() gin.HandlerFunc {
 		h.DB.Preload("Author").Preload("Tags").
 			Where("status = ? AND pin_hidden = ? AND (title LIKE ? OR summary LIKE ?)",
 				model.ArticleStatusPublished, false, like, like).
-			Order("is_top DESC, COALESCE(published_at, created_at) DESC").
+			Order("is_top DESC, display_time DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
 		articleIDs := make([]uint, len(articles))
@@ -1202,11 +1276,15 @@ func (h *Handler) APICheckinCalendar() gin.HandlerFunc {
 		}
 		monthStart := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.Local)
 		monthEnd := monthStart.AddDate(0, 1, 0)
-		var dates []string
-		h.DB.Model(&model.ExpLog{}).
+		var logs []model.ExpLog
+		h.DB.Select("created_at").
 			Where("user_id = ? AND source = ? AND created_at >= ? AND created_at < ?",
 				u.ID, "checkin", monthStart, monthEnd).
-			Pluck("DATE_FORMAT(created_at, '%Y-%m-%d')", &dates)
+			Find(&logs)
+		dates := make([]string, 0, len(logs))
+		for _, l := range logs {
+			dates = append(dates, l.CreatedAt.Format("2006-01-02"))
+		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"dates": dates}})
 	}
 }

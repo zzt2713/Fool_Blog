@@ -1,0 +1,117 @@
+{{ define "album_new" }}
+{{ template "head" . }}
+<link rel="stylesheet" href="/static/np.css?v=6">
+<link rel="stylesheet" href="/static/album.css?v=2">
+{{ template "nav-home" . }}
+
+<div class="np">
+
+  <header class="np-head">
+    <p class="np-kicker">Album</p>
+    <h1 class="np-title">相册</h1>
+    <p class="np-sub">文章里用到的图片，按年月自动归档。每次访问实时扫描目录，新图不用手动上传。</p>
+    {{ if .Total }}
+    <div class="np-head-meta">
+      <span><b>{{ .Total }}</b> 张图片</span>
+      <span><b>{{ .MonthCount }}</b> 个月份</span>
+      <span><b>{{ .YearCount }}</b> 个年份</span>
+    </div>
+    <div class="al-months">
+      {{ range .Years }}{{ $y := . }}{{ range .Months }}
+      <a class="al-month-link" href="#{{ .Anchor }}">{{ $y.Year }}年{{ .Month }}月<em>{{ len .Images }}</em></a>
+      {{ end }}{{ end }}
+    </div>
+    {{ end }}
+  </header>
+
+  {{ if .Total }}
+  {{ range .Years }}
+  <section class="al-year">
+    <div class="al-year-head">
+      <h2>{{ .Year }} 年</h2>
+      <span class="al-year-note">{{ .Count }} 张 · {{ len .Months }} 个月</span>
+    </div>
+    {{ range .Months }}
+    <div class="al-month" id="{{ .Anchor }}">
+      <div class="al-month-head">
+        <span class="al-month-name">{{ .Month }} 月</span>
+        <span class="al-month-count">{{ len .Images }} 张</span>
+        <span class="al-month-line"></span>
+      </div>
+      <div class="al-grid">
+        {{ range .Images }}
+        <a class="al-item" href="{{ .Src }}" data-src="{{ .Src }}" data-name="{{ .Name }}" data-date="{{ .Date }}">
+          <img loading="lazy" decoding="async" src="{{ .Thumb }}" alt="{{ .Name }}"{{ if .W }} width="{{ .W }}" height="{{ .H }}"{{ end }}>
+          <span class="al-cap">{{ .Date }}</span>
+        </a>
+        {{ end }}
+      </div>
+    </div>
+    {{ end }}
+  </section>
+  {{ end }}
+  {{ else }}
+  <div class="np-panel">
+    <div class="al-empty">还没有图片。</div>
+  </div>
+  {{ end }}
+
+</div>
+
+<div class="img-lightbox" id="albumLightbox">
+  <button class="img-lightbox-close" id="albumLbClose" type="button">&times;</button>
+  <img class="img-lightbox-img" id="albumLbImg" alt="">
+  <div class="al-lb-bar">
+    <span id="albumLbName"></span>
+    <div class="al-lb-nav">
+      <button id="albumLbPrev" type="button">← 上一张</button>
+      <button id="albumLbNext" type="button">下一张 →</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var lb = document.getElementById('albumLightbox');
+  if (!lb) return;
+  var lbImg = document.getElementById('albumLbImg');
+  var lbName = document.getElementById('albumLbName');
+  var items = Array.prototype.slice.call(document.querySelectorAll('.al-item'));
+  if (!items.length) return;
+  var cur = 0;
+
+  function open(i) {
+    cur = (i + items.length) % items.length;
+    var el = items[cur];
+    lbImg.src = el.dataset.src;
+    lbName.textContent = el.dataset.name + '　·　' + el.dataset.date;
+    lb.classList.add('show');
+  }
+  function close() {
+    lb.classList.remove('show');
+    lbImg.src = '';
+  }
+
+  document.querySelectorAll('.al-grid').forEach(function (grid) {
+    grid.addEventListener('click', function (e) {
+      var a = e.target.closest('.al-item');
+      if (!a) return;
+      e.preventDefault();
+      open(items.indexOf(a));
+    });
+  });
+  document.getElementById('albumLbClose').addEventListener('click', close);
+  document.getElementById('albumLbPrev').addEventListener('click', function () { open(cur - 1); });
+  document.getElementById('albumLbNext').addEventListener('click', function () { open(cur + 1); });
+  lb.addEventListener('click', function (e) { if (e.target === lb) close(); });
+  document.addEventListener('keydown', function (e) {
+    if (!lb.classList.contains('show')) return;
+    if (e.key === 'Escape') close();
+    if (e.key === 'ArrowLeft') open(cur - 1);
+    if (e.key === 'ArrowRight') open(cur + 1);
+  });
+})();
+</script>
+
+{{ template "foot" . }}
+{{ end }}

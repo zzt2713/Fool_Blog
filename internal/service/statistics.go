@@ -32,11 +32,11 @@ func GetDashboard(db *gorm.DB) (*DashboardStats, error) {
 	db.Model(&model.Tag{}).Count(&s.TagCount)
 
 	var sumViews struct{ V int64 }
-	db.Raw("SELECT COALESCE(SUM(view_count),0) AS v FROM articles").Scan(&sumViews)
+	db.Raw("SELECT COALESCE(SUM(view_count),0) AS v FROM articles WHERE deleted_at IS NULL").Scan(&sumViews)
 	s.TotalViews = sumViews.V
 
 	var sumLikes struct{ V int64 }
-	db.Raw("SELECT COALESCE(SUM(like_count),0) AS v FROM articles").Scan(&sumLikes)
+	db.Raw("SELECT COALESCE(SUM(like_count),0) AS v FROM articles WHERE deleted_at IS NULL").Scan(&sumLikes)
 	s.TotalLikes = sumLikes.V
 
 	// 在线用户（7天内登录过）

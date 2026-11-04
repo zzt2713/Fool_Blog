@@ -1,0 +1,16 @@
+{{ define "sitemap" }}{{ .XmlDecl }}
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{{ .Host }}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>{{ .Host }}/archive</loc><changefreq>weekly</changefreq></url>
+  <url><loc>{{ .Host }}/tags</loc><changefreq>weekly</changefreq></url>
+  <url><loc>{{ .Host }}/about</loc><changefreq>monthly</changefreq></url>
+  <url><loc>{{ .Host }}/guestbook</loc><changefreq>monthly</changefreq></url>
+  {{ range .Articles }}
+  <url>
+    <loc>{{ $.Host }}/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}</loc>
+    <lastmod>{{ .UpdatedAt.Format "2006-01-02" }}</lastmod>
+    <changefreq>weekly</changefreq>
+  </url>
+  {{ end }}
+</urlset>
+{{ end }}

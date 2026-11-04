@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -90,4 +91,55 @@ func ResetPasswordByUsername(db *gorm.DB, username, newPassword string) error {
 		return err
 	}
 	return db.Model(&u).Update("password_hash", hash).Error
+}
+
+func FindOrCreateByQQ(db *gorm.DB, qqOpenID, nickname, avatar string) (*model.User, error) {
+	var u model.User
+	if err := db.Where("qq_open_id = ?", qqOpenID).First(&u).Error; err == nil {
+		// 每次登录同步 QQ 昵称和头像
+		updates := map[string]any{}
+		if nickname != "" {
+			updates["nickname"] = nickname
+		}
+		if avatar != "" {
+			updates["avatar"] = avatar
+		}
+		if len(updates) > 0 {
+			db.Model(&u).Updates(updates)
+			db.Where("qq_open_id = ?", qqOpenID).First(&u)
+		}
+		return &u, nil
+	}
+
+	// 生成唯一用户名
+	base := "qq_" + qqOpenID
+	if len(base) > 20 {
+		base = base[:20]
+	}
+	username := base
+	var cnt int64
+	db.Model(&model.User{}).Where("username = ?", username).Count(&cnt)
+	for i := 2; cnt > 0; i++ {
+		username = base + "_" + strconv.Itoa(i)
+		db.Model(&model.User{}).Where("username = ?", username).Count(&cnt)
+	}
+
+	if nickname == "" {
+		nickname = "QQ用户"
+	}
+
+	u = model.User{
+		Username:     username,
+		Nickname:     nickname,
+		Avatar:       avatar,
+		QQOpenID:     qqOpenID,
+		Role:         model.RoleUser,
+		Status:       model.UserStatusActive,
+		CreatedAt:    time.Now(),
+		UpdatedAt:    time.Now(),
+	}
+	if err := db.Create(&u).Error; err != nil {
+		return nil, err
+	}
+	return &u, nil
 }

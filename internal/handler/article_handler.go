@@ -4,11 +4,13 @@ import (
 	"log"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"fool_blog_go/internal/ai"
 	"fool_blog_go/internal/config"
@@ -17,11 +19,28 @@ import (
 	"fool_blog_go/internal/service"
 )
 
+var (
+	mdImageRe   = regexp.MustCompile(`!\[[^\]]*\]\(([^)\s]+)`)
+	htmlImageRe = regexp.MustCompile(`<img[^>]+src=["']([^"']+)["']`)
+)
+
+// firstImage 从 Markdown/HTML 内容提取第一张图片地址
+func firstImage(content string) string {
+	if m := mdImageRe.FindStringSubmatch(content); m != nil {
+		return m[1]
+	}
+	if m := htmlImageRe.FindStringSubmatch(content); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // AdminArticles 后台文章列表
 func (h *Handler) AdminArticles() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		q := strings.TrimSpace(c.Query("q"))
 		statusStr := c.Query("status")
+		trash := c.Query("trash") == "1"
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 		if page < 1 {
 			page = 1
@@ -30,6 +49,10 @@ func (h *Handler) AdminArticles() gin.HandlerFunc {
 
 		countDB := h.DB.Model(&model.Article{})
 		listDB := h.DB.Preload("Author").Preload("Tags").Order("is_top DESC, created_at DESC")
+		if trash {
+			countDB = h.DB.Unscoped().Model(&model.Article{}).Where("deleted_at IS NOT NULL")
+			listDB = h.DB.Unscoped().Preload("Author").Preload("Tags").Where("deleted_at IS NOT NULL").Order("deleted_at DESC")
+		}
 		if q != "" {
 			like := "%" + q + "%"
 			countDB = countDB.Where("title LIKE ? OR summary LIKE ?", like, like)
@@ -58,6 +81,7 @@ func (h *Handler) AdminArticles() gin.HandlerFunc {
 			"HasNext":  int64(page*pageSize) < total,
 			"HasPrev":  page > 1,
 			"Notified": notified,
+			"Trash":    trash,
 		}))
 	}
 }
@@ -99,6 +123,11 @@ func (h *Handler) AdminArticleCreate() gin.HandlerFunc {
 		if article.Status == model.ArticleStatusPublished && article.PublishedAt == nil {
 			now := time.Now()
 			article.PublishedAt = &now
+		}
+		if article.Status == model.ArticleStatusPublished && article.PublishedAt != nil {
+			article.DisplayTime = *article.PublishedAt
+		} else {
+			article.DisplayTime = article.CreatedAt
 		}
 		if err := h.DB.Create(article).Error; err != nil {
 			c.String(http.StatusInternalServerError, err.Error())
@@ -166,6 +195,7 @@ func (h *Handler) AdminArticleUpdate() gin.HandlerFunc {
 		article.ContentMD = parsed.ContentMD
 		article.ContentHTML = parsed.ContentHTML
 		article.Cover = parsed.Cover
+		article.CoverPos = parsed.CoverPos
 		article.Status = parsed.Status
 		article.IsTop = parsed.IsTop
 		article.PinExpireAt = parsed.PinExpireAt
@@ -183,6 +213,11 @@ func (h *Handler) AdminArticleUpdate() gin.HandlerFunc {
 			now := time.Now()
 			article.PublishedAt = &now
 		}
+		if article.Status == model.ArticleStatusPublished && article.PublishedAt != nil {
+			article.DisplayTime = *article.PublishedAt
+		} else {
+			article.DisplayTime = article.CreatedAt
+		}
 		h.DB.Save(&article)
 		h.attachTags(&article, tagIDs)
 		if article.Status == model.ArticleStatusPublished && contentChanged {
@@ -197,18 +232,29 @@ func (h *Handler) AdminArticleUpdate() gin.HandlerFunc {
 	}
 }
 
-// AdminArticleDelete 删除
+// AdminArticleDelete 移入回收站（软删除，30 天后由后台任务彻底清理）
 func (h *Handler) AdminArticleDelete() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")
 		var a model.Article
 		if err := h.DB.First(&a, id).Error; err == nil {
-			h.DB.Exec("DELETE FROM article_tags WHERE article_id = ?", a.ID)
-			h.DB.Where("article_id = ?", a.ID).Delete(&model.Comment{})
 			h.DB.Delete(&a)
 		}
-		h.logOp(c, "article", "delete", "article", id, "删除文章")
+		h.logOp(c, "article", "delete", "article", id, "移入回收站: "+a.Title)
 		c.Redirect(http.StatusFound, "/admin/articles")
+	}
+}
+
+// AdminArticleRestore 从回收站恢复
+func (h *Handler) AdminArticleRestore() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.Param("id")
+		var a model.Article
+		if err := h.DB.Unscoped().First(&a, id).Error; err == nil && a.DeletedAt.Valid {
+			h.DB.Unscoped().Model(&a).Update("deleted_at", nil)
+		}
+		h.logOp(c, "article", "restore", "article", id, "恢复文章: "+a.Title)
+		c.Redirect(http.StatusFound, "/admin/articles?trash=1")
 	}
 }
 
@@ -328,11 +374,15 @@ func (h *Handler) bindArticleForm(c *gin.Context) (*model.Article, []uint, error
 		ContentMD:   contentMD,
 		ContentHTML: htmlStr,
 		Cover:       strings.TrimSpace(c.PostForm("cover")),
+		CoverPos:    strings.TrimSpace(c.PostForm("cover_pos")),
 		Status:      status,
 		IsTop:       isTop,
 		PinLocked:   c.PostForm("pin_locked") == "on" || c.PostForm("pin_locked") == "1",
 		PinHidden:   c.PostForm("pin_hidden") == "on" || c.PostForm("pin_hidden") == "1",
 		PinBottom:   c.PostForm("pin_bottom") == "on" || c.PostForm("pin_bottom") == "1",
+	}
+	if a.Cover == "" {
+		a.Cover = firstImage(contentMD)
 	}
 	if v := c.PostForm("pin_expire_at"); v != "" {
 		if t, err := time.ParseInLocation("2006-01-02T15:04", v, time.Local); err == nil {
@@ -502,8 +552,8 @@ func (h *Handler) ReadArticle() gin.HandlerFunc {
 		// 始终记录阅读历史（不受 EXP 限制）
 		h.DB.Create(&model.ReadRecord{UserID: u.ID, ArticleID: article.ID, ReadAt: time.Now()})
 
-		// 浏览量 +1
-		h.DB.Model(&article).UpdateColumn("view_count", article.ViewCount+1)
+		// 浏览量 +1（原子递增）
+		h.DB.Model(&model.Article{}).Where("id = ?", article.ID).UpdateColumn("view_count", gorm.Expr("view_count + 1"))
 
 		if count > 0 {
 			c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "今日已阅读过该文章"})

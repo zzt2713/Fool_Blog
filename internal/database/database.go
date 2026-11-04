@@ -46,6 +46,15 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 		return nil, err
 	}
 
+	// 连接池配置
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, err
+	}
+	sqlDB.SetMaxOpenConns(20)
+	sqlDB.SetMaxIdleConns(10)
+	sqlDB.SetConnMaxLifetime(5 * time.Minute)
+
 	if err := db.AutoMigrate(
 		&model.User{},
 		&model.Article{},

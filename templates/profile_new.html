@@ -1,0 +1,414 @@
+{{ define "profile_new" }}
+{{ template "head" . }}
+<link rel="stylesheet" href="/static/np.css?v=6">
+{{ template "nav-home" . }}
+
+<style>
+/* ---- 个人中心（新版）：仅 np- / me- 前缀，不污染旧版 ---- */
+.me-grid {
+  display: grid; grid-template-columns: 300px 1fr;
+  gap: 8px 30px; align-items: start;
+}
+.me-side { display: flex; flex-direction: column; gap: 20px; }
+.me-ava-card {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 12px; text-align: center;
+}
+.me-ava-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.me-head-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.me-level { display: flex; flex-direction: column; gap: 9px; width: 100%; text-align: left; }
+.me-level-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.me-level-title { font-size: 13px; color: var(--text-secondary); }
+.me-bar { background: var(--border); border-radius: 999px; height: 8px; overflow: hidden; }
+.me-bar-fill {
+  height: 100%; border-radius: 999px; background: var(--primary);
+  transition: width .3s ease;
+}
+.me-bar-meta {
+  display: flex; justify-content: space-between; gap: 10px;
+  font-size: 12px; color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.me-exp { border-top: 1px solid var(--border); padding-top: 11px; }
+.me-exp-title { margin: 0 0 7px; font-size: 12px; color: var(--text-secondary); }
+.me-exp-row {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; font-size: 12px; padding: 3px 0;
+}
+.me-exp-row > span:first-child { color: var(--text-secondary); }
+.me-exp-amt { color: var(--success); font-weight: 600; }
+.me-exp-empty { margin: 11px 0 0; font-size: 12px; }
+
+.me-form-hr { border: none; border-top: 1px solid var(--border); margin: 2px 0; }
+.me-ok, .me-err { margin: 0 0 22px; }
+.me-ok {
+  padding: 11px 15px; border-radius: 10px;
+  font-size: 13.5px; line-height: 1.6;
+  background: rgba(22, 163, 74, .1); color: #15803d;
+  border: 1px solid rgba(22, 163, 74, .25);
+}
+html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
+
+.me-contrib { margin-top: 0; }
+
+@media (max-width: 900px) {
+  .me-grid { grid-template-columns: 1fr; }
+}
+</style>
+
+<div class="np">
+
+  <header class="np-head">
+    <p class="np-kicker">Account</p>
+    <h1 class="np-title">个人中心</h1>
+    <p class="np-sub">管理头像、资料与安全设置，查看等级经验和活跃记录。</p>
+    <div class="np-head-meta">
+      <span><b>{{ .Me.Exp }}</b> EXP</span>
+      <span><b>{{ .Me.ConsecutiveCheckIn }}</b> 连续签到</span>
+      <span><b>{{ .Me.Level }}</b> 等级</span>
+    </div>
+  </header>
+
+  {{ if .Message }}<p class="me-ok">{{ .Message }}</p>{{ end }}
+  {{ if .Error }}<p class="np-alert me-err">{{ .Error }}</p>{{ end }}
+
+  <!-- 资料 / 头像 / 签到 / 等级 -->
+  <section class="np-sec">
+    <div class="np-sec-head">
+      <h2>账户资料</h2>
+      <span class="np-sec-note">
+        <a href="/user_new/{{ .Me.ID }}">我的主页</a> · <a href="/me/notifications_new">通知</a>
+      </span>
+    </div>
+
+    <div class="np-panel np-body">
+      <div class="me-grid">
+
+        <div class="me-side">
+          <div class="me-ava-card">
+            <div class="profile-avatar avatar-wrap" id="avatar-display" style=" {{ if .Me.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .Me.AvatarFrame }}');{{ end }}">
+              {{ if .Me.Avatar }}<img id="avatar-img" src="{{ .Me.Avatar }}" alt="">
+              {{ else }}<span id="avatar-letter">{{ firstChar .Me.Nickname }}</span>{{ end }}
+            </div>
+            <input type="file" id="avatar-input" accept="image/*" style="display:none">
+            <div class="me-ava-btns">
+              <button type="button" class="np-btn np-btn-sm" onclick="document.getElementById('avatar-input').click()">上传头像</button>
+              <button type="button" class="np-btn np-btn-sm" id="random-avatar-btn">随机头像</button>
+              <button type="button" class="np-btn np-btn-sm" onclick="openFrameModal()">更换头像框</button>
+            </div>
+
+            <div class="checkin-section">
+              <div class="checkin-header">
+                <span class="checkin-streak">连续签到 <strong id="streak-count">{{ .Me.ConsecutiveCheckIn }}</strong> 天</span>
+                {{ if .CheckedInToday }}
+                <button type="button" class="checkin-btn" id="checkin-btn">已签到</button>
+                {{ else }}
+                <button type="button" class="checkin-btn" id="checkin-btn">签到打卡</button>
+                {{ end }}
+              </div>
+              <div class="checkin-calendar" id="checkin-calendar" style="display:none">
+                <div class="cal-header">
+                  <button type="button" class="cal-nav" onclick="calPrevMonth()">&lsaquo;</button>
+                  <span class="cal-title" id="cal-title"></span>
+                  <button type="button" class="cal-nav" onclick="calNextMonth()">&rsaquo;</button>
+                </div>
+                <div class="cal-weekdays">
+                  <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+                </div>
+                <div class="cal-grid" id="cal-grid"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="me-level">
+            <div class="me-level-top">
+              <span class="np-level">Lv.{{ .Me.Level }}</span>
+              <span class="me-level-title">{{ .LevelTitle }}</span>
+              {{ if .Me.IsAdmin }}<span class="np-role{{ if .Me.IsSuperAdmin }} np-role-super{{ end }}">{{ if .Me.IsSuperAdmin }}超级管理员{{ else }}管理员{{ end }}</span>{{ end }}
+            </div>
+            <div class="me-bar"><div class="me-bar-fill" style="width:{{ .ExpPercent }}%"></div></div>
+            <div class="me-bar-meta">
+              <span>{{ .Me.Exp }} EXP</span>
+              <span>{{ if gt .NextLevelExp 0 }}下一级 {{ .NextLevelExp }} EXP ({{ .ExpPercent }}%){{ else }}已满级{{ end }}</span>
+            </div>
+            {{ if .ExpLogs }}
+            <div class="me-exp">
+              <p class="me-exp-title">最近经验记录</p>
+              {{ range .ExpLogs }}
+              <div class="me-exp-row">
+                <span>{{ expSourceDesc .Source }}</span>
+                <span class="me-exp-amt">+{{ .Amount }} EXP</span>
+              </div>
+              {{ end }}
+            </div>
+            {{ else }}
+            <p class="np-note me-exp-empty">暂无经验记录</p>
+            {{ end }}
+          </div>
+        </div>
+
+        <form method="post" action="/me_new" class="np-form">
+          <label class="np-field">
+            <span>昵称</span>
+            <input name="nickname" value="{{ .Me.Nickname }}" required>
+          </label>
+          <label class="np-field">
+            <span>邮箱</span>
+            <input type="email" name="email" value="{{ .Me.Email }}">
+          </label>
+          <label class="np-field">
+            <span>个人简介</span>
+            <textarea name="bio" rows="3">{{ .Me.Bio }}</textarea>
+          </label>
+
+          <hr class="me-form-hr">
+          <p class="np-note">不修改密码请留空</p>
+
+          <label class="np-field">
+            <span>旧密码</span>
+            <span class="input-eye-wrap">
+              <input type="password" name="old_password">
+              <button type="button" class="input-eye-btn" onclick="togglePwd(this)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </span>
+          </label>
+          <label class="np-field">
+            <span>新密码</span>
+            <span class="input-eye-wrap">
+              <input type="password" name="new_password" minlength="6" placeholder="至少 6 位">
+              <button type="button" class="input-eye-btn" onclick="togglePwd(this)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </span>
+          </label>
+
+          <div class="me-head-actions">
+            <button type="submit" class="np-btn np-btn-primary">保存</button>
+          </div>
+        </form>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- 贡献热力图 -->
+  <section class="np-sec">
+    <div class="np-sec-head">
+      <h2>贡献热力图</h2>
+      <span class="np-sec-note">最近一年的活跃记录</span>
+    </div>
+
+    <div class="np-panel np-body contrib-section me-contrib" data-url="/me/contributions">
+      <div class="contrib-total" id="contrib-total"></div>
+      <div class="contrib-gh">
+        <div class="contrib-wd"><span style="grid-row:2">一</span><span style="grid-row:4">三</span><span style="grid-row:6">五</span></div>
+        <div class="contrib-body">
+          <div class="contrib-months" id="contrib-months"></div>
+          <div class="contrib-grid" id="contrib-grid"></div>
+        </div>
+      </div>
+      <div class="contrib-legend">
+        <span>少</span>
+        <span class="contrib-cell" data-level="0"></span>
+        <span class="contrib-cell" data-level="1"></span>
+        <span class="contrib-cell" data-level="2"></span>
+        <span class="contrib-cell" data-level="3"></span>
+        <span class="contrib-cell" data-level="4"></span>
+        <span>多</span>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div class="modal-overlay frame-modal" id="frame-modal">
+  <div class="modal-box">
+    <p class="modal-title info"><i class="fa fa-image"></i> 选择头像框</p>
+    <div class="avatar-frame-grid">
+      <button type="button" class="avatar-frame-item {{ if not .Me.AvatarFrame }}active{{ end }}" onclick="setAvatarFrame('')">
+        <div class="avatar-frame-preview"><div class="avatar-frame-placeholder">无</div></div>
+      </button>
+      {{ range .AvatarFrames }}
+      <button type="button" class="avatar-frame-item {{ if eq $.Me.AvatarFrame . }}active{{ end }}" onclick="setAvatarFrame('{{ . }}')">
+        <div class="avatar-frame-preview">
+          <div class="avatar-frame-placeholder" style="background:var(--primary)">{{ if $.Me.Avatar }}<img src="{{ $.Me.Avatar }}" alt="">{{ else }}{{ firstChar $.Me.Nickname }}{{ end }}</div>
+          <div class="avatar-frame-preview-frame" style="background-image:url('/static/avatar_frames/{{ . }}')"></div>
+        </div>
+      </button>
+      {{ end }}
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn" onclick="closeFrameModal()">关闭</button>
+    </div>
+  </div>
+</div>
+
+{{ template "foot" . }}
+<script>
+var _initialCheckinDates = [{{ range $i, $d := .CheckInDates }}{{ if $i }},{{ end }}"{{ $d }}"{{ end }}];
+</script>
+<script>
+document.getElementById('avatar-input').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const fd = new FormData();
+  fd.append('file', f);
+  try {
+    const r = await fetch('/me/avatar', { method: 'POST', body: fd });
+    const data = await r.json();
+    if (data.code === 0) {
+      const url = data.data.url + '?t=' + Date.now();
+      document.getElementById('avatar-display').innerHTML = '<img src="' + url + '">';
+    } else {
+      alert(data.msg || '上传失败');
+    }
+  } catch (err) { alert('上传失败'); }
+});
+function openFrameModal() {
+	document.getElementById('frame-modal').classList.add('show');
+}
+function closeFrameModal() {
+	document.getElementById('frame-modal').classList.remove('show');
+}
+document.getElementById('frame-modal').addEventListener('click', function(e) {
+	if (e.target === this) closeFrameModal();
+});
+async function setAvatarFrame(frame) {
+	const target = event.currentTarget;
+	const btn = document.querySelector('.avatar-frame-item.active');
+	if (btn) btn.classList.remove('active');
+	target.classList.add('active');
+	try {
+		const fd = new FormData();
+		fd.append('frame', frame);
+		const r = await fetch('/me/avatar/frame', { method: 'POST', body: fd });
+		const data = await r.json();
+		if (data.code === 0) {
+			if (typeof showToast === 'function') showToast('头像框已更新', 'success');
+			location.reload();
+		} else {
+			alert(data.msg || '设置失败');
+		}
+	} catch (err) { alert('设置失败'); }
+}
+
+document.getElementById('random-avatar-btn').addEventListener('click', async () => {
+  try {
+    const r = await fetch('/me/avatar/random', { method: 'POST' });
+    const data = await r.json();
+    if (data.code === 0) {
+      const url = data.data.url + '?t=' + Date.now();
+      document.getElementById('avatar-display').innerHTML = '<img src="' + url + '">';
+    } else {
+      alert(data.msg || '获取失败');
+    }
+  } catch (err) { alert('获取失败'); }
+});
+
+/* ── Check-in Calendar ── */
+var _dates = {}; // format { "2026-07-03": true, ... }
+_initialCheckinDates.forEach(function(d) { _dates[d] = true; });
+
+var now = new Date();
+var calYear = now.getFullYear();
+var calMonth = now.getMonth(); // 0-indexed
+
+function calRender() {
+  var title = document.getElementById('cal-title');
+  title.textContent = calYear + '年' + (calMonth + 1) + '月';
+
+  var grid = document.getElementById('cal-grid');
+  grid.innerHTML = '';
+
+  var firstDay = new Date(calYear, calMonth, 1).getDay(); // 0=Sun
+  // Convert to Mon=0: (firstDay + 6) % 7
+  var startOffset = (firstDay + 6) % 7;
+  var daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  var todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+
+  // Empty cells before first day
+  for (var i = 0; i < startOffset; i++) {
+    var empty = document.createElement('span');
+    empty.className = 'cal-day cal-day-empty';
+    grid.appendChild(empty);
+  }
+
+  for (var d = 1; d <= daysInMonth; d++) {
+    var dateStr = calYear + '-' + String(calMonth + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    var cell = document.createElement('span');
+    cell.className = 'cal-day';
+    if (dateStr === todayStr) cell.classList.add('cal-today');
+    if (_dates[dateStr]) cell.classList.add('cal-checked');
+    cell.textContent = d;
+    grid.appendChild(cell);
+  }
+}
+
+function calLoadMonth(year, month) {
+  calYear = year;
+  calMonth = month;
+  var ym = year + '-' + (month + 1);
+  fetch('/me/checkin/calendar?ym=' + encodeURIComponent(ym))
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.code === 0) {
+        _dates = {};
+        data.dates.forEach(function(d) { _dates[d] = true; });
+        calRender();
+      }
+    });
+}
+
+function calPrevMonth() {
+  var y = calYear, m = calMonth - 1;
+  if (m < 0) { m = 11; y--; }
+  calLoadMonth(y, m);
+}
+
+function calNextMonth() {
+  var y = calYear, m = calMonth + 1;
+  if (m > 11) { m = 0; y++; }
+  calLoadMonth(y, m);
+}
+
+// Init calendar
+calRender();
+
+// Check-in button — show calendar, then check in if needed
+document.getElementById('checkin-btn').addEventListener('click', async function() {
+  var cal = document.getElementById('checkin-calendar');
+  cal.style.display = 'block';
+
+  if (this.disabled) return; // already checked in, just show calendar
+
+  this.disabled = true;
+  this.textContent = '签到中...';
+  try {
+    const r = await fetch('/me/checkin', { method: 'POST' });
+    const data = await r.json();
+    if (data.code === 0) {
+      if (typeof showToast === 'function') showToast(data.msg, 'success');
+      // Update streak
+      if (data.data && data.data.consecutive > 0) {
+        document.getElementById('streak-count').textContent = data.data.consecutive;
+      }
+      this.textContent = '已签到';
+      this.disabled = true;
+      // Refresh current month calendar
+      calLoadMonth(calYear, calMonth);
+    } else {
+      this.textContent = '签到打卡';
+      this.disabled = false;
+      if (typeof showToast === 'function') showToast(data.msg, 'warning');
+      else alert(data.msg);
+    }
+  } catch (err) {
+    this.textContent = '签到打卡';
+    this.disabled = false;
+    alert('签到失败，请重试');
+  }
+});
+</script>
+{{ end }}

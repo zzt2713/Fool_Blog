@@ -1,0 +1,22 @@
+{{ define "rss" }}{{ .XmlDecl }}
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>{{ .Site.SiteName }}</title>
+  <link>{{ .Host }}/</link>
+  <description>{{ .Site.SiteSubtitle }}</description>
+  <language>zh-cn</language>
+  <lastBuildDate>{{ .BuildAt }}</lastBuildDate>
+  <generator>Fool Blog</generator>
+  <atom:link href="{{ .Host }}/rss" rel="self" type="application/rss+xml"/>
+  {{ range .Articles }}
+  <item>
+    <title>{{ .Title }}</title>
+    <link>{{ $.Host }}/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}</link>
+    <guid isPermaLink="false">fool-blog-article-{{ .ID }}</guid>
+    <description>{{ .Summary }}</description>
+    <pubDate>{{ .DisplayTime.Format "Mon, 02 Jan 2006 15:04:05 -0700" }}</pubDate>
+  </item>
+  {{ end }}
+</channel>
+</rss>
+{{ end }}
