@@ -299,4 +299,5 @@ WantedBy=multi-user.target
 
 ## 项目预览
 
-![image-20260624130023268](http://39.104.80.114:9200/uploads/article/2026/06/image-20260624130023268.png)
+![image-20260624130023268](assets/image-20260624130023268.webp)
+

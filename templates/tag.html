@@ -1,23 +1,56 @@
-{{ define "tag" }}
+{{ define "tag_new" }}
 {{ template "head" . }}
-{{ template "nav" . }}
+<link rel="stylesheet" href="/static/np.css?v=6">
+{{ template "nav-home" . }}
 
-<section class="card">
-  <h2>标签：{{ .Tag.Name }}</h2>
-  {{ if .Articles }}
-  <ul class="article-list">
-  {{ range .Articles }}
-    <li class="article-item" onclick="location.href='/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}'">
-      <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
-      <div class="meta">{{ formatTime .CreatedAt }}</div>
-        <div class="tags-row"><span class="meta-stat">浏览 {{ .ViewCount }}</span></div>
-      {{ if .Summary }}<p class="summary">{{ .Summary }}</p>{{ end }}
-    </li>
-  {{ end }}
-  </ul>
-  {{ else }}<p class="empty">该标签下暂无文章。</p>{{ end }}
-  {{ template "pagination" . }}
-</section>
+<div class="np">
+
+  <header class="np-head">
+    <p class="np-kicker">Tag</p>
+    <h1 class="np-title"># {{ .Tag.Name }}</h1>
+    <p class="np-sub">该标签下的全部已发布文章，共 {{ .Total }} 篇。</p>
+    <div class="np-head-meta">
+      <span><b>{{ .Total }}</b> 篇文章</span>
+      <span><a href="/tags_new"><i class="fa fa-tags"></i> 全部标签</a></span>
+      <span><a href="/archive_new?tag={{ .Tag.ID }}"><i class="fa fa-archive"></i> 在归档中查看</a></span>
+    </div>
+  </header>
+
+  <section class="np-sec">
+    <div class="np-sec-head">
+      <h2>文章列表</h2>
+      <span class="np-sec-note">第 {{ .Page }} 页</span>
+    </div>
+
+    {{ if .Articles }}
+    <div class="np-panel np-body-flush">
+      <div class="np-rows">
+        {{ range .Articles }}
+        <article class="np-row">
+          <span class="np-row-date">{{ .CreatedAt.Format "2006-01-02" }}</span>
+          <div class="np-row-main">
+            <h3 class="np-row-title"><a href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a></h3>
+            {{ if .Summary }}<p class="np-row-sum">{{ .Summary }}</p>{{ end }}
+            <div class="np-row-tags">
+              {{ range .Tags }}<a class="np-tag" href="/tag_new/{{ .ID }}">{{ .Name }}</a>{{ end }}
+            </div>
+          </div>
+          <div class="np-row-aside">
+            <span><i class="fa fa-eye"></i> {{ .ViewCount }}</span>
+            <span><i class="fa fa-commenting-o"></i> {{ .CommentCount }}</span>
+            {{ if .Author }}<a href="/user_new/{{ .Author.ID }}">{{ .Author.Nickname }}</a>{{ end }}
+          </div>
+        </article>
+        {{ end }}
+      </div>
+    </div>
+    <div class="np-pagination">{{ template "pagination" . }}</div>
+    {{ else }}
+    <div class="np-panel np-empty"><i class="fa fa-leaf"></i><p>该标签下暂无文章。</p></div>
+    {{ end }}
+  </section>
+
+</div>
 
 {{ template "foot" . }}
 {{ end }}

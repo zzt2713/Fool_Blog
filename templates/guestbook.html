@@ -1,49 +1,70 @@
-{{ define "guestbook" }}
+{{ define "guestbook_new" }}
 {{ template "head" . }}
-{{ template "nav" . }}
+<link rel="stylesheet" href="/static/np.css?v=6">
+{{ template "nav-home" . }}
 
-<section class="guestbook-form-card">
-  <h2>留言板</h2>
-  <p class="muted" style="margin:0">留下你想说的话</p>
-  {{ if .CurrentUser }}
-  <form class="form" method="post">
-    <label>
-      <span>内容</span>
-      <textarea name="content" rows="3" placeholder="写点什么..."></textarea>
-    </label>
-    <button type="submit" class="primary">发布留言</button>
-  </form>
-  {{ else }}
-  <p class="muted" style="margin:16px 0 0">请<a href="/login">登录</a>后留言。</p>
-  {{ end }}
-</section>
+<div class="np">
 
-<section class="card" style="margin-top:24px">
-  {{ if .Messages }}
-  <div class="message-list">
-  {{ range .Messages }}
-    <div class="message-item">
-      <div class="message-header">
-        <div class="message-avatar avatar-wrap" style=" {{ if .User.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .User.AvatarFrame }}');{{ end }}">
-          {{ if .User }}<a href="/user/{{ .User.ID }}" class="avatar-link" title="查看 {{ .Nickname }} 的主页">{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}<span class="avatar-fallback">{{ firstChar .Nickname }}</span>{{ end }}</a>
-          {{ else }}<span class="avatar-fallback">{{ firstChar .Nickname }}</span>{{ end }}
+  <header class="np-head">
+    <p class="np-kicker">Guestbook</p>
+    <h1 class="np-title">留言板</h1>
+    <p class="np-sub">留下你想说的话，每条留言都会经过内容审核。</p>
+    {{ if .Total }}
+    <div class="np-head-meta"><span><b>{{ .Total }}</b> 条留言</span></div>
+    {{ end }}
+  </header>
+
+  <section class="np-sec">
+    <div class="np-panel np-body">
+      {{ if .CurrentUser }}
+      <form class="np-form" method="post">
+        <label class="np-field">
+          <span>内容</span>
+          <textarea name="content" rows="3" placeholder="写点什么…" required></textarea>
+        </label>
+        <div>
+          <button type="submit" class="np-btn np-btn-primary"><i class="fa fa-paper-plane-o"></i> 发布留言</button>
         </div>
-        <span class="message-author">{{ .Nickname }}</span>
-        {{ if .User }}
-        <span class="level-badge level-badge-{{ .User.Level }}">Lv.{{ .User.Level }} {{ levelTitle .User.Level }}</span>
-        {{ if .User.IsSuperAdmin }}<span class="comment-badge comment-badge-super">超级管理员</span>{{ else if .User.IsAdmin }}<span class="comment-badge comment-badge-admin">管理员</span>{{ end }}
-        {{ end }}
-        <span class="message-time">{{ formatTime .CreatedAt }}</span>
-      </div>
-      <div class="message-content">{{ .Content }}</div>
+      </form>
+      {{ else }}
+      <p class="np-note">请<a href="/login_new">登录</a>后留言。</p>
+      {{ end }}
     </div>
-  {{ end }}
-  </div>
-  {{ template "pagination" . }}
-  {{ else }}
-  <p class="empty">暂无留言。</p>
-  {{ end }}
-</section>
+  </section>
+
+  <section class="np-sec">
+    <div class="np-sec-head">
+      <h2>全部留言</h2>
+      <span class="np-sec-note">第 {{ .Page }} 页</span>
+    </div>
+
+    {{ if .Messages }}
+    <div class="np-panel np-body-flush">
+      {{ range .Messages }}
+      <div class="np-msg">
+        <div class="np-msg-head">
+          <span class="np-avatar"{{ if .User.AvatarFrame }} style="--avatar-frame: url('/static/avatar_frames/{{ .User.AvatarFrame }}');"{{ end }}>
+            {{ if .User }}<a href="/user_new/{{ .User.ID }}" class="avatar-link" title="查看 {{ .Nickname }} 的主页">{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}{{ firstChar .Nickname }}{{ end }}</a>
+            {{ else }}{{ firstChar .Nickname }}{{ end }}
+          </span>
+          <span class="np-msg-name">{{ .Nickname }}</span>
+          {{ if .User }}
+          <span class="np-level">Lv.{{ .User.Level }} {{ levelTitle .User.Level }}</span>
+          {{ if .User.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>{{ else if .User.IsAdmin }}<span class="np-role">管理员</span>{{ end }}
+          {{ end }}
+          <span class="np-msg-time">{{ formatTime .CreatedAt }}</span>
+        </div>
+        <p class="np-msg-text">{{ .Content }}</p>
+      </div>
+      {{ end }}
+    </div>
+    <div class="np-pagination">{{ template "pagination" . }}</div>
+    {{ else }}
+    <div class="np-panel np-empty"><i class="fa fa-commenting-o"></i><p>暂无留言，来当第一位吧。</p></div>
+    {{ end }}
+  </section>
+
+</div>
 
 {{ template "foot" . }}
 <script>
@@ -51,9 +72,9 @@
   var p = new URLSearchParams(location.search);
   if (p.get('posted') === '1') showToast('留言发布成功', 'success');
   if (p.get('error') === '1') showToast('内容不能为空', 'error');
-  if (p.get('error') === '2') {
-    var reason = p.get('reason') || '内容违规';
-    showToast('留言被拦截：' + reason, 'error');
+  if (p.get('error') === '2') showToast('留言被拦截：' + (p.get('reason') || '内容违规'), 'error');
+  if (p.get('posted') || p.get('error')) {
+    history.replaceState(null, '', location.pathname);
   }
 })();
 </script>

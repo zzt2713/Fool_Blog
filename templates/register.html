@@ -1,30 +1,52 @@
-{{ define "register" }}
+{{ define "register_new" }}
 {{ template "head" . }}
-{{ template "nav" . }}
+<link rel="stylesheet" href="/static/np.css?v=6">
+{{ template "nav-home" . }}
 
-<section class="card narrow auth-card">
-  <h2>创建账号</h2>
-  {{ if .Error }}<div class="alert">{{ .Error }}</div>{{ end }}
-  <form action="/register" method="post" class="form auth-form" data-loading-text="注册中…" novalidate>
-    <label>用户名 <input name="username" value="{{ .Username }}" required autofocus></label>
-    <label>昵称 <input name="nickname" value="{{ .Nickname }}"></label>
-    <div class="form-row">
-      <label style="flex:1">邮箱 <input type="email" name="email" value="{{ .Email }}" required id="reg-email" placeholder="请输入邮箱"></label>
-      <div style="padding-top:22px"><button type="button" id="send-code-btn" onclick="sendVerifyCode()">发送验证码</button></div>
+<div class="np">
+  <div class="np-auth-wrap">
+    <div class="np-auth">
+      <h1 class="np-auth-title">创建账号</h1>
+      <p class="np-auth-sub">注册即刻拥有评论、收藏与签到权益</p>
+
+      {{ if .Error }}<p class="np-alert" style="margin-bottom:18px">{{ .Error }}</p>{{ end }}
+
+      <form action="/register_new" method="post" class="np-form" data-loading-text="注册中…" novalidate>
+        <label class="np-field">
+          <span>用户名</span>
+          <input name="username" value="{{ .Username }}" required autofocus autocomplete="username" placeholder="登录用的用户名">
+        </label>
+        <label class="np-field">
+          <span>昵称</span>
+          <input name="nickname" value="{{ .Nickname }}" autocomplete="nickname" placeholder="展示给他人的名字（可选）">
+        </label>
+        <div class="np-row-inline">
+          <label class="np-field">
+            <span>邮箱</span>
+            <input type="email" name="email" value="{{ .Email }}" required id="reg-email" placeholder="请输入邮箱">
+          </label>
+          <button type="button" class="np-btn" id="send-code-btn" onclick="sendVerifyCode()">发送验证码</button>
+        </div>
+        <label class="np-field">
+          <span>验证码</span>
+          <input name="code" required maxlength="4" placeholder="4 位字母数字混合验证码" style="text-transform:uppercase;letter-spacing:4px;font-size:16px">
+        </label>
+        <label class="np-field">
+          <span>密码</span>
+          <span class="np-input-wrap">
+            <input type="password" name="password" required minlength="6" autocomplete="new-password" placeholder="至少 6 位">
+            <button type="button" class="np-eye" onclick="togglePwd(this)" aria-label="显示密码">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </span>
+        </label>
+        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit">注 册</button>
+      </form>
+
+      <div class="np-auth-foot">已有账号？<a href="/login_new">直接登录</a></div>
     </div>
-    <label>验证码 <input name="code" required maxlength="4" placeholder="4 位字母数字混合验证码" style="text-transform:uppercase;letter-spacing:4px;font-size:16px"></label>
-    <label>密码
-      <span class="input-eye-wrap">
-        <input type="password" name="password" required minlength="6" placeholder="至少 6 位">
-        <button type="button" class="input-eye-btn" onclick="togglePwd(this)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-        </button>
-      </span>
-    </label>
-    <button type="submit" class="primary auth-submit">注册</button>
-  </form>
-  <p class="muted" style="text-align:center;margin-top:14px">已有账号？<a href="/login">直接登录</a></p>
-</section>
+  </div>
+</div>
 
 <script>
 var codeTimer = null;

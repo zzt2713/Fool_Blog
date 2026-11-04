@@ -1,124 +1,227 @@
-{{ define "profile" }}
+{{ define "profile_new" }}
 {{ template "head" . }}
-{{ template "nav" . }}
+<link rel="stylesheet" href="/static/np.css?v=6">
+{{ template "nav-home" . }}
 
-<section class="card">
-  <h2>个人中心</h2>
-  {{ if .Message }}<div class="notice">{{ .Message }}</div>{{ end }}
-  {{ if .Error }}<div class="alert">{{ .Error }}</div>{{ end }}
+<style>
+/* ---- 个人中心（新版）：仅 np- / me- 前缀，不污染旧版 ---- */
+.me-grid {
+  display: grid; grid-template-columns: 300px 1fr;
+  gap: 8px 30px; align-items: start;
+}
+.me-side { display: flex; flex-direction: column; gap: 20px; }
+.me-ava-card {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 12px; text-align: center;
+}
+.me-ava-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.me-head-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
-  <div class="profile-grid">
-    <div class="profile-avatar-card">
-      <div class="profile-avatar avatar-wrap" id="avatar-display" style=" {{ if .Me.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .Me.AvatarFrame }}');{{ end }}">
-        {{ if .Me.Avatar }}<img id="avatar-img" src="{{ .Me.Avatar }}" alt="">
-        {{ else }}<span id="avatar-letter">{{ firstChar .Me.Nickname }}</span>{{ end }}
-      </div>
-      <input type="file" id="avatar-input" accept="image/*" style="display:none">
-      <button type="button" class="primary" onclick="document.getElementById('avatar-input').click()">上传头像</button>
-      <button type="button" class="primary" id="random-avatar-btn" style="margin-top:8px">随机头像</button>
-      <button type="button" class="primary" style="margin-top:8px" onclick="openFrameModal()">更换头像框</button>
-      <div class="checkin-section">
-        <div class="checkin-header">
-          <span class="checkin-streak">连续签到 <strong id="streak-count">{{ .Me.ConsecutiveCheckIn }}</strong> 天</span>
-          {{ if .CheckedInToday }}
-          <button type="button" class="checkin-btn" id="checkin-btn">已签到</button>
-          {{ else }}
-          <button type="button" class="checkin-btn" id="checkin-btn">签到打卡</button>
-          {{ end }}
-        </div>
-        <div class="checkin-calendar" id="checkin-calendar" style="display:none">
-          <div class="cal-header">
-            <button type="button" class="cal-nav" onclick="calPrevMonth()">&lsaquo;</button>
-            <span class="cal-title" id="cal-title"></span>
-            <button type="button" class="cal-nav" onclick="calNextMonth()">&rsaquo;</button>
-          </div>
-          <div class="cal-weekdays">
-            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
-          </div>
-          <div class="cal-grid" id="cal-grid"></div>
-        </div>
-      </div>
-      <div style="margin-top:16px;width:100%">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-          <span style="font-weight:600;color:var(--primary)">Lv.{{ .Me.Level }}</span>
-          <span style="font-size:13px;color:var(--text-secondary)">{{ .LevelTitle }}</span>
-        </div>
-        <div style="background:var(--border);border-radius:4px;height:8px;overflow:hidden">
-          <div style="height:100%;border-radius:4px;background:var(--primary);transition:width 0.3s;width:{{ .ExpPercent }}%"></div>
-        </div>
-        <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:12px;color:var(--text-secondary)">
-          <span>{{ .Me.Exp }} EXP</span>
-          <span>{{ if gt .NextLevelExp 0 }}下一级 {{ .NextLevelExp }} EXP ({{ .ExpPercent }}%){{ else }}已满级{{ end }}</span>
-        </div>
-        {{ if .ExpLogs }}
-        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
-          <div style="font-size:12px;color:var(--text-secondary);margin-bottom:6px">最近经验记录</div>
-          {{ range .ExpLogs }}
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:2px 0">
-            <span style="color:var(--text-secondary)">{{ expSourceDesc .Source }}</span>
-            <span style="color:var(--success);font-weight:600">+{{ .Amount }} EXP</span>
-          </div>
-          {{ end }}
-        </div>
-        {{ else }}
-        <p class="muted" style="margin:12px 0 0;font-size:12px">暂无经验记录</p>
-        {{ end }}
-      </div>
+.me-level { display: flex; flex-direction: column; gap: 9px; width: 100%; text-align: left; }
+.me-level-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.me-level-title { font-size: 13px; color: var(--text-secondary); }
+.me-bar { background: var(--border); border-radius: 999px; height: 8px; overflow: hidden; }
+.me-bar-fill {
+  height: 100%; border-radius: 999px; background: var(--primary);
+  transition: width .3s ease;
+}
+.me-bar-meta {
+  display: flex; justify-content: space-between; gap: 10px;
+  font-size: 12px; color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.me-exp { border-top: 1px solid var(--border); padding-top: 11px; }
+.me-exp-title { margin: 0 0 7px; font-size: 12px; color: var(--text-secondary); }
+.me-exp-row {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; font-size: 12px; padding: 3px 0;
+}
+.me-exp-row > span:first-child { color: var(--text-secondary); }
+.me-exp-amt { color: var(--success); font-weight: 600; }
+.me-exp-empty { margin: 11px 0 0; font-size: 12px; }
+
+.me-form-hr { border: none; border-top: 1px solid var(--border); margin: 2px 0; }
+.me-ok, .me-err { margin: 0 0 22px; }
+.me-ok {
+  padding: 11px 15px; border-radius: 10px;
+  font-size: 13.5px; line-height: 1.6;
+  background: rgba(22, 163, 74, .1); color: #15803d;
+  border: 1px solid rgba(22, 163, 74, .25);
+}
+html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
+
+.me-contrib { margin-top: 0; }
+
+@media (max-width: 900px) {
+  .me-grid { grid-template-columns: 1fr; }
+}
+</style>
+
+<div class="np">
+
+  <header class="np-head">
+    <p class="np-kicker">Account</p>
+    <h1 class="np-title">个人中心</h1>
+    <p class="np-sub">管理头像、资料与安全设置，查看等级经验和活跃记录。</p>
+    <div class="np-head-meta">
+      <span><b>{{ .Me.Exp }}</b> EXP</span>
+      <span><b>{{ .Me.ConsecutiveCheckIn }}</b> 连续签到</span>
+      <span><b>{{ .Me.Level }}</b> 等级</span>
+    </div>
+  </header>
+
+  {{ if .Message }}<p class="me-ok">{{ .Message }}</p>{{ end }}
+  {{ if .Error }}<p class="np-alert me-err">{{ .Error }}</p>{{ end }}
+
+  <!-- 资料 / 头像 / 签到 / 等级 -->
+  <section class="np-sec">
+    <div class="np-sec-head">
+      <h2>账户资料</h2>
+      <span class="np-sec-note">
+        <a href="/user_new/{{ .Me.ID }}">我的主页</a> · <a href="/me/notifications_new">通知</a>
+      </span>
     </div>
 
-    <form method="post" action="/me" class="form">
-      <label>昵称
-        <input name="nickname" value="{{ .Me.Nickname }}" required>
-      </label>
-      <label>邮箱
-        <input type="email" name="email" value="{{ .Me.Email }}">
-      </label>
-      <label>个人简介
-        <textarea name="bio" rows="3" style="resize:vertical;min-height:60px">{{ .Me.Bio }}</textarea>
-      </label>
-      <hr style="border:none;border-top:1px solid var(--border);margin:6px 0">
-      <p class="muted">不修改密码请留空</p>
-      <label>旧密码
-        <span class="input-eye-wrap">
-          <input type="password" name="old_password">
-          <button type="button" class="input-eye-btn" onclick="togglePwd(this)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-          </button>
-        </span>
-      </label>
-      <label>新密码
-        <span class="input-eye-wrap">
-          <input type="password" name="new_password" minlength="6" placeholder="至少 6 位">
-          <button type="button" class="input-eye-btn" onclick="togglePwd(this)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-          </button>
-        </span>
-      </label>
-      <button type="submit" class="primary">保存</button>
-    </form>
-  </div>
-</section>
+    <div class="np-panel np-body">
+      <div class="me-grid">
 
-<section class="card contrib-section" data-url="/me/contributions">
-  <div class="contrib-title">贡献热力图</div>
-  <div class="contrib-total" id="contrib-total"></div>
-  <div class="contrib-gh">
-    <div class="contrib-wd"><span style="grid-row:2">一</span><span style="grid-row:4">三</span><span style="grid-row:6">五</span></div>
-    <div class="contrib-body">
-      <div class="contrib-months" id="contrib-months"></div>
-      <div class="contrib-grid" id="contrib-grid"></div>
+        <div class="me-side">
+          <div class="me-ava-card">
+            <div class="profile-avatar avatar-wrap" id="avatar-display" style=" {{ if .Me.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .Me.AvatarFrame }}');{{ end }}">
+              {{ if .Me.Avatar }}<img id="avatar-img" src="{{ .Me.Avatar }}" alt="">
+              {{ else }}<span id="avatar-letter">{{ firstChar .Me.Nickname }}</span>{{ end }}
+            </div>
+            <input type="file" id="avatar-input" accept="image/*" style="display:none">
+            <div class="me-ava-btns">
+              <button type="button" class="np-btn np-btn-sm" onclick="document.getElementById('avatar-input').click()">上传头像</button>
+              <button type="button" class="np-btn np-btn-sm" id="random-avatar-btn">随机头像</button>
+              <button type="button" class="np-btn np-btn-sm" onclick="openFrameModal()">更换头像框</button>
+            </div>
+
+            <div class="checkin-section">
+              <div class="checkin-header">
+                <span class="checkin-streak">连续签到 <strong id="streak-count">{{ .Me.ConsecutiveCheckIn }}</strong> 天</span>
+                {{ if .CheckedInToday }}
+                <button type="button" class="checkin-btn" id="checkin-btn">已签到</button>
+                {{ else }}
+                <button type="button" class="checkin-btn" id="checkin-btn">签到打卡</button>
+                {{ end }}
+              </div>
+              <div class="checkin-calendar" id="checkin-calendar" style="display:none">
+                <div class="cal-header">
+                  <button type="button" class="cal-nav" onclick="calPrevMonth()">&lsaquo;</button>
+                  <span class="cal-title" id="cal-title"></span>
+                  <button type="button" class="cal-nav" onclick="calNextMonth()">&rsaquo;</button>
+                </div>
+                <div class="cal-weekdays">
+                  <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+                </div>
+                <div class="cal-grid" id="cal-grid"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="me-level">
+            <div class="me-level-top">
+              <span class="np-level">Lv.{{ .Me.Level }}</span>
+              <span class="me-level-title">{{ .LevelTitle }}</span>
+              {{ if .Me.IsAdmin }}<span class="np-role{{ if .Me.IsSuperAdmin }} np-role-super{{ end }}">{{ if .Me.IsSuperAdmin }}超级管理员{{ else }}管理员{{ end }}</span>{{ end }}
+            </div>
+            <div class="me-bar"><div class="me-bar-fill" style="width:{{ .ExpPercent }}%"></div></div>
+            <div class="me-bar-meta">
+              <span>{{ .Me.Exp }} EXP</span>
+              <span>{{ if gt .NextLevelExp 0 }}下一级 {{ .NextLevelExp }} EXP ({{ .ExpPercent }}%){{ else }}已满级{{ end }}</span>
+            </div>
+            {{ if .ExpLogs }}
+            <div class="me-exp">
+              <p class="me-exp-title">最近经验记录</p>
+              {{ range .ExpLogs }}
+              <div class="me-exp-row">
+                <span>{{ expSourceDesc .Source }}</span>
+                <span class="me-exp-amt">+{{ .Amount }} EXP</span>
+              </div>
+              {{ end }}
+            </div>
+            {{ else }}
+            <p class="np-note me-exp-empty">暂无经验记录</p>
+            {{ end }}
+          </div>
+        </div>
+
+        <form method="post" action="/me_new" class="np-form">
+          <label class="np-field">
+            <span>昵称</span>
+            <input name="nickname" value="{{ .Me.Nickname }}" required>
+          </label>
+          <label class="np-field">
+            <span>邮箱</span>
+            <input type="email" name="email" value="{{ .Me.Email }}">
+          </label>
+          <label class="np-field">
+            <span>个人简介</span>
+            <textarea name="bio" rows="3">{{ .Me.Bio }}</textarea>
+          </label>
+
+          <hr class="me-form-hr">
+          <p class="np-note">不修改密码请留空</p>
+
+          <label class="np-field">
+            <span>旧密码</span>
+            <span class="input-eye-wrap">
+              <input type="password" name="old_password">
+              <button type="button" class="input-eye-btn" onclick="togglePwd(this)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </span>
+          </label>
+          <label class="np-field">
+            <span>新密码</span>
+            <span class="input-eye-wrap">
+              <input type="password" name="new_password" minlength="6" placeholder="至少 6 位">
+              <button type="button" class="input-eye-btn" onclick="togglePwd(this)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </span>
+          </label>
+
+          <div class="me-head-actions">
+            <button type="submit" class="np-btn np-btn-primary">保存</button>
+          </div>
+        </form>
+
+      </div>
     </div>
-  </div>
-  <div class="contrib-legend">
-    <span>少</span>
-    <span class="contrib-cell" data-level="0"></span>
-    <span class="contrib-cell" data-level="1"></span>
-    <span class="contrib-cell" data-level="2"></span>
-    <span class="contrib-cell" data-level="3"></span>
-    <span class="contrib-cell" data-level="4"></span>
-    <span>多</span>
-  </div>
-</section>
+  </section>
+
+  <!-- 贡献热力图 -->
+  <section class="np-sec">
+    <div class="np-sec-head">
+      <h2>贡献热力图</h2>
+      <span class="np-sec-note">最近一年的活跃记录</span>
+    </div>
+
+    <div class="np-panel np-body contrib-section me-contrib" data-url="/me/contributions">
+      <div class="contrib-total" id="contrib-total"></div>
+      <div class="contrib-gh">
+        <div class="contrib-wd"><span style="grid-row:2">一</span><span style="grid-row:4">三</span><span style="grid-row:6">五</span></div>
+        <div class="contrib-body">
+          <div class="contrib-months" id="contrib-months"></div>
+          <div class="contrib-grid" id="contrib-grid"></div>
+        </div>
+      </div>
+      <div class="contrib-legend">
+        <span>少</span>
+        <span class="contrib-cell" data-level="0"></span>
+        <span class="contrib-cell" data-level="1"></span>
+        <span class="contrib-cell" data-level="2"></span>
+        <span class="contrib-cell" data-level="3"></span>
+        <span class="contrib-cell" data-level="4"></span>
+        <span>多</span>
+      </div>
+    </div>
+  </section>
+
+</div>
 
 <div class="modal-overlay frame-modal" id="frame-modal">
   <div class="modal-box">
@@ -142,6 +245,7 @@
   </div>
 </div>
 
+{{ template "foot" . }}
 <script>
 var _initialCheckinDates = [{{ range $i, $d := .CheckInDates }}{{ if $i }},{{ end }}"{{ $d }}"{{ end }}];
 </script>
@@ -307,6 +411,4 @@ document.getElementById('checkin-btn').addEventListener('click', async function(
   }
 });
 </script>
-
-{{ template "foot" . }}
 {{ end }}

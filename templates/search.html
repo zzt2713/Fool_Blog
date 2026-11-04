@@ -1,91 +1,108 @@
-{{ define "search" }}
+{{ define "search_new" }}
 {{ template "head" . }}
-{{ template "nav" . }}
+<link rel="stylesheet" href="/static/np.css?v=6">
+{{ template "nav-home" . }}
 
-<section class="card">
-  <h2>搜索文章</h2>
-  <div class="search-form">
-    <input type="text" id="search-input" value="{{ .Q }}" placeholder="输入关键词（标题 / 摘要 / 正文 / 标签）" autofocus>
-  </div>
-  <div id="search-results">
-  {{ if .Q }}
-    {{ if .Articles }}
-    <p class="muted">共 {{ .Total }} 条结果</p>
-    <ul class="article-list">
-    {{ range .Articles }}
-      <li class="article-item" onclick="location.href='/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}'">
-        <a class="title" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
-        <div class="meta">
-          {{ formatTime .CreatedAt }}
-          {{ if .ContentMD }}<span class="dot">·</span> {{ readTime (wordCount .ContentMD) }}{{ end }}
+<div class="np">
+
+  <header class="np-head">
+    <p class="np-kicker">Search</p>
+    <h1 class="np-title">搜索文章</h1>
+    <p class="np-sub">支持标题、摘要、正文与标签，输入两个字以上开始即时检索。</p>
+  </header>
+
+  <section class="np-sec">
+    <div class="np-search">
+      <i class="fa fa-search"></i>
+      <input type="text" id="np-search-input" value="{{ .Q }}" placeholder="输入关键词（标题 / 摘要 / 正文 / 标签）" autofocus autocomplete="off">
+    </div>
+
+    <div id="np-results" style="margin-top:22px">
+      {{ if .Q }}
+        {{ if .Articles }}
+        <div class="np-sec-head">
+          <h2>搜索结果</h2>
+          <span class="np-sec-note">共 {{ .Total }} 条 · 第 {{ .Page }} 页</span>
         </div>
-        <div class="tags-row">
-          {{ range .Tags }}<a class="tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
+        <div class="np-panel np-body-flush">
+          <div class="np-rows">
+            {{ range .Articles }}
+            <article class="np-row">
+              <span class="np-row-date">{{ .CreatedAt.Format "2006-01-02" }}</span>
+              <div class="np-row-main">
+                <h3 class="np-row-title"><a href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a></h3>
+                {{ if .Summary }}<p class="np-row-sum">{{ .Summary }}</p>{{ end }}
+                <div class="np-row-tags">
+                  {{ range .Tags }}<a class="np-tag" href="/tag_new/{{ .ID }}">{{ .Name }}</a>{{ end }}
+                </div>
+              </div>
+              <div class="np-row-aside">
+                <span>{{ readTime (wordCount .ContentMD) }}</span>
+                <span><i class="fa fa-eye"></i> {{ .ViewCount }}</span>
+              </div>
+            </article>
+            {{ end }}
+          </div>
         </div>
-        {{ if .Summary }}<p class="summary">{{ .Summary }}</p>{{ end }}
-      </li>
-    {{ end }}
-    </ul>
-    {{ else }}<p class="empty">没有匹配的文章。</p>{{ end }}
-  {{ end }}
-  </div>
-</section>
+        <div class="np-pagination">{{ template "pagination" . }}</div>
+        {{ else }}
+        <div class="np-panel np-empty"><i class="fa fa-search"></i><p>没有匹配的文章。</p></div>
+        {{ end }}
+      {{ else }}
+        <div class="np-panel np-empty"><i class="fa fa-keyboard-o"></i><p>输入关键词开始搜索。</p></div>
+      {{ end }}
+    </div>
+  </section>
+
+</div>
 
 {{ template "foot" . }}
 <script>
 (function(){
-  var input = document.getElementById('search-input');
-  var results = document.getElementById('search-results');
+  var input = document.getElementById('np-search-input');
+  var results = document.getElementById('np-results');
+  if (!input || !results) return;
   var timer = null;
 
-  function doSearch(query) {
-    if (!query || query.length < 2) {
-      results.innerHTML = '';
-      return;
-    }
-    fetch('/search?q=' + encodeURIComponent(query))
-    .then(function(r){ return r.text(); })
-    .then(function(html){
-      var parser = new DOMParser();
-      var doc = parser.parseFromString(html, 'text/html');
-      var list = doc.querySelector('.article-list');
-      var empty = doc.querySelector('.empty');
-      var muted = doc.querySelector('.muted');
-      if (list) {
-        results.innerHTML = (muted ? muted.outerHTML : '') + list.outerHTML;
-      } else if (empty) {
-        results.innerHTML = empty.outerHTML;
-      } else {
-        results.innerHTML = '';
-      }
-      highlight(query);
-    })
-    .catch(function(){});
-  }
-
   function highlight(query) {
+    if (!query) return;
     try {
       var escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       var re = new RegExp('(' + escaped + ')', 'gi');
-      results.querySelectorAll('.title, .summary').forEach(function(el) {
+      results.querySelectorAll('.np-row-title a, .np-row-sum').forEach(function(el) {
         if (el.children.length) return;
         el.innerHTML = el.textContent.replace(re, '<mark>$1</mark>');
       });
-    } catch(e) {}
+    } catch (e) {}
   }
 
-  if (input) {
-    input.addEventListener('input', function(){
-      clearTimeout(timer);
-      var val = this.value.trim();
-      timer = setTimeout(function(){ doSearch(val); }, 300);
-      history.replaceState(null, '', val ? '/search?q=' + encodeURIComponent(val) : '/search');
-    });
+  function doSearch(query) {
+    if (!query || query.length < 2) {
+      results.innerHTML = '<div class="np-panel np-empty"><i class="fa fa-keyboard-o"></i><p>输入关键词开始搜索。</p></div>';
+      return;
+    }
+    fetch('/search_new?q=' + encodeURIComponent(query))
+      .then(function(r){ return r.text(); })
+      .then(function(html){
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var box = doc.getElementById('np-results');
+        if (!box) return;
+        results.innerHTML = box.innerHTML;
+        highlight(query);
+      })
+      .catch(function(){});
   }
 
-  // 初始高亮（服务端渲染的结果）
-  var q = input ? input.value.trim() : '';
-  if (q) highlight(q);
+  input.addEventListener('input', function(){
+    clearTimeout(timer);
+    var val = this.value.trim();
+    timer = setTimeout(function(){
+      doSearch(val);
+      history.replaceState(null, '', val ? '/search_new?q=' + encodeURIComponent(val) : '/search_new');
+    }, 300);
+  });
+
+  highlight(input.value.trim());
 })();
 </script>
 {{ end }}
