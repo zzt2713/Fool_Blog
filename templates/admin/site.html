@@ -87,6 +87,38 @@
   <label>默认文章封面
     <input name="default_cover" value="{{ .Setting.DefaultCover }}">
   </label>
+  <div class="site-colors">
+    <label>默认背景色
+      <span class="color-row">
+        <input type="color" id="bgColorPick" value="{{ if .Setting.DefaultBgColor }}{{ .Setting.DefaultBgColor }}{{ else }}#f0f2f5{{ end }}">
+        <input type="text" name="default_bg_color" id="bgColorText" value="{{ .Setting.DefaultBgColor }}" placeholder="#f0f2f5">
+      </span>
+      <span class="field-hint">访客首次访问时的页面底色（用户可在前台自选覆盖）</span>
+    </label>
+    <label>默认主题色
+      <span class="color-row">
+        <input type="color" id="primaryColorPick" value="{{ if .Setting.DefaultPrimaryColor }}{{ .Setting.DefaultPrimaryColor }}{{ else }}#2563eb{{ end }}">
+        <input type="text" name="default_primary_color" id="primaryColorText" value="{{ .Setting.DefaultPrimaryColor }}" placeholder="#2563eb">
+      </span>
+      <span class="field-hint">按钮、链接、强调色（留空则用内置默认）</span>
+    </label>
+  </div>
+  <script>
+  (function(){
+    function bind(pickId, textId){
+      var pick = document.getElementById(pickId);
+      var text = document.getElementById(textId);
+      if (!pick || !text) return;
+      pick.addEventListener('input', function(){ text.value = this.value; });
+      text.addEventListener('input', function(){
+        var v = this.value.trim();
+        if (/^#[0-9a-fA-F]{6}$/.test(v)) pick.value = v;
+      });
+    }
+    bind('bgColorPick', 'bgColorText');
+    bind('primaryColorPick', 'primaryColorText');
+  })();
+  </script>
   <fieldset style="border:1px solid var(--border);border-radius:8px;padding:16px;margin:8px 0">
     <legend style="font-size:14px;font-weight:600;color:var(--text-secondary);padding:0 8px">社交账号</legend>
     <label>GitHub

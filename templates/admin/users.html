@@ -19,7 +19,7 @@
       <td>
         <div style="display:flex;align-items:center;gap:6px">
           {{ if .Avatar }}<img src="{{ .Avatar }}" alt="" style="width:24px;height:24px;border-radius:50%;object-fit:cover">{{ end }}
-          {{ .Username }}
+          <a href="/admin/users/{{ .ID }}" title="查看用户详情">{{ .Username }}</a>
         </div>
       </td>
       <td>{{ .Nickname }}</td>

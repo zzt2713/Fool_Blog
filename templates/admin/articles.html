@@ -12,6 +12,14 @@
       <option value="0" {{ if eq .Status "0" }}selected{{ end }}>草稿</option>
       <option value="1" {{ if eq .Status "1" }}selected{{ end }}>已发布</option>
     </select>
+    <select name="sort">
+      <option value="new" {{ if eq .Sort "new" }}selected{{ end }}>最新创建</option>
+      <option value="old" {{ if eq .Sort "old" }}selected{{ end }}>最早创建</option>
+      <option value="updated" {{ if eq .Sort "updated" }}selected{{ end }}>最近更新</option>
+      <option value="views" {{ if eq .Sort "views" }}selected{{ end }}>浏览最多</option>
+      <option value="comments" {{ if eq .Sort "comments" }}selected{{ end }}>评论最多</option>
+      <option value="likes" {{ if eq .Sort "likes" }}selected{{ end }}>点赞最多</option>
+    </select>
     <button class="btn">筛选</button>
   </form>
   <div class="right">
@@ -41,6 +49,7 @@
           <button type="button" class="pin-toggle {{ if .PinBottom }}active{{ end }}" onclick="event.stopPropagation();togglePin({{ .ID }},'pin_bottom',{{ if .PinBottom }}0{{ else }}1{{ end }},this)" title="沉底">沉底</button>
           <button type="button" class="pin-toggle {{ if .PinLocked }}active{{ end }}" onclick="event.stopPropagation();togglePin({{ .ID }},'pin_locked',{{ if .PinLocked }}0{{ else }}1{{ end }},this)" title="锁贴（禁止评论）">锁贴</button>
           <button type="button" class="pin-toggle {{ if .PinHidden }}active{{ end }}" onclick="event.stopPropagation();togglePin({{ .ID }},'pin_hidden',{{ if .PinHidden }}0{{ else }}1{{ end }},this)" title="隐藏置顶">隐藏</button>
+          <button type="button" class="pin-toggle pin-rec {{ if .IsRecommended }}active{{ end }}" onclick="event.stopPropagation();togglePin({{ .ID }},'is_recommended',{{ if .IsRecommended }}0{{ else }}1{{ end }},this)" title="推荐">推荐</button>
           <select class="pin-expire-select" data-id="{{ .ID }}" data-expire="{{ if .PinExpireAt }}{{ .PinExpireAt.Format "2006-01-02T15:04" }}{{ end }}" onchange="onPinExpireChange(this)">
             <option value="3d">3 天</option>
             <option value="5d">5 天</option>

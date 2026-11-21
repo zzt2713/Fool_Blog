@@ -1,217 +1,64 @@
-{{ define "home_new" }}
+{{ define "home" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/home.css?v=76">
-{{ template "nav-home" . }}
+<link rel="stylesheet" href="/static/home.css?v=106">
+{{ template "nav" . }}
 
-{{ $feats := .TopArticles }}
-{{ if and (not $feats) .Articles }}{{ $feats = slice (index .Articles 0) }}{{ end }}
+<div class="nh-wrap">
 
-<div class="hp-wrap">
+  {{/* 搜索：回车跳 /search?q= */}}
+  <form class="nh-search" action="/search" method="get" role="search">
+    <i class="fa fa-search" aria-hidden="true"></i>
+    <input type="text" name="q" placeholder="搜索标题、描述或标签…" aria-label="搜索文章" autocomplete="off">
+  </form>
 
-  {{/* 欢迎横幅（方案 A）：置顶封面卡上方，站名+打字机+统计+运行时长 */}}
-  <section class="wel">
-    <div class="wel-main">
-      <p class="wel-kicker">{{ if .Site.WelcomeText }}{{ .Site.WelcomeText }}{{ else }}记录 · 思考 · 分享{{ end }}</p>
-      <h1 class="wel-title">{{ .Site.SiteName }}</h1>
-      <p class="wel-sub"><span class="wel-pr">❯</span><span id="wel-typed" class="wel-typed" data-subtitle="{{ .Site.SiteSubtitle }}"></span><span class="wel-caret" aria-hidden="true"></span></p>
-    </div>
-    <div class="wel-stats">
-      <span><b>{{ .Total }}</b> 篇文章</span>
-      <span><b>{{ len .Tags }}</b> 个标签</span>
-      <span><b>{{ .TodayVisitors }}</b> 今日访客</span>
-    </div>
-    <p class="wel-uptime">
-      <i class="fa fa-clock-o"></i>
-      <span>本站已运行</span>
-      <span class="up-flip" id="site-uptime" data-seconds="{{ .SiteSeconds }}"></span>
-    </p>
-  </section>
-
-  {{/* 封面 Hero：置顶精选 CoverFlow（中间正对 + 左右后倾，只露三张） */}}
-  <section class="vc-hero{{ if not $feats }} no-feat{{ end }}">
-
-    {{ if $feats }}
-    <div class="vc-cf-wrap" id="vc-cf" data-interval="5200" role="region" aria-roledescription="carousel" aria-label="精选文章">
-      <div class="vc-cf">
-        <div class="vc-cf-track" id="vc-cf-track">
-          {{ range $i, $f := $feats }}
-          {{ $cover := $f.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
-          {{/* div 承载卡片 + 覆盖式整卡链接（<a> 内块级内容会被浏览器折叠） */}}
-          <div class="vc-cf-item{{ if eq $i 0 }} is-center{{ end }}" aria-hidden="{{ if eq $i 0 }}false{{ else }}true{{ end }}">
-            <span class="vc-ph"><i class="fa fa-star"></i></span>
-            {{ if $cover }}<img class="vc-img" src="{{ $cover }}" alt="" {{ if $f.CoverPos }}style="object-position:{{ $f.CoverPos }}"{{ end }} onerror="this.remove()">{{ end }}
-            <a class="vc-link" href="/article_new/{{ if $f.Slug }}{{ $f.Slug }}{{ else }}{{ $f.ID }}{{ end }}" aria-label="{{ $f.Title }}" tabindex="{{ if eq $i 0 }}0{{ else }}-1{{ end }}"></a>
-            <div class="vc-cf-cap">
-              <div class="vc-eyebrow">
-                <span class="vc-pill vc-pill-feat"><i class="fa fa-star"></i> 精选</span>
-                {{ if isNew $f.PublishedAt }}<span class="vc-pill vc-pill-new">NEW!</span>{{ end }}
-                {{ range $j, $t := $f.Tags }}{{ if lt $j 2 }}<span class="vc-pill vc-pill-tag">#{{ $t.Name }}</span>{{ end }}{{ end }}
-              </div>
-              <h1 class="vc-cf-title"><a href="/article_new/{{ if $f.Slug }}{{ $f.Slug }}{{ else }}{{ $f.ID }}{{ end }}">{{ $f.Title }}</a></h1>
-              {{/* 悬停展开：摘要 + 元信息从标题下方浮起 */}}
-              <div class="vc-reveal">
-                <div class="vc-reveal-inner">
-                  {{ if $f.Summary }}<p class="vc-sum">{{ $f.Summary }}</p>{{ end }}
-                  <div class="vc-cf-meta">
-                    <span>{{ formatTime $f.CreatedAt }}</span>
-                    <span>{{ wordCount $f.ContentMD }} 字</span>
-                    <span><i class="fa fa-eye"></i> {{ $f.ViewCount }}</span>
-                    <span><i class="fa fa-commenting-o"></i> {{ $f.CommentCount }}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+  {{/* 左：作者卡  右：订阅终端（上方 Fool Blog，下方运行时长） */}}
+  <div class="nh-duo">
+    <section class="nh-author">
+      <div class="nh-author-top">
+        {{ if .AuthorUser }}
+        <a class="nh-ava" href="/user/{{ .AuthorUser.ID }}">
+          <div class="avatar-wrap" style="width:62px;height:62px;{{ if .AuthorUser.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .AuthorUser.AvatarFrame }}');{{ end }}">
+            {{ if .AuthorUser.Avatar }}<img src="{{ .AuthorUser.Avatar }}" alt="{{ .AuthorUser.Nickname }}">{{ else }}<span class="nh-ava-fb">{{ firstChar .AuthorUser.Nickname }}</span>{{ end }}
           </div>
-          {{ end }}
-        </div>
-      </div>
-
-      {{ if gt (len $feats) 1 }}
-      <div class="vc-cf-bar">
-        <button type="button" class="vc-cf-arrow vc-cf-prev" aria-label="上一篇精选"><i class="fa fa-chevron-left"></i></button>
-        <div class="vc-cf-dots">
-          {{ range $i, $f := $feats }}<button type="button" class="vc-cf-dot{{ if eq $i 0 }} active{{ end }}" data-i="{{ $i }}" aria-label="第 {{ add $i 1 }} 篇精选"></button>{{ end }}
-        </div>
-        <button type="button" class="vc-cf-arrow vc-cf-next" aria-label="下一篇精选"><i class="fa fa-chevron-right"></i></button>
-      </div>
-      {{ end }}
-    </div>
-
-    {{ else }}
-    {{/* 无文章兜底：品牌渐变全屏 + 站名排版（打字机副标题保留） */}}
-    <div class="vc-fallback">
-      <div class="vc-fb-inner">
-        <p class="hero-kicker">{{ if .Site.WelcomeText }}{{ .Site.WelcomeText }}{{ else }}记录 · 思考 · 分享{{ end }}</p>
-        <h1 class="vc-fb-title">{{ .Site.SiteName }}</h1>
-        <p class="hero-sub hero-typed-line"><span class="hero-typed-prefix">❯</span><span id="hero-typed" class="hero-typed" data-subtitle="{{ .Site.SiteSubtitle }}"></span><span class="hero-caret">_</span></p>
-        <div class="hero-stats">
-          <span><b>{{ .Total }}</b> 篇文章</span>
-          <span><b>{{ len .Tags }}</b> 个标签</span>
-          <span><b>{{ .TodayVisitors }}</b> 今日访客</span>
-        </div>
-        {{ if .CurrentUser }}
-        {{ if .CurrentUser.Email }}
-        <a class="hero-sub-btn" href="/me_new"><i class="fa fa-envelope-o"></i> 管理订阅</a>
-        {{ else }}
-        <a class="hero-sub-btn" href="/me_new"><i class="fa fa-envelope-o"></i> 设置邮箱后订阅</a>
+        </a>
         {{ end }}
-        {{ else }}
-        <a class="hero-sub-btn" href="/login_new?next=%2F"><i class="fa fa-bell-o"></i> 登录后订阅文章</a>
-        {{ end }}
-      </div>
-    </div>
-    {{ end }}
-
-    {{/* 滚动提示：点击回车滚到正文 */}}
-    <button type="button" class="vc-scroll" id="vc-scroll" aria-label="滚动到正文">SCROLL</button>
-  </section>
-
-  {{/* 正文区：限宽 1160，hero 下沉后的所有内容都在这里 */}}
-  <div class="vc-body" id="vc-body">
-
-    {{ if .Site.Announcement }}
-    <div class="hp-notice">
-      <span class="hp-notice-pr">❯</span>
-      <span class="hp-notice-cmd">notice</span>
-      <p class="hp-notice-text">{{ .Site.Announcement }}<span class="hp-notice-caret" aria-hidden="true"></span></p>
-      {{ if .AnnouncementArticle }}<a class="hp-notice-link" href="/article_new/{{ if .AnnouncementArticle.Slug }}{{ .AnnouncementArticle.Slug }}{{ else }}{{ .AnnouncementArticle.ID }}{{ end }}">详情 <i class="fa fa-arrow-right"></i></a>{{ end }}
-    </div>
-    {{ end }}
-
-    <!-- 最新文章：索引列表（编号 + 标题 + 日期），鼠标经过该行才撑开封面与摘要 -->
-    <section class="vc-feed">
-      <div class="sec-head">
-        <h2>最新文章</h2>
-        <span class="sec-note">第 {{ .Page }} 页 · 共 {{ .Total }} 篇 · <a href="/archive_new">查看全部</a></span>
-      </div>
-
-      {{ if .Articles }}
-      <ol class="plate-list" id="plateList">
-        {{ range $i, $a := .Articles }}
-        {{ $cover := $a.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
-        {{ $cat := "文章" }}{{ if $a.Tags }}{{ $cat = (index $a.Tags 0).Name }}{{ end }}
-        {{ $href := printf "/article_new/%v" $a.ID }}{{ if $a.Slug }}{{ $href = printf "/article_new/%s" $a.Slug }}{{ end }}
-        <li>
-          <div class="plate" role="button" tabindex="0" aria-expanded="false">
-            <span class="n">{{ printf "%02d" (add $i 1) }}</span>
-            <span class="t"><span class="tt">{{ $a.Title }}</span>{{ if isNew $a.PublishedAt }}<span class="badge-new">NEW！</span>{{ end }}</span>
-            <span class="p">{{ $a.CreatedAt.Format "2006-01-02" }}</span>
-            {{/* 整行点击热区：铺满一层透明链接，展开后封面与摘要也在它下面 */}}
-            <a class="plate-hit" href="{{ $href }}" tabindex="-1" aria-hidden="true">{{ $a.Title }}</a>
-            <span class="pl-rv"><span class="pl-rv-in">
-              {{ if $cover }}<span class="pl-rv-img"><img data-src="{{ $cover }}" alt="" loading="lazy"{{ if $a.CoverPos }} style="object-position:{{ $a.CoverPos }}"{{ end }}></span>{{ end }}
-              <span class="pl-rv-bd">
-                <span class="pl-rv-meta">{{ $a.CreatedAt.Format "2006-01-02" }} · {{ $cat }} · {{ readTime (wordCount $a.ContentMD) }}</span>
-                {{ if $a.Summary }}<span class="pl-rv-sum">{{ $a.Summary }}</span>{{ end }}
-                <a class="pl-rv-more" href="{{ $href }}">阅读全文 →</a>
-              </span>
-            </span></span>
+        <div class="nh-author-tx">
+          <div class="nh-author-name">
+            {{ if .AuthorUser }}<a href="/user/{{ .AuthorUser.ID }}">{{ .AuthorUser.Nickname }}</a><span class="nh-lv">Lv.{{ .AuthorUser.Level }}</span>{{ else }}{{ .Site.SiteName }}{{ end }}
           </div>
-        </li>
-        {{ end }}
-      </ol>
-      <div class="vc-more">
-        <a href="/archive_new">浏览全部 {{ .Total }} 篇文章 <i class="fa fa-arrow-right"></i></a>
+          {{ if .Site.AuthorIntro }}<p class="nh-quote">{{ .Site.AuthorIntro }}</p>{{ end }}
+        </div>
       </div>
-      {{ else }}
-      <div class="hp-empty"><i class="fa fa-leaf"></i><p>还没有文章，敬请期待。</p></div>
-      {{ end }}
-    </section>
 
-    {{ if .Tags }}
-    <section class="vc-topics">
-      <div class="sec-head">
-        <h2>话题</h2>
-        <span class="sec-note"><a href="/tags_new">全部标签</a></span>
-      </div>
-      <div class="vc-topic-row">
-        {{ range $i, $t := .Tags }}{{ if lt $i 14 }}<a href="/tag_new/{{ $t.ID }}"><i class="fa {{ tagIcon $t.Name }}" aria-hidden="true"></i>{{ $t.Name }}</a>{{ end }}{{ end }}
-      </div>
-    </section>
-    {{ end }}
-
-    {{ if or .AuthorUser .Site.AuthorIntro }}
-    {{/* 作者 + 统计 + 订阅：底部一条横排卡 */}}
-    <section class="vc-author">
-      <div class="vc-author-top">
-        <div class="vc-author-head">
-          {{ if .AuthorUser }}
-          <div class="hp-author-ava">
-            <div class="avatar-wrap" style="width:60px;height:60px; {{ if .AuthorUser.AvatarFrame }}--avatar-frame: url('/static/avatar_frames/{{ .AuthorUser.AvatarFrame }}');{{ end }}">
-              <a href="/user_new/{{ .AuthorUser.ID }}" class="avatar-link">
-                {{ if .AuthorUser.Avatar }}<img src="{{ .AuthorUser.Avatar }}" alt="">{{ else }}{{ firstChar .AuthorUser.Nickname }}{{ end }}
-              </a>
-            </div>
-          </div>
-          {{ end }}
-          <div class="vc-author-headtext">
-            {{ if .AuthorUser }}
-            <div class="vc-author-name"><a href="/user_new/{{ .AuthorUser.ID }}">{{ .AuthorUser.Nickname }}</a><span class="vc-author-role">Lv.{{ .AuthorUser.Level }} · {{ levelTitle .AuthorUser.Level }}</span></div>
-            {{ end }}
-            {{ if .Site.AuthorIntro }}<p class="vc-author-quote">{{ .Site.AuthorIntro }}</p>{{ end }}
+      <div class="nh-author-foot">
+        <div class="nh-stats">
+          <div class="nh-stat"><b>{{ .Total }}</b><i>文章</i></div>
+          <div class="nh-stat"><b>{{ .TotalVisitors }}</b><i>访问</i></div>
+          <div class="nh-stat">
+            <b>{{ .TodayVisitors }}</b>
+            <i class="nh-today">今日{{ if .HasVisitorDelta }}{{ if gt .VisitorDelta 0 }} <span class="nh-trend"><i class="fa fa-arrow-up"></i>{{ .VisitorDelta }}%</span>
+            {{ else if lt .VisitorDelta 0 }} <span class="nh-trend down"><i class="fa fa-arrow-down"></i>{{ .VisitorDeltaAbs }}%</span>
+            {{ else }} <span class="nh-trend flat"><i class="fa fa-minus"></i>持平</span>{{ end }}{{ end }}</i>
           </div>
         </div>
-        <div class="vc-author-stats">
-          <span class="hp-stat"><b>{{ .Total }}</b><i>文章</i></span>
-          <span class="hp-stat"><b>{{ .TotalVisitors }}</b><i>访问</i></span>
-          <span class="hp-stat"><b>{{ .TodayVisitors }}</b><i>今日</i></span>
-        </div>
+
         {{ if or .Site.GitHubURL .Site.BilibiliURL .Site.CSDNURL }}
-        <div class="vc-author-social">
-          {{ if .Site.GitHubURL }}<a href="{{ .Site.GitHubURL }}" target="_blank" rel="noopener" title="GitHub">{{ safehtml `<svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>` }}</a>{{ end }}
-          {{ if .Site.BilibiliURL }}<a href="{{ .Site.BilibiliURL }}" target="_blank" rel="noopener" title="Bilibili">{{ safehtml `<svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574l.241.279c.486.6.729 1.313.729 2.138v9.275c0 .824-.243 1.532-.729 2.126l-.241.279c-1.043 1.045-2.33 1.569-3.859 1.569H6.216c-1.529 0-2.816-.524-3.859-1.569l-.241-.279a3.063 3.063 0 0 1-.729-2.126V8.644c0-.825.243-1.538.729-2.138l.241-.279c1.004-.996 2.263-1.52 3.773-1.574h.777V2.327a.782.782 0 0 1 .226-.562.765.765 0 0 1 .563-.23h.854a.74.74 0 0 1 .549.23.752.752 0 0 1 .23.562v2.326h6.463V2.327a.752.752 0 0 1 .23-.562.74.74 0 0 1 .549-.23h.854a.765.765 0 0 1 .563.23.782.782 0 0 1 .226.562v2.326zM6.572 7.781c-.569.045-1.045.25-1.428.616a1.982 1.982 0 0 0-.638 1.463v8.325c0 .578.213 1.071.638 1.477.184.188.394.336.631.443l.203.086c.18.064.383.105.608.123h10.628a2.16 2.16 0 0 0 1.428-.572l.257-.283a1.98 1.98 0 0 0 .503-1.327v-8.37c0-.578-.213-1.072-.638-1.478a2.143 2.143 0 0 0-1.55-.616H6.572zm1.644 2.487c1.29 0 1.934.644 1.934 1.933v5.72c0 1.29-.645 1.934-1.934 1.934s-1.934-.644-1.934-1.934v-5.72c0-1.289.645-1.933 1.934-1.933zm7.569 0c1.289 0 1.934.644 1.934 1.933v5.72c0 1.29-.645 1.934-1.934 1.934-1.29 0-1.934-.644-1.934-1.934v-5.72c0-1.289.645-1.933 1.934-1.933z"/></svg>` }}</a>{{ end }}
-          {{ if .Site.CSDNURL }}<a href="{{ .Site.CSDNURL }}" target="_blank" rel="noopener" title="CSDN">{{ safehtml `<svg viewBox="0 0 24 24" width="15" height="15" fill="none"><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="4.5" stroke-dasharray="35.3 11.8" stroke-linecap="butt" transform="rotate(118 12 12)"/></svg>` }}</a>{{ end }}
+        <div class="nh-social">
+          {{ if .Site.GitHubURL }}<a href="{{ .Site.GitHubURL }}" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub">{{ safehtml `<svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>` }}</a>{{ end }}
+          {{ if .Site.BilibiliURL }}<a href="{{ .Site.BilibiliURL }}" target="_blank" rel="noopener" title="Bilibili" aria-label="Bilibili">{{ safehtml `<svg viewBox="0 0 1024 1024" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M306.005333 117.632L444.330667 256h135.296l138.368-138.325333a42.666667 42.666667 0 1 1 60.373333 60.373333l-78.037333 77.952L789.333333 256A149.333333 149.333333 0 0 1 938.666667 405.333333v341.333334a149.333333 149.333333 0 0 1-149.333334 149.333333h-554.666666A149.333333 149.333333 0 0 1 85.333333 746.666667v-341.333334A149.333333 149.333333 0 0 1 234.666667 256h88.96L245.632 177.962667a42.666667 42.666667 0 0 1 60.373333-60.373334zM789.333333 341.333333h-554.666666a64 64 0 0 0-63.701334 57.856L170.666667 405.333333v341.333334a64 64 0 0 0 57.856 63.701333L234.666667 810.666667h554.666666a64 64 0 0 0 63.701334-57.813334L853.333333 746.666667v-341.333334A64 64 0 0 0 789.333333 341.333333zM341.333333 469.333333a42.666667 42.666667 0 0 1 42.666667 42.666667v85.333333a42.666667 42.666667 0 1 1-85.333333 0v-85.333333a42.666667 42.666667 0 0 1 42.666666-42.666667z m341.333334 0a42.666667 42.666667 0 0 1 42.666666 42.666667v85.333333a42.666667 42.666667 0 1 1-85.333333 0v-85.333333a42.666667 42.666667 0 0 1 42.666667-42.666667z"/></svg>` }}</a>{{ end }}
+          {{ if .Site.CSDNURL }}<a href="{{ .Site.CSDNURL }}" target="_blank" rel="noopener" title="CSDN" aria-label="CSDN">{{ safehtml `<svg viewBox="0 0 1024 1024" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M512 992C246.896 992 32 777.104 32 512 32 246.896 246.896 32 512 32c265.104 0 480 214.896 480 480 0 265.104-214.896 480-480 480z m16.00000031-387.67999969c32.67199969 4.08 64.48000031 4.8 96.31999969 1.968 21.6-1.92 42.01600031-7.84000031 60.16000031-20.544 35.82400031-25.12000031 46.67200031-79.872 22.73599969-115.36000031-13.71199969-20.352-34.512-28.44799969-56.95999969-33.28000031-32.86399969-7.07200031-66.048-5.39200031-99.23200031-3.19999969-5.31199969 0.336-6.336 2.88-6.78400031 7.69600031-2.88 30.64000031-6.12799969 61.23199969-9.19999969 91.83999938-2.352 23.26399969-4.62400031 46.52800031-7.03999969 70.88000062z m50.064-31.80800062c1.84000031-19.60000031 3.408-36.88000031 5.088-54.15999938 1.45600031-14.91199969 3.19999969-29.79199969 4.43199938-44.72000062 0.336-4.01599969 1.45600031-6.24 5.58400031-5.98399969 14.64 0.97600031 29.72800031 0.03199969 43.80799969 3.42400031 34.20799969 8.27200031 45.67999969 50.91199969 21.888 77.83999969-14.832 16.78399969-34.464 22.11199969-55.55199938 23.52-7.93600031 0.51199969-15.95200031 0.07999969-25.248 0.07999969zM512 439.15200031c-2.04799969-0.60799969-3.312-1.104-4.62400031-1.344-35.35999969-6.44800031-70.96000031-7.80799969-106.54399969-2.64-19.66399969 2.84800031-38.448 8.89600031-53.88799969 21.87199969-21.552 18.11200031-20.28799969 43.92 4.128 58.128 12.24 7.12000031 26.27200031 11.72800031 39.936 16.20799969 13.2 4.32 27.18400031 6.40000031 40.44799969 10.56 11.808 3.67999969 13.13599969 13.42399969 3.36 20.91200062-3.13600031 2.4-6.97600031 4.76800031-10.81600031 5.39199938-10.49599969 1.71199969-21.28000031 4.11199969-31.71199969 3.34400062-22.59199969-1.66399969-45.04000031-5.11999969-68.016-7.90400062-1.27999969 9.95200031-2.75200031 21.648-4.272 33.696 3.91999969 1.27999969 7.2 2.56000031 10.56 3.39200062 31.824 7.968 64.11199969 9.00799969 96.48 4.8 18.83200031-2.448 37.008-7.40800031 53.15200031-17.84000062 26.81599969-17.328 34.39999969-53.616-4.38400031-70.67199938-13.60000031-5.98399969-28.30399969-9.76000031-42.64000031-14.14400062-10.704-3.264-21.85600031-5.26399969-32.36799938-8.928-9.168-3.19999969-10.44799969-11.44000031-2.84800031-17.24799938 4.368-3.32800031 10.04800031-6.55999969 15.36-6.912a450.79999969 450.79999969 0 0 1 50.04799969-0.80000062c14.41600031 0.65599969 28.73599969 3.32800031 43.584 5.184L512 439.15200031z m241.07200031 1.92L735.99999969 607.904h50.76800062c4.48000031-42.78400031 9.10399969-85.056 13.18399969-127.392 0.576-5.96800031 2.208-8.28799969 8.14399969-8.448 10.72000031-0.25600031 21.456-1.85599969 32.14400062-1.47199969 22.24000031 0.79999969 39.744 9.12 36 40.56-2.71999969 22.752-5.24800031 45.53599969-7.728 68.31999938-1.02400031 9.43999969-1.71199969 18.92800031-2.56000031 28.512h51.87199969c3.36-33.05599969 7.488-65.68000031 9.84-98.43199969 3.19999969-44.496-16.656-68.736-60.63999938-75.19999969-38.4-5.63200031-76.25599969-0.31999969-113.952 6.68799938z m-453.28000031 126.192c-8.19199969 1.21600031-15.36 2.62399969-22.59199969 3.264-24.048 2.09599969-48.11200031 3.696-71.53600031-4.00000031-13.03999969-4.30399969-23.136-11.79199969-27.936-24.336-7.40800031-19.40800031 0.83200031-44.16 18.59200031-56.544 16.28800031-11.35999969 35.35999969-14.928 54.79999969-14.928 21.13600031-0.01600031 42.27199969 2.27200031 63.96799969 3.6L320 437.28000031c-14.12800031-1.61599969-27.648-3.67999969-41.24800031-4.608-38.448-2.62399969-75.6 2.448-110.12799938 19.18399969-28.14400031 13.64800031-48.79999969 33.76000031-55.008 63.87199969-7.36000031 35.76 10.81600031 65.15200031 48.528 80.48000062 17.952 7.27999969 36.83200031 11.72800031 56.256 11.808 23.20000031 0.096 46.39999969-1.47199969 69.56799938-2.76800062 2.91199969-0.16000031 7.79200031-2.71999969 8.12800031-4.71999938 1.85599969-10.83199969 2.56000031-21.82399969 3.696-33.24800062z"/></svg>` }}</a>{{ end }}
         </div>
         {{ end }}
       </div>
+    </section>
 
-      <div class="vc-author-sub">
-        {{ if .CurrentUser }}
+    <section class="nh-subterm">
+      <p class="nh-subterm-brand">Fool Blog</p>
+
+      {{ if .CurrentUser }}
         {{ if .CurrentUser.Email }}
-        {{/* 订阅：终端命令行（原首页功能原样保留，仅换位置） */}}
         <div class="hero-cmd{{ if .Subscribed }} is-subbed{{ end }}" id="hero-cmd"
-             data-email="{{ .CurrentUser.Email }}"
-             data-subscribed="{{ .Subscribed }}">
+             data-email="{{ .CurrentUser.Email }}" data-subscribed="{{ .Subscribed }}">
           <div class="hero-cmd-inner">
             <span class="hero-cmd-edit" id="hero-cmd-edit">
               <span class="hero-cmd-pr">❯</span>
@@ -228,37 +75,114 @@
               </span>
             </span>
             <span class="hero-cmd-done" id="hero-cmd-done" hidden></span>
-            <button class="hero-cmd-enter" id="hero-cmd-enter" type="button"
-                    aria-label="订阅新文章通知" title="订阅">
+            <button class="hero-cmd-enter" id="hero-cmd-enter" type="button" aria-label="订阅新文章通知" title="订阅">
               <kbd class="hero-cmd-kbd" id="hero-cmd-kbd">Enter</kbd>
             </button>
           </div>
         </div>
+        <p class="nh-subterm-hint">回车即可切换订阅，有新文章会发送至您的邮箱</p>
         {{ else }}
-        <a class="hero-sub-btn" href="/me_new"><i class="fa fa-envelope-o"></i> 设置邮箱后订阅</a>
+        <div class="nh-subterm-line"><span class="nh-pr">❯</span><span class="nh-cmd">subscribe <span class="nh-flag">--new-posts</span></span></div>
+        <p class="nh-subterm-hint">还没有邮箱</p>
+        <a class="nh-subterm-btn" href="/me"><i class="fa fa-envelope-o"></i> 设置邮箱后订阅</a>
         {{ end }}
-        {{ else }}
-        <a class="hero-sub-btn" href="/login_new?next=%2F"><i class="fa fa-bell-o"></i> 登录后订阅文章</a>
-        {{ end }}
-      </div>
+      {{ else }}
+      <div class="nh-subterm-line"><span class="nh-pr">❯</span><span class="nh-cmd">subscribe <span class="nh-flag">--new-posts</span></span></div>
+      <p class="nh-subterm-hint">登录后可订阅新文章邮件通知</p>
+      <a class="nh-subterm-btn" href="/login?next=%2F"><i class="fa fa-bell-o"></i> 登录后订阅</a>
+      {{ end }}
+
+      <p class="nh-subterm-uptime">
+        <span class="nh-subterm-uptime-label"><i class="fa fa-clock-o"></i> 本站已运行</span>
+        <span class="up-flip" id="site-uptime" data-seconds="{{ .SiteSeconds }}"></span>
+      </p>
     </section>
-    {{ end }}
-
-    <footer class="hp-colophon">
-      <span>© {{ .Site.SiteName }} · 2026</span>
-      <span><a href="javascript:void(0)" onclick="showAppDownloadModal()">App</a></span>
-    </footer>
-
   </div>
+
+  {{/* 公告 */}}
+  {{ if .Site.Announcement }}
+  <div class="nh-notice">
+    <i class="fa fa-bullhorn" aria-hidden="true"></i>
+    <p class="nh-notice-text">{{ .Site.Announcement }}</p>
+    {{ if .AnnouncementArticle }}<a class="nh-notice-link" href="/article/{{ if .AnnouncementArticle.Slug }}{{ .AnnouncementArticle.Slug }}{{ else }}{{ .AnnouncementArticle.ID }}{{ end }}">详情 <i class="fa fa-arrow-right"></i></a>{{ end }}
+  </div>
+  {{ end }}
+
+  {{/* 精选文章：七卡 bento（置顶优先，不足补最新） */}}
+  <section class="nh-sec">
+    {{ if .Featured5 }}
+    <div class="nh-feat-grid">
+      {{ range .Featured5 }}
+      {{ $cover := .Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
+      {{ $href := printf "/article/%v" .ID }}{{ if .Slug }}{{ $href = printf "/article/%s" .Slug }}{{ end }}
+      <a class="nh-card{{ if not $cover }} plain{{ end }}" href="{{ $href }}">
+        {{ if $cover }}<img src="{{ thumbURL $cover }}" alt="" loading="lazy"{{ if .CoverPos }} style="object-position:{{ .CoverPos }}"{{ end }}>{{ end }}
+        <div class="nh-card-bd">
+          <div class="nh-badges">
+            {{ if eq .IsTop 1 }}<span class="nh-bdg top"><i class="fa fa-thumb-tack"></i> 置顶</span>{{ end }}
+            {{ if .IsRecommended }}<span class="nh-bdg rec">推荐</span>{{ end }}
+            {{ if isNew .PublishedAt }}<span class="nh-bdg new">NEW</span>{{ end }}
+            {{ range $j, $t := .Tags }}{{ if lt $j 1 }}<span class="nh-bdg-tag">#{{ $t.Name }}</span>{{ end }}{{ end }}
+          </div>
+          <h3>{{ .Title }}</h3>
+          <div class="nh-card-foot">
+            {{ if .Author }}
+            <span class="nh-card-author">
+              <span class="nh-card-ava">{{ if .Author.Avatar }}<img src="{{ .Author.Avatar }}" alt="{{ .Author.Nickname }}" loading="lazy">{{ else }}{{ firstChar .Author.Nickname }}{{ end }}</span>
+              <span class="nh-card-author-name">{{ .Author.Nickname }}</span>
+            </span>
+            {{ end }}
+            <span class="nh-card-meta">
+              <span>{{ .CreatedAt.Format "2006-01-02" }}</span>
+              <span><i class="fa fa-eye"></i> {{ .ViewCount }}</span>
+              <span><i class="fa fa-comment-o"></i> {{ .CommentCount }}</span>
+            </span>
+          </div>
+        </div>
+      </a>
+      {{ end }}
+    </div>
+
+    <div class="nh-more">
+      <a href="/posts">浏览全部 {{ .Total }} 篇文章 <i class="fa fa-arrow-right"></i></a>
+    </div>
+    {{ else }}
+    <div class="nh-empty"><i class="fa fa-leaf"></i><p>还没有文章，敬请期待。</p></div>
+    {{ end }}
+  </section>
+
+  {{/* 底部状态条：当前时间 | 本站已运行（天/时） | 技术栈 */}}
+  <div class="nh-status">
+    <div class="nh-clock" id="nh-clock">--:--:--</div>
+    <div class="nh-status-mid">
+      <span class="nh-dot" aria-hidden="true"></span>
+      <span>本站已运行 <b id="nh-uptime" data-seconds="{{ .SiteSeconds }}">--</b></span>
+    </div>
+    <div class="nh-tech">
+      <span>Go</span><span>Gin</span><span>GORM</span><span>MySQL</span>
+    </div>
+  </div>
+
+  {{/* 页脚信息（K8 竖线分隔）：副标题 | FooterExtra | 备案 | 隐私 | 条款 */}}
+  <div class="nh-foot">
+    {{ if .Site.SiteSubtitle }}<span class="nh-foot-item nh-foot-sig">{{ .Site.SiteSubtitle }}</span>{{ end }}
+    {{ if .Site.FooterText }}<span class="nh-foot-item">{{ .Site.FooterText }}</span>{{ end }}
+    {{ if .Site.ICPInfo }}
+    <span class="nh-foot-item"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">{{ .Site.ICPInfo }}</a></span>
+    {{ end }}
+    {{ if .Site.SecurityRecordInfo }}
+    <span class="nh-foot-item"><a href="http://www.beian.gov.cn/" target="_blank" rel="noopener"><img src="/static/beian.png" alt="公安备案">{{ .Site.SecurityRecordInfo }}</a></span>
+    {{ end }}
+    {{ if .PrivacyArticleSlug }}<span class="nh-foot-item"><a href="/article/{{ .PrivacyArticleSlug }}">隐私</a></span>{{ end }}
+    {{ if .TermsArticleSlug }}<span class="nh-foot-item"><a href="/article/{{ .TermsArticleSlug }}">条款</a></span>{{ end }}
+  </div>
+
 </div>
 
 {{ template "foot" . }}
 
-
 <script>
-/* 站点运行时长：轻翻卡片数字——每个数字是一张小卡，
-   换数字时整卡绕 X 轴翻半圈；天/时/分/秒 作为分隔字排在组间；
-   以服务端秒数为基准本地每秒递增 */
+/* 运行时长：翻卡数字（订阅卡内） */
 (function(){
   var root = document.getElementById('site-uptime');
   if (!root) return;
@@ -286,7 +210,6 @@
     vals.forEach(function(str, gi){
       var cells = digitCells[gi];
       if (cells.length !== str.length) {
-        // 天数进位（9→00）时按新位数重建该组
         var holder = groupEls[gi].querySelector('.up-digits');
         holder.innerHTML = '';
         cells = [];
@@ -310,316 +233,6 @@
   render();
   setInterval(render, 1000);
 })();
-
-/* 欢迎卡打字机：首句站点副标题，其后循环命令行台词 */
-(function(){
-  var el = document.getElementById('wel-typed');
-  if (!el) return;
-  var subtitle = el.getAttribute('data-subtitle') || '';
-  var lines = subtitle
-    ? [subtitle, 'git commit -m "feat: awesome"', 'docker compose up -d', 'go build -o blog .']
-    : ['git push origin main', 'npm run build'];
-  lines = lines.filter(function(s){ return s.length > 0; });
-  if (lines.length === 0) return;
-
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduce) {
-    el.textContent = lines[0];
-    var caret = document.querySelector('.wel-caret');
-    if (caret) caret.style.animation = 'none';
-    return;
-  }
-
-  var lineIdx = 0, charIdx = 0, deleting = false, pause = 0;
-  var SPEED = 90, DELETE_SPEED = 45, PAUSE_END = 1200, PAUSE_START = 400;
-  function tick(){
-    var current = lines[lineIdx];
-    if (pause > 0) { pause -= 16; setTimeout(tick, 16); return; }
-    if (!deleting) {
-      charIdx++;
-      el.textContent = current.slice(0, charIdx);
-      if (charIdx >= current.length) { deleting = true; pause = PAUSE_END; setTimeout(tick, 16); return; }
-      setTimeout(tick, SPEED);
-    } else {
-      charIdx--;
-      el.textContent = current.slice(0, charIdx);
-      if (charIdx <= 0) { deleting = false; lineIdx = (lineIdx + 1) % lines.length; pause = PAUSE_START; setTimeout(tick, 16); return; }
-      setTimeout(tick, DELETE_SPEED);
-    }
-  }
-  tick();
-})();
-
-/* 兜底 Hero 打字机（仅无文章时渲染 #hero-typed，存在才生效） */
-(function(){
-  var el = document.getElementById('hero-typed');
-  if (!el) return;
-  var subtitle = el.getAttribute('data-subtitle') || '';
-  var lines = subtitle
-    ? [subtitle, 'git commit -m "feat: awesome"', 'docker compose up -d', 'go build -o blog .']
-    : ['git push origin main', 'npm run build'];
-  lines = lines.filter(function(s){ return s.length > 0; });
-  if (lines.length === 0) return;
-
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduce) {
-    el.textContent = lines[0];
-    var caret = document.querySelector('.hero-caret');
-    if (caret) caret.style.animation = 'none';
-    return;
-  }
-
-  var lineIdx = 0, charIdx = 0, deleting = false, pause = 0;
-  var SPEED = 90, DELETE_SPEED = 45, PAUSE_END = 1200, PAUSE_START = 400;
-  function tick(){
-    var current = lines[lineIdx];
-    if (pause > 0) { pause -= 16; setTimeout(tick, 16); return; }
-    if (!deleting) {
-      charIdx++;
-      el.textContent = current.slice(0, charIdx);
-      if (charIdx >= current.length) { deleting = true; pause = PAUSE_END; setTimeout(tick, 16); return; }
-      setTimeout(tick, SPEED);
-    } else {
-      charIdx--;
-      el.textContent = current.slice(0, charIdx);
-      if (charIdx <= 0) { deleting = false; lineIdx = (lineIdx + 1) % lines.length; pause = PAUSE_START; setTimeout(tick, 16); return; }
-      setTimeout(tick, DELETE_SPEED);
-    }
-  }
-  tick();
-})();
-
-/* 封面 Hero：置顶精选三卡：   中卡正对居中，左右两张缩小平铺在两侧（不做 3D 倾斜），其余卡片缩到中卡背后隐藏；   只露三张，切换时重新排布。自动播放 + 底部箭头/圆点 + 拖拽 + 键盘 */
-(function(){
-  var root = document.getElementById('vc-cf');
-  if (!root) return;
-  var track = document.getElementById('vc-cf-track');
-  if (!track) return;
-  var items = Array.prototype.slice.call(track.querySelectorAll('.vc-cf-item'));
-  if (!items.length) return;
-  var total = items.length;
-  var dots = Array.prototype.slice.call(root.querySelectorAll('.vc-cf-dot'));
-  var prev = root.querySelector('.vc-cf-prev');
-  var next = root.querySelector('.vc-cf-next');
-  var interval = parseInt(root.getAttribute('data-interval'), 10) || 5200;
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var narrow = window.matchMedia('(max-width: 760px)');
-
-  /* 侧卡参数：x 横向位移（% 卡宽）、s 缩放 */
-  var PLANS = {
-    desk: { x: 62, s: .84 },
-    mob:  { x: 56, s: .82 }
-  };
-  function plan(){ return narrow.matches ? PLANS.mob : PLANS.desk; }
-
-  var idx = 0, timer = null;
-
-  function render(){
-    var p = plan();
-    items.forEach(function(item, i){
-      var offset = (i - idx + total) % total;
-      if (offset > Math.floor(total / 2)) offset -= total;
-
-      var x = 0, s = 1, op = 1, zi = 10;
-      if (offset === -1 || offset === 1) {
-        x = offset < 0 ? -p.x : p.x;
-        s = p.s; zi = 6;
-      } else if (offset !== 0) {
-        /* 只露三张：其余缩到中卡背后 */
-        s = .5; op = 0; zi = 0;
-      }
-
-      item.style.transform = 'translateX(' + x + '%) scale(' + s + ')';
-      item.style.zIndex = zi;
-      item.style.opacity = op;
-      item.classList.toggle('is-center', offset === 0);
-      /* 三张可见的卡都显示标题：中卡完整、侧卡一行小字 */
-      var visible = offset === 0 || offset === -1 || offset === 1;
-      item.classList.toggle('is-side', visible && offset !== 0);
-      /* 右卡左半被中卡压住，标题靠右才露得出来 */
-      item.classList.toggle('is-left', offset === -1);
-      item.classList.toggle('is-right', offset === 1);
-      item.setAttribute('aria-hidden', visible ? 'false' : 'true');
-      var link = item.querySelector('.vc-link');
-      if (link) {
-        link.setAttribute('tabindex', offset === 0 ? '0' : '-1');
-        link.style.pointerEvents = offset === 0 ? 'auto' : 'none';
-      }
-    });
-    dots.forEach(function(d, i){ d.classList.toggle('active', i === idx); });
-  }
-
-  function go(n){ idx = (n + total) % total; render(); }
-  function stop(){ if (timer) { clearInterval(timer); timer = null; } }
-  function play(){
-    if (reduce || timer || total < 2) return;
-    timer = setInterval(function(){ go(idx + 1); }, interval);
-  }
-  function restart(){ stop(); play(); }
-
-  if (prev) prev.addEventListener('click', function(){ go(idx - 1); restart(); });
-  if (next) next.addEventListener('click', function(){ go(idx + 1); restart(); });
-  dots.forEach(function(d, i){ d.addEventListener('click', function(){ go(i); restart(); }); });
-
-  /* 点侧卡把它转到中间；中卡的覆盖链接照常跳转 */
-  items.forEach(function(item, i){
-    item.addEventListener('click', function(e){
-      if (dragged) { e.preventDefault(); return; }
-      if (i === idx) return;
-      e.preventDefault();
-      go(i); restart();
-    });
-  });
-
-  /* 指针进入暂停自动播放 */
-  root.addEventListener('mouseenter', stop);
-  root.addEventListener('mouseleave', play);
-  root.addEventListener('focusin', stop);
-  root.addEventListener('focusout', function(e){
-    if (!root.contains(e.relatedTarget)) play();
-  });
-
-  /* 拖拽 / 滑动：横向位移超过 48px 翻一张 */
-  var startX = 0, dragging = false, dragged = false;
-  root.addEventListener('pointerdown', function(e){
-    dragging = true; dragged = false; startX = e.clientX;
-    root.classList.add('dragging'); stop();
-  });
-  window.addEventListener('pointermove', function(e){
-    if (!dragging) return;
-    if (Math.abs(e.clientX - startX) > 8) dragged = true;
-  });
-  window.addEventListener('pointerup', function(e){
-    if (!dragging) return;
-    dragging = false;
-    root.classList.remove('dragging');
-    var diff = startX - e.clientX;
-    if (diff > 48) go(idx + 1);
-    else if (diff < -48) go(idx - 1);
-    setTimeout(function(){ dragged = false; }, 0);
-    play();
-  });
-
-  root.addEventListener('keydown', function(e){
-    if (e.key === 'ArrowLeft')  { e.preventDefault(); go(idx - 1); restart(); }
-    if (e.key === 'ArrowRight') { e.preventDefault(); go(idx + 1); restart(); }
-  });
-
-  document.addEventListener('visibilitychange', function(){
-    if (document.hidden) stop(); else play();
-  });
-  narrow.addEventListener ? narrow.addEventListener('change', render) : narrow.addListener(render);
-
-  render();
-  play();
-})();
-
-/* 滚动提示：点击平滑滚到正文区 */
-(function(){
-  var btn = document.getElementById('vc-scroll');
-  var body = document.getElementById('vc-body');
-  if (!btn || !body) return;
-  btn.addEventListener('click', function(){
-    body.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
-})();
-
-/* 滚动上浮显现：公告、通栏、网格、话题/作者卡进入视口时浮现 */
-(function(){
-  var els = document.querySelectorAll('.hp-notice, .plate, .vc-topics, .vc-author');
-  if (!els.length) return;
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduce || !('IntersectionObserver' in window)) {
-    els.forEach(function(e){ e.classList.add('rv', 'on'); });
-    return;
-  }
-  var io = new IntersectionObserver(function(entries){
-    entries.forEach(function(en){
-      if (en.isIntersecting) { en.target.classList.add('on'); io.unobserve(en.target); }
-    });
-  }, { threshold: 0.1, rootMargin: '0px 0px -6% 0px' });
-  els.forEach(function(e, i){
-    e.classList.add('rv');
-    if (e.classList.contains('plate')) e.style.transitionDelay = ((i % 3) * 70) + 'ms';
-    io.observe(e);
-  });
-})();
-
-/* 最新文章索引列表：鼠标经过 / 键盘聚焦撑开该行；触屏点一下展开
-   （触屏没有 hover，所以点击也走同一套；同时只开一行） */
-(function(){
-  var list = document.getElementById('plateList');
-  if (!list) return;
-
-  /* 封面折叠时不下载：进入该行才把 data-src 提到 src 上 */
-  function lazyFill(plate){
-    var imgs = plate.querySelectorAll('img[data-src]');
-    for (var i = 0; i < imgs.length; i++){
-      imgs[i].setAttribute('src', imgs[i].getAttribute('data-src'));
-      imgs[i].removeAttribute('data-src');
-    }
-  }
-
-  function togglePlate(plate){
-    var open = plate.classList.contains('is-open');
-    var all = list.querySelectorAll('.plate.is-open');
-    for (var i = 0; i < all.length; i++){
-      all[i].classList.remove('is-open');
-      all[i].setAttribute('aria-expanded', 'false');
-    }
-    if (!open){
-      plate.classList.add('is-open');
-      plate.setAttribute('aria-expanded', 'true');
-      lazyFill(plate);
-    }
-  }
-
-  /* pointerover 会冒泡，能代理到每一行；pointerenter 不会冒泡，
-     挂在父容器上收不到子元素的进入事件 */
-  list.addEventListener('pointerover', function(e){
-    var p = e.target.closest('.plate');
-    if (p) lazyFill(p);
-  });
-
-  list.addEventListener('focusin', function(e){
-    var p = e.target.closest('.plate');
-    if (p) lazyFill(p);
-  });
-
-  /* 有 hover 的设备（桌面）：鼠标经过由 CSS 撑开，点击直接进文章。
-     没有 hover 的设备（手机/平板）：第一次点只展开，展开后再点才进文章，
-     否则点一下就直接跳走了，封面和摘要永远没机会显示。 */
-  var hoverCapable = window.matchMedia && window.matchMedia('(hover: hover)').matches;
-
-  list.addEventListener('click', function(e){
-    var p = e.target.closest('.plate');
-    if (!p) return;
-    if (e.target.closest('a')) {
-      if (hoverCapable) return;                       /* 桌面：链接自己跳转 */
-      if (p.classList.contains('is-open')) return;    /* 手机上已展开，放行跳转 */
-      e.preventDefault();                             /* 手机上第一次点：只展开 */
-      lazyFill(p);
-      togglePlate(p);
-      return;
-    }
-    togglePlate(p);
-  });
-
-  list.addEventListener('keydown', function(e){
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    if (e.target.closest('a')) return;
-    var p = e.target.closest('.plate');
-    if (!p) return;
-    e.preventDefault();
-    togglePlate(p);
-  });
-})();
-
-function closeAppDownloadModal() {  document.getElementById('appDownloadOverlay').classList.remove('show');
-}
-function showAppDownloadModal() {
-  document.getElementById('appDownloadOverlay').classList.add('show');
-}
 
 /* ---------- 订阅终端命令行（原首页功能，结构未变）---------- */
 (function(){
@@ -787,24 +400,32 @@ function showAppDownloadModal() {
 
   sync();
 })();
+
+/* 底部状态条：当前时间 + 本站已运行（只到天/时） */
+(function(){
+  var clockEl = document.getElementById('nh-clock');
+  var upEl = document.getElementById('nh-uptime');
+  if (!clockEl && !upEl) return;
+  var base = upEl ? parseInt(upEl.getAttribute('data-seconds'), 10) : 0;
+  if (isNaN(base) || base < 0) base = 0;
+  var startedAt = Date.now();
+
+  function pad(n){ return n < 10 ? '0' + n : '' + n; }
+  function tick(){
+    if (clockEl) {
+      var d = new Date();
+      clockEl.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    }
+    if (upEl) {
+      var s = base + Math.floor((Date.now() - startedAt) / 1000);
+      var days = Math.floor(s / 86400);
+      var hours = Math.floor(s % 86400 / 3600);
+      upEl.textContent = days + ' 天 ' + hours + ' 小时';
+    }
+  }
+  tick();
+  setInterval(tick, 1000);
+})();
 </script>
 
-<div class="app-download-overlay" id="appDownloadOverlay">
-  <div class="app-download-modal">
-    <button class="app-download-close" onclick="closeAppDownloadModal()">&times;</button>
-    <div class="app-download-top">
-      <img src="/static/favicon.png" alt="Fool Blog" class="app-download-logo">
-      <div class="app-download-info">
-        <h3>Fool Blog App</h3>
-        <p>随时随地阅读最新文章</p>
-      </div>
-    </div>
-    <div style="text-align:center;padding:20px 0">
-      <i class="fa fa-mobile" style="font-size:48px;color:var(--text-tertiary);opacity:0.5"></i>
-    </div>
-    <p style="text-align:center;color:var(--text-secondary);font-size:14px;margin:12px 0">
-      请联系管理员获取安装包    </p>
-    <button class="app-download-later" onclick="closeAppDownloadModal()" style="width:100%;margin-top:8px">关闭</button>
-  </div>
-</div>
 {{ end }}

@@ -112,6 +112,13 @@
                 <span class="pin-card-label">沉底</span>
               </span>
             </label>
+            <label class="pin-card pin-card-recommend">
+              <input type="checkbox" name="is_recommended" {{ if .Article.IsRecommended }}checked{{ end }}>
+              <span class="pin-card-body">
+                <i class="fa fa-star"></i>
+                <span class="pin-card-label">推荐</span>
+              </span>
+            </label>
           </div>
           <div class="pin-expire-row" id="pin-expire-row" data-expire="{{ if .Article.PinExpireAt }}{{ .Article.PinExpireAt.Format "2006-01-02T15:04" }}{{ end }}">
             <label>置顶时长</label>
@@ -158,7 +165,7 @@
 
 <style>
 .cover-crop-mask { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 1000; display: flex; align-items: center; justify-content: center; }
-.cover-crop-modal { background: var(--bg-card, #fff); border-radius: var(--radius-lg); padding: 20px; width: min(1080px, calc(100vw - 32px)); box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+.cover-crop-modal { background: var(--bg-container, #fff); color: var(--text-primary); border-radius: var(--radius-lg); padding: 20px; width: min(1080px, calc(100vw - 32px)); box-shadow: 0 12px 40px rgba(0,0,0,.3); }
 .cover-crop-title { font-weight: 700; margin-bottom: 12px; }
 .cover-crop-viewport { position: relative; width: 100%; height: min(68vh, 620px); overflow: hidden; border-radius: var(--radius); background: #111; border: 1px solid var(--border); touch-action: none; user-select: none; }
 .cover-crop-viewport img { position: absolute; pointer-events: none; -webkit-user-drag: none; display: block; }

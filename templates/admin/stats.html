@@ -1,0 +1,119 @@
+{{ define "admin_stats" }}
+{{ template "admin_head" . }}
+{{ template "admin_shell_open" . }}
+
+<div class="stat-grid">
+  <div class="stat-card"><div class="label">总浏览量</div><div class="num">{{ .TotalViews }}</div></div>
+  <div class="stat-card"><div class="label">总点赞</div><div class="num">{{ .TotalLikes }}</div></div>
+  <div class="stat-card"><div class="label">总评论</div><div class="num">{{ .TotalComments }}</div></div>
+</div>
+
+<section class="panel" style="margin-bottom:24px">
+  <h3><i class="fa fa-area-chart"></i> 近 30 天访客趋势</h3>
+  <div class="panel-body">
+    <div class="trend-chart">
+      {{ range .VisitorTrend }}
+      {{ $h := 0 }}{{ if .Count }}{{ $h = .Count }}{{ end }}
+      <div class="trend-bar" data-count="{{ .Count }}" title="{{ .Date }}：{{ .Count }} 人">
+        <span class="bar-fill" style="height:calc(var(--v) * 1%)"></span>
+        <span class="bar-date">{{ .Date }}</span>
+      </div>
+      {{ end }}
+    </div>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="panel">
+    <h3><i class="fa fa-eye"></i> 阅读排行 Top 10</h3>
+    <div class="panel-body">
+      <table class="data-table compact">
+        <thead><tr><th>#</th><th>文章</th><th>浏览</th><th>点赞</th><th>评论</th></tr></thead>
+        <tbody>
+        {{ range $i, $a := .TopArticles }}
+          <tr>
+            <td class="muted">{{ add $i 1 }}</td>
+            <td><a href="/article/{{ if $a.Slug }}{{ $a.Slug }}{{ else }}{{ $a.ID }}{{ end }}" target="_blank">{{ $a.Title }}</a></td>
+            <td><b>{{ $a.ViewCount }}</b></td>
+            <td class="muted">{{ $a.LikeCount }}</td>
+            <td class="muted">{{ $a.CommentCount }}</td>
+          </tr>
+        {{ else }}<tr><td colspan="5" class="empty-state">还没有已发布的文章</td></tr>{{ end }}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3><i class="fa fa-tags"></i> 标签使用分布</h3>
+    <div class="panel-body">
+      <div class="tag-dist">
+        {{ range .TagStats }}
+        <div class="tag-row">
+          <span class="tag-name">{{ .Name }}</span>
+          <span class="tag-bar"><span style="width:calc(var(--w) * 1%)"></span></span>
+          <span class="tag-cnt">{{ .Count }}</span>
+        </div>
+        {{ else }}<p class="muted">暂无标签数据</p>{{ end }}
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+/* 把访客数换算成柱高百分比：以最大值为 100% */
+(function(){
+  var bars = document.querySelectorAll('.trend-bar');
+  var max = 0;
+  bars.forEach(function(b){ max = Math.max(max, parseInt(b.dataset.count, 10) || 0); });
+  if (!max) max = 1;
+  bars.forEach(function(b){
+    var v = parseInt(b.dataset.count, 10) || 0;
+    b.querySelector('.bar-fill').style.setProperty('--v', (v / max * 100).toFixed(1));
+  });
+  /* 标签分布条 */
+  var rows = document.querySelectorAll('.tag-row');
+  var tmax = 0;
+  rows.forEach(function(r){ tmax = Math.max(tmax, parseInt(r.querySelector('.tag-cnt').textContent, 10) || 0); });
+  if (!tmax) tmax = 1;
+  rows.forEach(function(r){
+    var v = parseInt(r.querySelector('.tag-cnt').textContent, 10) || 0;
+    r.querySelector('.tag-bar span').style.setProperty('--w', (v / tmax * 100).toFixed(1));
+  });
+})();
+</script>
+
+<style>
+.trend-chart { display: flex; align-items: stretch; gap: 3px; height: 220px; padding: 8px 0 26px; }
+.trend-bar { flex: 1; min-width: 0; position: relative; display: flex; align-items: flex-end; }
+.trend-bar .bar-fill {
+  display: block;              /* span 默认 inline，高度百分比对它无效 */
+  width: 100%; height: 4px;
+  background: linear-gradient(180deg, var(--primary), color-mix(in srgb, var(--primary) 45%, transparent));
+  border-radius: 3px 3px 0 0;
+  transition: height .3s ease;
+  min-height: 3px;
+}
+.trend-bar:hover .bar-fill { filter: brightness(1.1); }
+.trend-bar .bar-date {
+  position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%);
+  font-size: 9px; color: var(--text-tertiary); white-space: nowrap;
+  display: none;
+}
+/* 只显示每隔 5 天的日期，避免拥挤 */
+.trend-bar:nth-child(5n+1) .bar-date { display: block; }
+
+.tag-dist { display: flex; flex-direction: column; gap: 9px; }
+.tag-row { display: grid; grid-template-columns: 90px 1fr 34px; gap: 10px; align-items: center; font-size: 12.5px; }
+.tag-name { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tag-bar { height: 8px; background: var(--border-secondary); border-radius: 4px; overflow: hidden; }
+.tag-bar span { display: block; height: 100%; width: var(--w, 0%); background: var(--primary); border-radius: 4px; transition: width .3s ease; }
+.tag-cnt { text-align: right; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+
+.data-table.compact th, .data-table.compact td { padding: 8px 10px; font-size: 12.5px; }
+.data-table.compact a { color: var(--text-primary); text-decoration: none; }
+.data-table.compact a:hover { color: var(--primary); }
+</style>
+
+{{ template "admin_shell_close" . }}
+{{ end }}

@@ -1,7 +1,7 @@
-{{ define "register_new" }}
+{{ define "register" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=6">
-{{ template "nav-home" . }}
+<link rel="stylesheet" href="/static/np.css?v=8">
+{{ template "nav" . }}
 
 <div class="np">
   <div class="np-auth-wrap">
@@ -11,7 +11,7 @@
 
       {{ if .Error }}<p class="np-alert" style="margin-bottom:18px">{{ .Error }}</p>{{ end }}
 
-      <form action="/register_new" method="post" class="np-form" data-loading-text="注册中…" novalidate>
+      <form action="/register" method="post" class="np-form" data-loading-text="注册中…" novalidate>
         <label class="np-field">
           <span>用户名</span>
           <input name="username" value="{{ .Username }}" required autofocus autocomplete="username" placeholder="登录用的用户名">
@@ -43,7 +43,7 @@
         <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit">注 册</button>
       </form>
 
-      <div class="np-auth-foot">已有账号？<a href="/login_new">直接登录</a></div>
+      <div class="np-auth-foot">已有账号？<a href="/login">直接登录</a></div>
     </div>
   </div>
 </div>

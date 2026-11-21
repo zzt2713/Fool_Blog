@@ -1,7 +1,7 @@
-{{ define "profile_new" }}
+{{ define "profile" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=6">
-{{ template "nav-home" . }}
+<link rel="stylesheet" href="/static/np.css?v=8">
+{{ template "nav" . }}
 
 <style>
 /* ---- 个人中心（新版）：仅 np- / me- 前缀，不污染旧版 ---- */
@@ -78,7 +78,7 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
     <div class="np-sec-head">
       <h2>账户资料</h2>
       <span class="np-sec-note">
-        <a href="/user_new/{{ .Me.ID }}">我的主页</a> · <a href="/me/notifications_new">通知</a>
+        <a href="/user/{{ .Me.ID }}">我的主页</a> · <a href="/me/notifications">通知</a>
       </span>
     </div>
 
@@ -148,7 +148,7 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
           </div>
         </div>
 
-        <form method="post" action="/me_new" class="np-form">
+        <form method="post" action="/me" class="np-form">
           <label class="np-field">
             <span>昵称</span>
             <input name="nickname" value="{{ .Me.Nickname }}" required>

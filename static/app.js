@@ -304,10 +304,11 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function applyBgColor(mode, color) {
-    var style = document.getElementById('bg-color-style');
+    // 每个模式用独立的 style 元素，避免 light/dark 互相覆盖
+    var style = document.getElementById('bg-color-style-' + mode);
     if (!style) {
       style = document.createElement('style');
-      style.id = 'bg-color-style';
+      style.id = 'bg-color-style-' + mode;
       document.head.appendChild(style);
     }
     if (mode === 'dark') {
@@ -469,6 +470,58 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  // 从链接设置壁纸（仅保存在自己浏览器）
+  var wpUrlInput = document.getElementById('wpUrlInput');
+  var wpUrlApply = document.getElementById('wpUrlApply');
+  if (wpUrlInput && wpUrlApply) {
+    var applyUrlWallpaper = function() {
+      var url = (wpUrlInput.value || '').trim();
+      if (!url) { showToast('请先粘贴图片链接', 'warning'); wpUrlInput.focus(); return; }
+      // 只接受 http(s) 或站内绝对路径，避免 javascript: 之类的伪协议
+      if (!/^(https?:\/\/|\/)/i.test(url)) {
+        showToast('链接需要以 http(s):// 或 / 开头', 'error');
+        return;
+      }
+      if (!isDirectImage(url)) {
+        showToast('链接需要是图片直链（.jpg/.png/.webp 等）', 'warning');
+        return;
+      }
+      wpUrlApply.disabled = true;
+      wpUrlApply.textContent = '加载中';
+      saveAndApply(url);
+      // 图片可能加载失败（404 / 防盗链），用 Image 预检一次再给反馈
+      var probe = new Image();
+      probe.onload = function() {
+        wpUrlApply.disabled = false;
+        wpUrlApply.textContent = '应用';
+        showToast('壁纸已设置（仅本浏览器可见）', 'success');
+      };
+      probe.onerror = function() {
+        wpUrlApply.disabled = false;
+        wpUrlApply.textContent = '应用';
+        showToast('图片加载失败，请检查链接是否可访问', 'error');
+        localStorage.removeItem('wallpaper');
+        clearWallpaper();
+      };
+      probe.src = url;
+    };
+
+    wpUrlApply.addEventListener('click', applyUrlWallpaper);
+    wpUrlInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') { e.preventDefault(); applyUrlWallpaper(); }
+    });
+    // 打开浮层时回填当前壁纸地址，方便直接修改
+    var wpMenu = wpUrlInput.closest('.wp-menu');
+    if (wpMenu) {
+      wpMenu.addEventListener('mouseenter', function() {
+        if (wpUrlInput.value) return;
+        var cur = localStorage.getItem('wallpaper') || '';
+        // data: 开头的 base64 本地图太长，不回填
+        if (cur && cur.indexOf('data:') !== 0) wpUrlInput.value = cur;
+      });
+    }
+  }
+
   // 清除自定义背景（恢复默认）
   var wpClearBtn = document.getElementById('wpClear');
   if (wpClearBtn) {
@@ -529,6 +582,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // 玻璃浮条：滚动后加深阴影，让浮条与内容分层更清楚
   // at-top：处于页面顶部时配合「开着壁纸」切透明叠图态（navtop.css），滚离即恢复玻璃
+  // 导航常驻吸顶，不随页面滚动收起
   var gnavWrap = document.querySelector('.gnav-wrap');
   if (gnavWrap) {
     var syncGnav = function() {

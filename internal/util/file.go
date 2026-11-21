@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"io"
+	"log"
 	"mime/multipart"
 	"os"
 	"path/filepath"
@@ -35,6 +36,8 @@ var allowedImageExt = map[string]bool{
 const (
 	// 上传图片长边上限。正文容器最宽约 850px，1600 足够覆盖 2x 屏。
 	imageMaxEdge = 1600
+	// 缩略图长边上限。首页 Hero 卡片最大约 500px 宽，800 覆盖 2x 屏且体积很小。
+	imageThumbEdge = 800
 	// WebP 有损质量：q80 在照片上与 q90 肉眼无差，体积只有其一半。
 	imageWebpQuality = 80
 	imageWebpMethod  = 4
@@ -43,7 +46,8 @@ const (
 // SaveUploadedImage 保存上传的图片。
 // 除 GIF（转码会丢动画）外，一律等比缩到长边 1600 后编码为 WebP 落盘，
 // 原图另存到 uploads/origin/<分类>/YYYY/MM 留底，不影响相册扫描目录。
-func SaveUploadedImage(file *multipart.FileHeader, dir string, maxBytes int64) (string, error) {
+// withThumb 为 true 时额外生成 <name>_thumb.webp（长边 800），供列表/Hero 使用。
+func SaveUploadedImage(file *multipart.FileHeader, dir string, maxBytes int64, withThumb bool) (string, error) {
 	if file.Size > maxBytes {
 		return "", errors.New("文件过大")
 	}
@@ -94,6 +98,13 @@ func SaveUploadedImage(file *multipart.FileHeader, dir string, maxBytes int64) (
 	if err != nil {
 		// 编码失败退回原图，保证图能传上去
 		return saveBytes(data, target, name+ext)
+	}
+	// 缩略图失败不影响主图：前端 thumbURL 会落到不存在的路径，
+	// 由模板的 onerror 兜底，这里只记日志不阻断上传。
+	if withThumb {
+		if _, terr := encodeWebp(resizeLongEdge(img, imageThumbEdge), target, name+"_thumb.webp"); terr != nil {
+			log.Printf("[upload] 缩略图生成失败 %s: %v", name, terr)
+		}
 	}
 	return url, nil
 }

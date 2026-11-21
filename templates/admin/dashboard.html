@@ -2,26 +2,93 @@
 {{ template "admin_head" . }}
 {{ template "admin_shell_open" . }}
 
-<div class="stat-grid">
-  <div class="stat-card"><div class="label">文章</div><div class="num">{{ .Stats.ArticleCount }}</div></div>
-  <div class="stat-card"><div class="label">用户</div><div class="num">{{ .Stats.UserCount }}</div></div>
-  <div class="stat-card"><div class="label">评论</div><div class="num">{{ .Stats.CommentCount }}</div></div>
-  <div class="stat-card"><div class="label">标签</div><div class="num">{{ .Stats.TagCount }}</div></div>
-  <div class="stat-card"><div class="label">总浏览</div><div class="num">{{ .Stats.TotalViews }}</div></div>
-  <div class="stat-card"><div class="label">总点赞</div><div class="num">{{ .Stats.TotalLikes }}</div></div>
-  <div class="stat-card"><div class="label">活跃用户</div><div class="num">{{ .Stats.OnlineUsers }}</div></div>
-  <div class="stat-card"><div class="label">今日文章</div><div class="num">{{ .Stats.TodayArticles }}</div></div>
-  <div class="stat-card"><div class="label">今日评论</div><div class="num">{{ .Stats.TodayComments }}</div></div>
+{{/* 欢迎条 */}}
+<div class="dash-hello">
+  <div class="hello-ava">
+    {{ if .CurrentUser }}
+      {{ if .CurrentUser.Avatar }}
+        <img src="{{ .CurrentUser.Avatar }}" alt="{{ .CurrentUser.Nickname }}">
+      {{ else }}
+        <span class="hello-ava-txt">{{ firstChar .CurrentUser.Nickname }}</span>
+      {{ end }}
+    {{ else }}
+      <i class="fa fa-user-circle"></i>
+    {{ end }}
+  </div>
+  <div class="hello-tx">
+    <h2>欢迎回来，{{ if .CurrentUser }}{{ .CurrentUser.Nickname }}{{ else }}站长{{ end }}</h2>
+    <p>今日新增 <b>{{ .Stats.TodayArticles }}</b> 篇文章、<b>{{ .Stats.TodayComments }}</b> 条评论</p>
+  </div>
+  <div class="hello-r">
+    <span>今日访客</span>
+    <b>{{ .Stats.TodayVisitors }}</b>
+    {{ if .Stats.HasVisitorDelta }}
+    <span class="hello-delta">
+      {{ if ge .Stats.VisitorDelta 0 }}<i class="fa fa-arrow-up"></i> 比昨天 +{{ .Stats.VisitorDelta }}%
+      {{ else }}<i class="fa fa-arrow-down"></i> 比昨天 {{ .Stats.VisitorDelta }}%{{ end }}
+    </span>
+    {{ end }}
+  </div>
 </div>
 
-<div class="panel" style="margin-bottom:24px">
-  <div class="panel-body" style="font-size:13px;color:var(--text-secondary)">
-    <span style="font-weight:500;color:var(--text)">建站时间：</span>{{ .Stats.SiteCreated }}
+{{/* 统计卡：彩色图标样式 */}}
+<div class="dash-stats">
+  <div class="dsc">
+    <div class="dsc-hd"><span class="dsc-lb">文章</span><span class="dsc-ic g"><i class="fa fa-file-text-o"></i></span></div>
+    <div class="dsc-nm">{{ .Stats.ArticleCount }}</div>
+    <div class="dsc-tr">
+      今日 +{{ .Stats.TodayArticles }}
+      {{ if .Stats.HasArticleDelta }}
+        {{ if ge .Stats.ArticleDelta 0 }}<span class="delta up"><i class="fa fa-arrow-up"></i>{{ .Stats.ArticleDelta }}%</span>
+        {{ else }}<span class="delta down"><i class="fa fa-arrow-down"></i>{{ .Stats.ArticleDelta }}%</span>{{ end }}
+      {{ end }}
+    </div>
+  </div>
+  <div class="dsc">
+    <div class="dsc-hd"><span class="dsc-lb">用户</span><span class="dsc-ic p"><i class="fa fa-users"></i></span></div>
+    <div class="dsc-nm">{{ .Stats.UserCount }}</div>
+    <div class="dsc-tr">注册用户</div>
+  </div>
+  <div class="dsc">
+    <div class="dsc-hd"><span class="dsc-lb">评论</span><span class="dsc-ic o"><i class="fa fa-comments-o"></i></span></div>
+    <div class="dsc-nm">{{ .Stats.CommentCount }}</div>
+    <div class="dsc-tr">
+      今日 +{{ .Stats.TodayComments }}
+      {{ if .Stats.HasCommentDelta }}
+        {{ if ge .Stats.CommentDelta 0 }}<span class="delta up"><i class="fa fa-arrow-up"></i>{{ .Stats.CommentDelta }}%</span>
+        {{ else }}<span class="delta down"><i class="fa fa-arrow-down"></i>{{ .Stats.CommentDelta }}%</span>{{ end }}
+      {{ end }}
+    </div>
+  </div>
+  <div class="dsc">
+    <div class="dsc-hd"><span class="dsc-lb">标签</span><span class="dsc-ic b"><i class="fa fa-tags"></i></span></div>
+    <div class="dsc-nm">{{ .Stats.TagCount }}</div>
+    <div class="dsc-tr">分类标签</div>
+  </div>
+  <div class="dsc">
+    <div class="dsc-hd"><span class="dsc-lb">总浏览</span><span class="dsc-ic g"><i class="fa fa-eye"></i></span></div>
+    <div class="dsc-nm green">{{ .Stats.TotalViews }}</div>
+    <div class="dsc-tr">累计阅读量</div>
+  </div>
+  <div class="dsc">
+    <div class="dsc-hd"><span class="dsc-lb">总点赞</span><span class="dsc-ic r"><i class="fa fa-heart-o"></i></span></div>
+    <div class="dsc-nm">{{ .Stats.TotalLikes }}</div>
+    <div class="dsc-tr">累计点赞数</div>
+  </div>
+  <div class="dsc">
+    <div class="dsc-hd"><span class="dsc-lb">活跃用户</span><span class="dsc-ic b"><i class="fa fa-bolt"></i></span></div>
+    <div class="dsc-nm">{{ .Stats.OnlineUsers }}</div>
+    <div class="dsc-tr">当前在线</div>
+  </div>
+  <div class="dsc">
+    <div class="dsc-hd"><span class="dsc-lb">建站时间</span><span class="dsc-ic p"><i class="fa fa-calendar"></i></span></div>
+    <div class="dsc-nm small">{{ .Stats.SiteCreated }}</div>
+    <div class="dsc-tr">站点诞生日</div>
   </div>
 </div>
 
 <section class="panel" style="margin-bottom:24px">
-  <h3>近 14 天访客趋势</h3>
+  <h3><i class="fa fa-line-chart"></i> 近 14 天访客趋势</h3>
   <div class="panel-body" style="position:relative;height:350px">
     <canvas id="visitorChart"></canvas>
   </div>
@@ -29,7 +96,7 @@
 
 <div class="grid-2">
   <section class="panel">
-    <h3>最近文章</h3>
+    <h3><i class="fa fa-file-text-o"></i> 最近文章</h3>
     <div class="panel-body">
       <ul>
       {{ range .Stats.RecentArticles }}
@@ -39,7 +106,7 @@
     </div>
   </section>
   <section class="panel">
-    <h3>最近评论</h3>
+    <h3><i class="fa fa-comments-o"></i> 最近评论</h3>
     <div class="panel-body">
       <ul>
       {{ range .Stats.RecentComments }}
@@ -71,8 +138,8 @@ Chart.register(ChartDataLabels);
     .then(function(data){
       var ctx = document.getElementById('visitorChart').getContext('2d');
       var gradient = ctx.createLinearGradient(0, 0, 0, 300);
-      gradient.addColorStop(0, 'rgba(37,99,235,0.15)');
-      gradient.addColorStop(1, 'rgba(37,99,235,0.01)');
+      gradient.addColorStop(0, 'rgba(7,193,96,0.18)');
+      gradient.addColorStop(1, 'rgba(7,193,96,0.01)');
 
       new Chart(ctx, {
         type: 'line',
@@ -81,16 +148,16 @@ Chart.register(ChartDataLabels);
           datasets: [{
             label: '访客数',
             data: data.counts,
-            borderColor: '#2563eb',
+            borderColor: '#07c160',
             backgroundColor: gradient,
             fill: true,
             tension: 0.4,
             pointRadius: 3,
-            pointBackgroundColor: '#2563eb',
+            pointBackgroundColor: '#07c160',
             pointBorderColor: '#fff',
             pointBorderWidth: 2,
             pointHoverRadius: 6,
-            pointHoverBackgroundColor: '#2563eb',
+            pointHoverBackgroundColor: '#07c160',
             pointHoverBorderColor: '#fff',
             pointHoverBorderWidth: 2,
             borderWidth: 2

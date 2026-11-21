@@ -2,41 +2,125 @@
 {{ template "admin_head" . }}
 {{ template "admin_shell_open" . }}
 
+{{ $back := .RequestURI }}
+
 <div class="toolbar">
-  <form method="get" class="inline-form">
-    <select name="status" onchange="this.form.submit()">
-      <option value="">全部状态</option>
-      <option value="0" {{ if eq .Status "0" }}selected{{ end }}>正常</option>
-      <option value="1" {{ if eq .Status "1" }}selected{{ end }}>隐藏</option>
+  <form method="get" class="inline-form" style="gap:8px">
+    <input name="q" value="{{ .Q }}" placeholder="搜索留言内容 / 昵称" style="width:210px">
+    <select name="status">
+      <option value="">全部状态（{{ .Total }}）</option>
+      <option value="0" {{ if eq .Status "0" }}selected{{ end }}>正常（{{ .CntNormal }}）</option>
+      <option value="1" {{ if eq .Status "1" }}selected{{ end }}>已隐藏（{{ .CntHidden }}）</option>
     </select>
+    <button class="btn"><i class="fa fa-search"></i> 筛选</button>
+    {{ if or .Q .Status }}<a class="btn" href="/admin/messages"><i class="fa fa-times"></i> 清空</a>{{ end }}
   </form>
 </div>
 
-<table class="data-table">
-  <thead><tr><th>ID</th><th>用户</th><th>内容</th><th>IP</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
-  <tbody>
-  {{ range .Messages }}
-    <tr>
-      <td class="muted">#{{ .ID }}</td>
-      <td>
-        <div style="display:flex;align-items:center;gap:6px">
-          {{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="" style="width:24px;height:24px;border-radius:50%;object-fit:cover">{{ end }}
-          {{ .Nickname }}
-        </div>
-      </td>
-      <td style="max-width:360px;white-space:pre-wrap">{{ .Content }}</td>
-      <td class="muted">{{ .IP }}</td>
-      <td>{{ if eq .Status 0 }}<span class="badge ok">正常</span>{{ else }}<span class="badge warn">隐藏</span>{{ end }}</td>
-      <td class="muted">{{ formatTime .CreatedAt }}</td>
-      <td>
-        <button class="link-btn danger" onclick="deleteItem('/admin/messages/{{ .ID }}/delete', this, '确认删除该留言？')"><i class="fa fa-trash-o"></i> 删除</button>
-      </td>
-    </tr>
-  {{ else }}<tr><td colspan="7" class="empty-state">暂无留言</td></tr>{{ end }}
-  </tbody>
-</table>
+<form method="post" action="/admin/messages/batch" id="batchForm">
+  <input type="hidden" name="_back" value="{{ $back }}">
+  <input type="hidden" name="action" id="batchAction" value="delete">
+
+  <div class="batch-bar" id="batchBar">
+    <span class="batch-count">已选 <b id="batchNum">0</b> 条</span>
+    <button type="button" class="btn small" onclick="batchSubmit('show')"><i class="fa fa-eye"></i> 批量恢复</button>
+    <button type="button" class="btn small" onclick="batchSubmit('hide')"><i class="fa fa-eye-slash"></i> 批量隐藏</button>
+    <button type="button" class="btn small danger" onclick="batchSubmit('delete')"><i class="fa fa-trash-o"></i> 批量删除</button>
+    <button type="button" class="btn small ghost" onclick="clearSel()">取消选择</button>
+  </div>
+
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th style="width:40px"><input type="checkbox" id="checkAll"></th>
+        <th>ID</th><th>昵称</th><th>内容</th><th>IP</th><th>状态</th><th>时间</th><th>操作</th>
+      </tr>
+    </thead>
+    <tbody>
+    {{ range .Messages }}
+      <tr>
+        <td><input type="checkbox" name="ids" value="{{ .ID }}" class="row-check"></td>
+        <td class="muted">#{{ .ID }}</td>
+        <td>{{ if .User }}<a href="/admin/users?q={{ .User.Username }}">{{ .Nickname }}</a>{{ else }}{{ .Nickname }}{{ end }}</td>
+        <td style="max-width:420px;white-space:pre-wrap">{{ .Content }}</td>
+        <td class="muted">{{ .IP }}</td>
+        <td>
+          {{ if eq .Status 0 }}<span class="badge ok"><i class="fa fa-check"></i> 正常</span>
+          {{ else }}<span class="badge warn"><i class="fa fa-eye-slash"></i> 已隐藏</span>{{ end }}
+        </td>
+        <td class="muted">{{ formatTime .CreatedAt }}</td>
+        <td>
+          <div class="row-actions">
+            <button type="button" class="link-btn danger" title="删除"
+              onclick="postAction('/admin/messages/{{ .ID }}/delete', '{{ $back }}', '确认删除该留言？')"><i class="fa fa-trash-o"></i></button>
+          </div>
+        </td>
+      </tr>
+    {{ else }}<tr><td colspan="8" class="empty-state">没有符合条件的留言</td></tr>{{ end }}
+    </tbody>
+  </table>
+</form>
 
 {{ template "pagination" . }}
+
+<script>
+function postAction(url, back, confirmMsg) {
+  if (confirmMsg && !confirm(confirmMsg)) return;
+  var f = document.createElement('form');
+  f.method = 'post'; f.action = url;
+  var i = document.createElement('input');
+  i.type = 'hidden'; i.name = '_back'; i.value = back || '';
+  f.appendChild(i);
+  document.body.appendChild(f);
+  f.submit();
+}
+
+var checkAll = document.getElementById('checkAll');
+var boxes = document.querySelectorAll('.row-check');
+var bar = document.getElementById('batchBar');
+var numEl = document.getElementById('batchNum');
+
+function syncBatch() {
+  var n = document.querySelectorAll('.row-check:checked').length;
+  numEl.textContent = n;
+  bar.classList.toggle('show', n > 0);
+}
+if (checkAll) checkAll.addEventListener('change', function() {
+  boxes.forEach(function(b) { b.checked = checkAll.checked; });
+  syncBatch();
+});
+boxes.forEach(function(b) { b.addEventListener('change', syncBatch); });
+
+function clearSel() {
+  boxes.forEach(function(b) { b.checked = false; });
+  if (checkAll) checkAll.checked = false;
+  syncBatch();
+}
+function batchSubmit(action) {
+  var n = document.querySelectorAll('.row-check:checked').length;
+  if (!n) return;
+  var verb = action === 'delete' ? '删除' : (action === 'hide' ? '隐藏' : '恢复');
+  if (!confirm('确认' + verb + '选中的 ' + n + ' 条留言？')) return;
+  document.getElementById('batchAction').value = action;
+  document.getElementById('batchForm').submit();
+}
+</script>
+
+<style>
+.batch-bar {
+  display: none; align-items: center; gap: 10px;
+  padding: 10px 16px; margin-bottom: 12px;
+  border-radius: 8px;
+  background: var(--primary-bg); border: 1px solid var(--primary-border);
+}
+.batch-bar.show { display: flex; }
+.batch-count { font-size: 13px; color: var(--text-secondary); }
+.batch-count b { color: var(--primary); font-weight: 700; }
+.row-actions { display: flex; gap: 4px; }
+.row-actions .link-btn { padding: 4px 8px; border-radius: 5px; }
+.row-actions .link-btn:hover { background: var(--border-secondary); }
+.row-actions .link-btn.danger:hover { background: var(--error-bg); }
+</style>
 
 {{ template "admin_shell_close" . }}
 {{ end }}

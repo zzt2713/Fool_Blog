@@ -65,7 +65,7 @@ func (h *Handler) ProfilePage() gin.HandlerFunc {
 
 		avatarFrames := listAvatarFrames()
 
-		c.HTML(http.StatusOK, pageTpl(c, "profile"), h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, "profile", h.viewData(c, gin.H{
 			"Title":          "个人中心",
 			"Me":             u,
 			"LevelTitle":     levelTitle,
@@ -159,7 +159,7 @@ func (h *Handler) ProfileUpdate() gin.HandlerFunc {
 		if u.LastCheckInAt != nil && u.LastCheckInAt.Format("2006-01-02") == time.Now().Format("2006-01-02") {
 			checkedInToday = true
 		}
-		c.HTML(http.StatusOK, pageTpl(c, "profile"), h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, "profile", h.viewData(c, gin.H{
 			"Title":          "个人中心",
 			"Me":             u,
 			"LevelTitle":     levelTitle,
@@ -188,7 +188,7 @@ func (h *Handler) UploadAvatar() gin.HandlerFunc {
 			return
 		}
 		max := int64(h.Cfg.Upload.MaxSizeMB) * 1024 * 1024
-		url, err := util.SaveUploadedImage(file, h.Cfg.Upload.AvatarDir, max)
+		url, err := util.SaveUploadedImage(file, h.Cfg.Upload.AvatarDir, max, false)
 		if err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 400, "msg": err.Error()})
 			return

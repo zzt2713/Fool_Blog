@@ -18,7 +18,7 @@ func (h *Handler) UploadArticleImage() gin.HandlerFunc {
 			return
 		}
 		max := int64(h.Cfg.Upload.MaxSizeMB) * 1024 * 1024
-		url, err := util.SaveUploadedImage(file, h.Cfg.Upload.ArticleDir, max)
+		url, err := util.SaveUploadedImage(file, h.Cfg.Upload.ArticleDir, max, false)
 		if err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 400, "msg": err.Error()})
 			return
@@ -36,7 +36,8 @@ func (h *Handler) UploadCover() gin.HandlerFunc {
 			return
 		}
 		max := int64(h.Cfg.Upload.MaxSizeMB) * 1024 * 1024
-		url, err := util.SaveUploadedImage(file, h.Cfg.Upload.CoverDir, max)
+		// 封面要缩略图：首页 Hero 和列表只用得到小图
+		url, err := util.SaveUploadedImage(file, h.Cfg.Upload.CoverDir, max, true)
 		if err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 400, "msg": err.Error()})
 			return

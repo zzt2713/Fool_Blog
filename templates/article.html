@@ -1,7 +1,7 @@
-{{ define "article_new" }}
+{{ define "article" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=6">
-{{/* 本页样式表由 partials.html 的 head 在带 .Article 的新版路由下引入（/static/article_new.css）。
+<link rel="stylesheet" href="/static/np.css?v=8">
+{{/* 本页样式表由 partials.html 的 head 引入（/static/article.css）。
      放在 head 里是为了让导航一出现就是最终形态：样式如果排到 <header> 之后再出现，
      浏览器会先按默认样式把导航和 128×128 的 logo 原图画出来，直连本页时就是先闪一个大 logo。 */}}
 
@@ -10,16 +10,16 @@
     <a class="art-nav-brand" href="/"><img src="/static/favicon.png" width="26" height="26" alt="">{{ .Site.SiteName }}</a>
     <div class="art-nav-right">
       {{ if .CurrentUser }}
-      <a href="/me/notifications_new" class="art-nav-bell" title="通知">
+      <a href="/me/notifications" class="art-nav-bell" title="通知">
         <i class="fa fa-bell-o"></i>
         {{ if .UnreadNotifications }}<span class="art-nav-badge">{{ if gt .UnreadNotifications 99 }}99+{{ else }}{{ .UnreadNotifications }}{{ end }}</span>{{ end }}
       </a>
-      <a href="/me_new" class="art-nav-user" title="{{ .CurrentUser.Nickname }} 的主页">
+      <a href="/me" class="art-nav-user" title="{{ .CurrentUser.Nickname }} 的主页">
         {{ if .CurrentUser.Avatar }}<img src="{{ .CurrentUser.Avatar }}" alt="">
         {{ else }}<span class="ava-txt">{{ firstChar .CurrentUser.Nickname }}</span>{{ end }}
       </a>
       {{ else }}
-      <a href="/login_new?next=/article_new/{{ .Article.ID }}" class="art-nav-login">登录</a>
+      <a href="/login?next=/article/{{ .Article.ID }}" class="art-nav-login">登录</a>
       {{ end }}
       <button class="art-nav-theme" id="artThemeBtn" type="button" title="切换明暗模式"><i class="fa fa-moon-o"></i></button>
     </div>
@@ -37,19 +37,19 @@
     <div class="art-hero-in">
       {{ if .Article.Tags }}
       <div class="art-hero-kicker">
-        {{ range .Article.Tags }}<a class="hero-tag" href="/tag_new/{{ .ID }}">#{{ .Name }}</a>{{ end }}
+        {{ range .Article.Tags }}<a class="hero-tag" href="/tag/{{ .ID }}">#{{ .Name }}</a>{{ end }}
       </div>
       {{ end }}
-      <h1 class="art-hero-title">{{ .Article.Title }}{{ if isNew .Article.PublishedAt }}<span class="badge-new">NEW！</span>{{ end }}</h1>
+      <h1 class="art-hero-title">{{ .Article.Title }}{{ if .Article.IsRecommended }}<span class="badge-rec">推荐</span>{{ end }}{{ if isNew .Article.PublishedAt }}<span class="badge-new">NEW！</span>{{ end }}</h1>
       <div class="art-hero-meta">
         {{ if .Article.Author }}
         <span class="avatar-wrap"{{ if .Article.Author.AvatarFrame }} style="--avatar-frame: url('/static/avatar_frames/{{ .Article.Author.AvatarFrame }}');"{{ end }}>
-          <a href="/user_new/{{ .Article.Author.ID }}" class="avatar-link art-hero-ava" title="查看 {{ .Article.Author.Nickname }} 的主页">
+          <a href="/user/{{ .Article.Author.ID }}" class="avatar-link art-hero-ava" title="查看 {{ .Article.Author.Nickname }} 的主页">
             {{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}" alt="">
             {{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}
           </a>
         </span>
-        <a href="/user_new/{{ .Article.Author.ID }}">{{ .Article.Author.Nickname }}</a>
+        <a href="/user/{{ .Article.Author.ID }}">{{ .Article.Author.Nickname }}</a>
         <span class="np-level">Lv.{{ .Article.Author.Level }}</span>
         <span class="sep">·</span>
         {{ end }}
@@ -110,13 +110,13 @@
           {{ if or .PrevArticle .NextArticle }}
           <div class="art-pn">
             {{ with .PrevArticle }}
-            <a class="art-pn-item" href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">
+            <a class="art-pn-item" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">
               <span class="lab"><i class="fa fa-chevron-left"></i> 上一篇</span>
               <span class="t">{{ .Title }}</span>
             </a>
             {{ else }}<span class="art-pn-item placeholder"></span>{{ end }}
             {{ with .NextArticle }}
-            <a class="art-pn-item next" href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">
+            <a class="art-pn-item next" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">
               <span class="lab">下一篇 <i class="fa fa-chevron-right"></i></span>
               <span class="t">{{ .Title }}</span>
             </a>
@@ -132,7 +132,7 @@
         {{ if .Article.Author }}
         <div class="art-author">
           <span class="avatar-wrap"{{ if .Article.Author.AvatarFrame }} style="--avatar-frame: url('/static/avatar_frames/{{ .Article.Author.AvatarFrame }}');"{{ end }}>
-            <a href="/user_new/{{ .Article.Author.ID }}" class="avatar-link art-meta-ava" title="查看 {{ .Article.Author.Nickname }} 的主页">
+            <a href="/user/{{ .Article.Author.ID }}" class="avatar-link art-meta-ava" title="查看 {{ .Article.Author.Nickname }} 的主页">
               {{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}" alt="">
               {{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}
             </a>
@@ -231,14 +231,14 @@
         </div>
       </div>
       {{ else }}
-      <div class="cmt-login"><p class="np-note"><a href="/login_new?next=/article_new/{{ .Article.ID }}">登录</a> 后才能评论。</p></div>
+      <div class="cmt-login"><p class="np-note"><a href="/login?next=/article/{{ .Article.ID }}">登录</a> 后才能评论。</p></div>
       {{ end }}
       <ul class="comment-list art-comment-list">
       {{ range $i, $c := .CommentItems }}
         <li class="comment-item{{ if $c.Depth }} is-reply{{ end }}">
           <div class="comment-avatar">
             {{ if $c.Comment.User }}<div class="avatar-wrap"{{ if $c.Comment.User.AvatarFrame }} style="--avatar-frame: url('/static/avatar_frames/{{ $c.Comment.User.AvatarFrame }}');"{{ end }}>
-              <a href="/user_new/{{ $c.Comment.User.ID }}" class="avatar-link" title="查看 {{ $c.Comment.User.Nickname }} 的主页">{{ if $c.Comment.User.Avatar }}<img src="{{ $c.Comment.User.Avatar }}" alt="">{{ else }}{{ firstChar $c.Comment.User.Nickname }}{{ end }}</a>
+              <a href="/user/{{ $c.Comment.User.ID }}" class="avatar-link" title="查看 {{ $c.Comment.User.Nickname }} 的主页">{{ if $c.Comment.User.Avatar }}<img src="{{ $c.Comment.User.Avatar }}" alt="">{{ else }}{{ firstChar $c.Comment.User.Nickname }}{{ end }}</a>
             </div>{{ end }}
           </div>
           <div class="comment-content">
@@ -293,7 +293,7 @@
       <div class="art-rel-grid">
         {{ range .RelatedArticles }}
         {{ $rc := .Cover }}{{ if and (not $rc) $.Site.DefaultCover }}{{ $rc = $.Site.DefaultCover }}{{ end }}
-        <a class="art-rel-card" href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">
+        <a class="art-rel-card" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">
           <div class="art-rel-cover"{{ if $rc }} style="background-image:url('{{ $rc }}')"{{ end }}></div>
           <div class="art-rel-body">
             <h3 class="art-rel-title">{{ .Title }}</h3>

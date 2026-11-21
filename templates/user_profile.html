@@ -1,6 +1,6 @@
-{{ define "user_profile_new" }}
+{{ define "user_profile" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=6">
+<link rel="stylesheet" href="/static/np.css?v=8">
 <style>
 .up-hero {
   display: flex; gap: 24px; align-items: flex-start;
@@ -29,7 +29,7 @@
   .up-hero-badges { justify-content: center; }
 }
 </style>
-{{ template "nav-home" . }}
+{{ template "nav" . }}
 
 <div class="np">
 
@@ -62,7 +62,7 @@
       <h2>贡献热力图</h2>
       <span class="np-sec-note" id="contrib-total"></span>
     </div>
-    <div class="np-panel np-body contrib-section up-contrib" data-url="/user_new/{{ .ProfileUser.ID }}/contributions">
+    <div class="np-panel np-body contrib-section up-contrib" data-url="/user/{{ .ProfileUser.ID }}/contributions">
       <div class="contrib-gh">
         <div class="contrib-wd"><span style="grid-row:2">一</span><span style="grid-row:4">三</span><span style="grid-row:6">五</span></div>
         <div class="contrib-body">
@@ -98,9 +98,9 @@
           <article class="np-row">
             <span class="np-row-date">{{ formatTime .CreatedAt }}</span>
             <div class="np-row-main">
-              <h3 class="np-row-title"><a href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a></h3>
+              <h3 class="np-row-title"><a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a></h3>
               <div class="np-row-tags">
-                {{ range .Tags }}<a class="np-tag" href="/tag_new/{{ .ID }}">{{ .Name }}</a>{{ end }}
+                {{ range .Tags }}<a class="np-tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
               </div>
             </div>
             <div class="np-row-aside">
@@ -126,7 +126,7 @@
           </div>
           <p class="np-msg-text">{{ .Content }}</p>
           <div class="up-comment-src">
-            <i class="fa fa-reply"></i> 回复于：<a href="/article_new/{{ .ArticleID }}#comments">{{ .ArticleTitle }}</a>
+            <i class="fa fa-reply"></i> 回复于：<a href="/article/{{ .ArticleID }}#comments">{{ .ArticleTitle }}</a>
           </div>
         </div>
         {{ end }}
@@ -143,9 +143,9 @@
           <article class="np-row">
             <span class="np-row-date">{{ formatTime .CreatedAt }}</span>
             <div class="np-row-main">
-              <h3 class="np-row-title"><a href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a></h3>
+              <h3 class="np-row-title"><a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a></h3>
               <div class="np-row-tags">
-                {{ range .Tags }}<a class="np-tag" href="/tag_new/{{ .ID }}">{{ .Name }}</a>{{ end }}
+                {{ range .Tags }}<a class="np-tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
               </div>
             </div>
             <div class="np-row-aside">

@@ -1,0 +1,215 @@
+{{ define "posts" }}
+{{ template "head" . }}
+<link rel="stylesheet" href="/static/np.css?v=8">
+{{ template "nav" . }}
+
+<div class="np posts-page">
+  <header class="posts-head">
+    <p class="posts-kicker">All Posts</p>
+    <h1 class="posts-title">全部文章{{ if .TagName }} · {{ .TagName }}{{ end }}</h1>
+    <p class="posts-sub">共 <b>{{ .Total }}</b> 篇文章{{ if .TagName }}，已按标签筛选{{ end }}</p>
+
+    {{ if .Tags }}
+    <div class="posts-tags">
+      <a class="posts-tag{{ if not .FilterTag }} on{{ end }}" href="/posts">全部</a>
+      {{ range .Tags }}
+      <a class="posts-tag{{ if eq $.FilterTag (printf "%d" .ID) }} on{{ end }}" href="/posts?tag={{ .ID }}">{{ .Name }}</a>
+      {{ end }}
+    </div>
+    {{ end }}
+  </header>
+
+  {{ if .Articles }}
+  <div class="posts-grid">
+    {{ range .Articles }}
+    {{ $cover := .Cover }}{{ if and (not $cover) $.DefaultCover }}{{ $cover = $.DefaultCover }}{{ end }}
+    {{ $href := printf "/article/%v" .ID }}{{ if .Slug }}{{ $href = printf "/article/%s" .Slug }}{{ end }}
+    <a class="pcard{{ if not $cover }} plain{{ end }}" href="{{ $href }}">
+      {{ if $cover }}
+      <img src="{{ thumbURL $cover }}" alt="" loading="lazy"{{ if .CoverPos }} style="object-position:{{ .CoverPos }}"{{ end }}>
+      {{ end }}
+      <div class="pcard-bd">
+        <div class="pcard-badges">
+          {{ if eq .IsTop 1 }}<span class="pbdg top"><i class="fa fa-thumb-tack"></i> 置顶</span>{{ end }}
+          {{ if .IsRecommended }}<span class="pbdg rec">推荐</span>{{ end }}
+          {{ if isNew .PublishedAt }}<span class="pbdg new">NEW</span>{{ end }}
+        </div>
+        <h2>{{ .Title }}</h2>
+        <div class="pcard-reveal"><div class="pcard-reveal-in">
+          {{ if .Summary }}<p>{{ .Summary }}</p>{{ end }}
+          <div class="pcard-meta">
+            <span>{{ formatTime .CreatedAt }}</span>
+            <span><i class="fa fa-eye"></i> {{ .ViewCount }}</span>
+            <span><i class="fa fa-comment-o"></i> {{ .CommentCount }}</span>
+          </div>
+        </div></div>
+      </div>
+    </a>
+    {{ end }}
+  </div>
+
+  {{ if or .HasPrev .HasNext }}
+  <nav class="posts-pager" aria-label="分页">
+    {{ $qs := "" }}{{ if .FilterTag }}{{ $qs = printf "&tag=%s" .FilterTag }}{{ end }}
+    {{ if .HasPrev }}<a href="/posts?page={{ sub .Page 1 }}{{ $qs }}"><i class="fa fa-angle-left"></i> 上一页</a>{{ end }}
+    <span>第 {{ .Page }} 页</span>
+    {{ if .HasNext }}<a href="/posts?page={{ add .Page 1 }}{{ $qs }}">下一页 <i class="fa fa-angle-right"></i></a>{{ end }}
+  </nav>
+  {{ end }}
+
+  {{ else }}
+  <div class="posts-empty">
+    <i class="fa fa-file-text-o"></i>
+    <p>还没有文章</p>
+  </div>
+  {{ end }}
+</div>
+
+<style>
+.posts-page{max-width:1160px;margin:0 auto;padding:34px 20px 60px}
+.posts-head{margin-bottom:26px}
+.posts-kicker{
+  font-size:11px;letter-spacing:.22em;text-transform:uppercase;
+  color:var(--primary);font-weight:700;margin-bottom:8px;
+}
+.posts-title{font-family:var(--serif);font-size:32px;font-weight:800;line-height:1.3;margin-bottom:8px}
+.posts-sub{font-size:13px;color:var(--text-secondary)}
+.posts-sub b{color:var(--primary);font-weight:700}
+
+.posts-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.posts-tag{
+  padding:5px 14px;border-radius:999px;font-size:12.5px;
+  background:var(--surface-soft,#f8f8fc);color:var(--text-secondary);
+  border:1px solid var(--border);text-decoration:none;transition:all .15s;
+}
+.posts-tag:hover{border-color:var(--primary);color:var(--primary)}
+.posts-tag.on{background:var(--primary);border-color:var(--primary);color:#fff}
+
+.posts-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
+  gap:18px;
+}
+.pcard{
+  position:relative;border-radius:16px;overflow:hidden;
+  background:#334155;color:#fff;text-decoration:none;
+  display:flex;flex-direction:column;justify-content:flex-end;
+  min-height:250px;padding:18px;
+  transition:box-shadow .45s ease;
+}
+.pcard img{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;
+  transition:transform .55s cubic-bezier(.25, 1, .5, 1);
+}
+.pcard::after{
+  content:'';position:absolute;inset:0;z-index:1;
+  background:linear-gradient(180deg,rgba(8,12,26,.04) 25%,rgba(8,12,26,.8) 100%);
+}
+.pcard.plain{background:linear-gradient(150deg,#334155,#1e293b)}
+.pcard.plain::after{background:linear-gradient(180deg,transparent,rgba(8,12,26,.5))}
+.pcard-bd{
+  position:relative;z-index:2;min-width:0;
+  display:flex;flex-direction:column;
+  /* 默认贴底，hover 展开时内容自然向上长 */
+  justify-content:flex-end;
+}
+.pcard-badges{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.pbdg{
+  display:inline-flex;align-items:center;gap:4px;
+  font-size:9.5px;font-weight:700;letter-spacing:.08em;
+  padding:2px 8px;border-radius:5px;text-transform:uppercase;
+  line-height:normal;
+}
+.pbdg.top{background:rgba(239,68,68,.92);color:#fff}
+.pbdg.rec{background:rgba(237,159,3,.92);color:#fff}
+.pbdg.new{background:rgba(34,197,94,.92);color:#fff}
+/* 卡片内所有文字强制白色，避免继承全局 a 链接色 */
+.pcard,
+.pcard:link,
+.pcard:visited,
+.pcard:hover,
+.pcard:active,
+.pcard h2,
+.pcard p,
+.pcard span{
+  color:#fff !important;
+  text-decoration:none !important;
+}
+.pcard h2{
+  font-size:16px;line-height:1.42;font-weight:700;margin:0;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+/* 摘要 + 元信息：grid 0fr → 1fr 展开（与首页精选卡同一手法） */
+.pcard-reveal{
+  display:grid;grid-template-rows:0fr;
+  overflow:hidden;opacity:0;
+  transition:grid-template-rows .42s cubic-bezier(.33, 1, .68, 1),
+             opacity .3s ease;
+}
+.pcard-reveal-in{
+  overflow:hidden;min-height:0;
+  transform:translateY(8px);
+  transition:transform .42s cubic-bezier(.33, 1, .68, 1);
+}
+.pcard:hover .pcard-reveal,
+.pcard:focus-visible .pcard-reveal{
+  grid-template-rows:1fr;opacity:1;
+}
+.pcard:hover .pcard-reveal-in,
+.pcard:focus-visible .pcard-reveal-in{
+  transform:translateY(0);
+}
+.pcard p{
+  margin:6px 0 0;font-size:11.5px;line-height:1.55;opacity:.86;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.pcard-meta{
+  display:flex;gap:10px;font-size:10.5px;flex-wrap:wrap;margin-top:6px;opacity:.78;
+}
+
+/* 卡片本身只加深阴影 + 封面微放大（与精选卡一致） */
+.pcard:hover,
+.pcard:focus-visible{
+  box-shadow:0 24px 54px rgba(15, 23, 42, .3);
+}
+html.dark .pcard:hover,
+html.dark .pcard:focus-visible{
+  box-shadow:0 24px 54px rgba(0, 0, 0, .5);
+}
+.pcard:hover img,
+.pcard:focus-visible img{
+  transform:scale(1.05);
+}
+.pcard::after{transition:background .35s ease}
+.pcard:hover::after{
+  background:linear-gradient(180deg,rgba(8,12,26,.06) 15%,rgba(8,12,26,.88) 100%);
+}
+
+
+.posts-pager{
+  display:flex;align-items:center;justify-content:center;gap:18px;
+  margin-top:32px;font-size:13px;color:var(--text-secondary);
+}
+.posts-pager a{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:8px 18px;border-radius:9px;
+  border:1px solid var(--border);color:var(--text-secondary);
+  text-decoration:none;transition:all .15s;
+}
+.posts-pager a:hover{border-color:var(--primary);color:var(--primary)}
+
+.posts-empty{text-align:center;padding:80px 20px;color:var(--text-tertiary)}
+.posts-empty i{font-size:42px;opacity:.3;display:block;margin-bottom:12px}
+
+@media(max-width:640px){
+  .posts-title{font-size:24px}
+  .posts-grid{grid-template-columns:1fr}
+  .pcard{min-height:210px}
+  /* 触屏无 hover：摘要直接展开 */
+  .pcard-reveal{grid-template-rows:1fr;opacity:1}
+  .pcard-reveal-in{transform:none}
+}
+</style>
+
+{{ template "foot" . }}
+{{ end }}

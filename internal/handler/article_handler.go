@@ -41,14 +41,30 @@ func (h *Handler) AdminArticles() gin.HandlerFunc {
 		q := strings.TrimSpace(c.Query("q"))
 		statusStr := c.Query("status")
 		trash := c.Query("trash") == "1"
+		sortBy := c.DefaultQuery("sort", "new")
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 		if page < 1 {
 			page = 1
 		}
 		const pageSize = 20
 
+		// 排序白名单，避免把用户输入拼进 ORDER BY
+		order := "is_top DESC, created_at DESC"
+		switch sortBy {
+		case "old":
+			order = "is_top DESC, created_at ASC"
+		case "views":
+			order = "view_count DESC, created_at DESC"
+		case "comments":
+			order = "comment_count DESC, created_at DESC"
+		case "likes":
+			order = "like_count DESC, created_at DESC"
+		case "updated":
+			order = "updated_at DESC"
+		}
+
 		countDB := h.DB.Model(&model.Article{})
-		listDB := h.DB.Preload("Author").Preload("Tags").Order("is_top DESC, created_at DESC")
+		listDB := h.DB.Preload("Author").Preload("Tags").Order(order)
 		if trash {
 			countDB = h.DB.Unscoped().Model(&model.Article{}).Where("deleted_at IS NOT NULL")
 			listDB = h.DB.Unscoped().Preload("Author").Preload("Tags").Where("deleted_at IS NOT NULL").Order("deleted_at DESC")
@@ -82,6 +98,7 @@ func (h *Handler) AdminArticles() gin.HandlerFunc {
 			"HasPrev":  page > 1,
 			"Notified": notified,
 			"Trash":    trash,
+			"Sort":     sortBy,
 		}))
 	}
 }
@@ -202,6 +219,7 @@ func (h *Handler) AdminArticleUpdate() gin.HandlerFunc {
 		article.PinLocked = parsed.PinLocked
 		article.PinHidden = parsed.PinHidden
 		article.PinBottom = parsed.PinBottom
+		article.IsRecommended = parsed.IsRecommended
 		article.PublishAt = parsed.PublishAt
 		article.UpdatedAt = time.Now()
 		// 定时发布：设置了未来时间则强制存为草稿，到点由后台任务发布
@@ -380,6 +398,7 @@ func (h *Handler) bindArticleForm(c *gin.Context) (*model.Article, []uint, error
 		PinLocked:   c.PostForm("pin_locked") == "on" || c.PostForm("pin_locked") == "1",
 		PinHidden:   c.PostForm("pin_hidden") == "on" || c.PostForm("pin_hidden") == "1",
 		PinBottom:   c.PostForm("pin_bottom") == "on" || c.PostForm("pin_bottom") == "1",
+		IsRecommended: c.PostForm("is_recommended") == "on" || c.PostForm("is_recommended") == "1",
 	}
 	if a.Cover == "" {
 		a.Cover = firstImage(contentMD)
@@ -482,6 +501,9 @@ func (h *Handler) AdminArticlePreview() gin.HandlerFunc {
 			"AIReviewHTML":    article.AIReview,
 			"RelatedArticles": []model.Article{},
 			"Preview":         true,
+			// 必须传：head 模板靠它决定是否加载 article.css，
+			// 漏了预览页就没样式，会退化成没人维护的裸模板
+			"ArticleNewCSS": true,
 		}))
 	}
 }
@@ -509,6 +531,8 @@ func (h *Handler) AdminArticlePin() gin.HandlerFunc {
 			article.PinHidden = value == "1"
 		case "pin_bottom":
 			article.PinBottom = value == "1"
+		case "is_recommended":
+			article.IsRecommended = value == "1"
 		case "pin_expire_at":
 			if value == "" {
 				article.PinExpireAt = nil

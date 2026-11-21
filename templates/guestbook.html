@@ -1,7 +1,7 @@
-{{ define "guestbook_new" }}
+{{ define "guestbook" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=6">
-{{ template "nav-home" . }}
+<link rel="stylesheet" href="/static/np.css?v=8">
+{{ template "nav" . }}
 
 <div class="np">
 
@@ -27,7 +27,7 @@
         </div>
       </form>
       {{ else }}
-      <p class="np-note">请<a href="/login_new">登录</a>后留言。</p>
+      <p class="np-note">请<a href="/login">登录</a>后留言。</p>
       {{ end }}
     </div>
   </section>
@@ -44,7 +44,7 @@
       <div class="np-msg">
         <div class="np-msg-head">
           <span class="np-avatar"{{ if .User.AvatarFrame }} style="--avatar-frame: url('/static/avatar_frames/{{ .User.AvatarFrame }}');"{{ end }}>
-            {{ if .User }}<a href="/user_new/{{ .User.ID }}" class="avatar-link" title="查看 {{ .Nickname }} 的主页">{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}{{ firstChar .Nickname }}{{ end }}</a>
+            {{ if .User }}<a href="/user/{{ .User.ID }}" class="avatar-link" title="查看 {{ .Nickname }} 的主页">{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}{{ firstChar .Nickname }}{{ end }}</a>
             {{ else }}{{ firstChar .Nickname }}{{ end }}
           </span>
           <span class="np-msg-name">{{ .Nickname }}</span>

@@ -1,7 +1,7 @@
-{{ define "forgot_new" }}
+{{ define "forgot" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=6">
-{{ template "nav-home" . }}
+<link rel="stylesheet" href="/static/np.css?v=8">
+{{ template "nav" . }}
 
 <div class="np">
   <div class="np-auth-wrap">
@@ -11,7 +11,7 @@
 
       {{ if .Error }}<p class="np-alert" id="err-msg" style="display:none;margin-bottom:18px">{{ .Error }}</p>{{ end }}
 
-      <form method="post" action="/forgot_new" class="np-form" novalidate>
+      <form method="post" action="/forgot" class="np-form" novalidate>
         <label class="np-field">
           <span>用户名</span>
           <input type="text" name="username" value="{{ .Username }}" required placeholder="输入用户名">
@@ -23,7 +23,7 @@
         <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit">发送验证码</button>
       </form>
 
-      <div class="np-auth-foot"><a href="/login_new">返回登录</a></div>
+      <div class="np-auth-foot"><a href="/login">返回登录</a></div>
     </div>
   </div>
 </div>

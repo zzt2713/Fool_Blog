@@ -20,6 +20,9 @@ type SiteSetting struct {
 	CustomWallpaper       string     `gorm:"size:255" json:"custom_wallpaper"`
 	EnableWallpaper       bool       `json:"enable_wallpaper"`
 	DefaultCover          string     `gorm:"size:255" json:"default_cover"`
+	// 站点默认外观：新访客首次访问时用的背景色与主题色（用户可在前台自行覆盖）
+	DefaultBgColor      string `gorm:"size:16" json:"default_bg_color"`
+	DefaultPrimaryColor string `gorm:"size:16" json:"default_primary_color"`
 	ICPInfo               string     `gorm:"size:255" json:"icp_info"`
 	SecurityRecordInfo    string     `gorm:"size:255" json:"security_record_info"`
 	GitHubURL             string     `gorm:"size:255" json:"github_url"`

@@ -1,55 +1,23 @@
 package handler
 
 import (
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
 	"fool_blog_go/internal/config"
 	"fool_blog_go/internal/model"
 )
 
-// isNewRoute 判断当前请求命中的是 *_new 路由（由 gin 注册的路由模式决定，
-// 不受路径参数内容影响，例如 /article/foo_new 仍属旧版路由）。
-func isNewRoute(c *gin.Context) bool {
-	return strings.Contains(c.FullPath(), "_new")
-}
-
-// pageTpl 按路由选择模板：*_new 路由渲染 base+"_new"，否则渲染旧版 base。
-func pageTpl(c *gin.Context, base string) string {
-	if isNewRoute(c) {
-		return base + "_new"
-	}
-	return base
-}
-
-// pagePath 与 pageTpl 对应的站内跳转路径。
-func pagePath(c *gin.Context, base string) string {
-	if isNewRoute(c) {
-		return base + "_new"
-	}
-	return base
-}
-
-// homePath 首页落点：新版页面回 /（站点入口），旧版回 /home。
-func homePath(c *gin.Context) string {
-	if isNewRoute(c) {
-		return "/"
-	}
-	return "/home"
-}
-
-
 type Handler struct {
 	DB  *gorm.DB
 	Cfg *config.Config
 
-	siteCache    *timeCache
-	viewsCache   *timeCache
-	contentCache *renderedCache
+	siteCache     *timeCache
+	viewsCache    *timeCache
+	yVisitorCache *timeCache
+	contentCache  *renderedCache
 }
 
 type timeCache struct {
@@ -80,11 +48,12 @@ func (c *timeCache) Set(v interface{}, ttl time.Duration) {
 
 func New(db *gorm.DB, cfg *config.Config) *Handler {
 	return &Handler{
-		DB:  db,
-		Cfg: cfg,
-		siteCache:    newTimeCache(5 * time.Minute),
-		viewsCache:   newTimeCache(1 * time.Minute),
-		contentCache: newRenderedCache(),
+		DB:            db,
+		Cfg:           cfg,
+		siteCache:     newTimeCache(5 * time.Minute),
+		viewsCache:    newTimeCache(1 * time.Minute),
+		yVisitorCache: newTimeCache(1 * time.Minute),
+		contentCache:  newRenderedCache(),
 	}
 }
 

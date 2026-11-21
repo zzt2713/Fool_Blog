@@ -1,0 +1,197 @@
+{{ define "admin_monitor" }}
+{{ template "admin_head" . }}
+{{ template "admin_shell_open" . }}
+
+<div class="mon-grid">
+  {{/* CPU */}}
+  <div class="mon-card">
+    <div class="mon-hd">
+      <span class="mon-ic g"><i class="fa fa-microchip"></i></span>
+      <span>CPU</span>
+      <b>{{ .CPUCount }} 核</b>
+    </div>
+    <div class="mon-ring" data-p="{{ .LoadPercent }}" style="--p:{{ .LoadPercent }}">
+      <span class="mon-val">{{ .LoadPercent }}%</span>
+    </div>
+    <div class="mon-sub">1/5/15 分钟负载：{{ .LoadAvg1 }} / {{ .LoadAvg5 }} / {{ .LoadAvg15 }}</div>
+  </div>
+
+  {{/* 内存 */}}
+  <div class="mon-card">
+    <div class="mon-hd">
+      <span class="mon-ic b"><i class="fa fa-server"></i></span>
+      <span>内存</span>
+      <b>{{ formatSize .MemTotal }}</b>
+    </div>
+    <div class="mon-ring" data-p="{{ .MemPercent }}" style="--p:{{ .MemPercent }}">
+      <span class="mon-val">{{ .MemPercent }}%</span>
+    </div>
+    <div class="mon-sub">已用 {{ formatSize .MemUsed }} / 共 {{ formatSize .MemTotal }}</div>
+  </div>
+
+  {{/* 磁盘 */}}
+  <div class="mon-card">
+    <div class="mon-hd">
+      <span class="mon-ic o"><i class="fa fa-hdd-o"></i></span>
+      <span>磁盘</span>
+      <b>{{ formatSize .DiskTotal }}</b>
+    </div>
+    <div class="mon-ring" data-p="{{ .DiskPercent }}" style="--p:{{ .DiskPercent }}">
+      <span class="mon-val">{{ .DiskPercent }}%</span>
+    </div>
+    <div class="mon-sub">剩余 {{ formatSize .DiskFree }} / 共 {{ formatSize .DiskTotal }}</div>
+  </div>
+
+  {{/* 请求 */}}
+  <div class="mon-card">
+    <div class="mon-hd">
+      <span class="mon-ic p"><i class="fa fa-exchange"></i></span>
+      <span>请求</span>
+      <b>累计 {{ .TotalRequests }}</b>
+    </div>
+    <div class="mon-ring" data-p="{{ .ActiveReq }}" style="--p:0">
+      <span class="mon-val">{{ .ActiveReq }}</span>
+    </div>
+    <div class="mon-sub">当前处理中 · 平均 {{ .AvgDurationMs }} ms</div>
+  </div>
+</div>
+
+<section class="panel">
+  <h3><i class="fa fa-heartbeat"></i> 服务健康</h3>
+  <div class="panel-body">
+    <div class="svc-list">
+      {{ range .Services }}
+      <div class="svc-row svc-{{ .Status }}">
+        <span class="svc-dot"></span>
+        <span class="svc-name">{{ .Name }}</span>
+        <span class="svc-detail">{{ .Detail }}</span>
+        {{ if .LatencyMs }}<span class="svc-lat">{{ .LatencyMs }}</span>{{ end }}
+      </div>
+      {{ end }}
+    </div>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="panel">
+    <h3><i class="fa fa-tachometer"></i> 运行状态</h3>
+    <div class="panel-body">
+      <dl class="kv">
+        <dt>运行时长</dt><dd>{{ .Uptime }}</dd>
+        <dt>Goroutine</dt><dd>{{ .Goroutines }}</dd>
+        <dt>Go 版本</dt><dd>{{ .GoVersion }}</dd>
+        <dt>GC 次数</dt><dd>{{ .GCCount }}</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3><i class="fa fa-pie-chart"></i> 请求分布</h3>
+    <div class="panel-body">
+      <dl class="kv">
+        <dt>累计请求</dt><dd>{{ .TotalRequests }}</dd>
+        <dt>4xx 错误</dt><dd class="warn-val">{{ .Req4xx }}</dd>
+        <dt>5xx 错误</dt><dd class="err-val">{{ .Req5xx }}</dd>
+        <dt>平均响应</dt><dd>{{ .AvgDurationMs }} ms</dd>
+      </dl>
+    </div>
+  </section>
+</div>
+
+<section class="panel">
+  <h3><i class="fa fa-info-circle"></i> Go 堆内存</h3>
+  <div class="panel-body">
+    <dl class="kv">
+      <dt>堆分配</dt><dd>{{ formatSize .MemGoAlloc }}</dd>
+      <dt>系统占用</dt><dd>{{ formatSize .MemGoSys }}</dd>
+    </dl>
+  </div>
+</section>
+
+<style>
+.mon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.mon-card {
+  background: var(--bg-container);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 16px 18px;
+  text-align: center;
+}
+.mon-hd {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 12.5px; color: var(--text-secondary);
+  margin-bottom: 14px; text-align: left;
+}
+.mon-hd b { margin-left: auto; font-size: 11.5px; color: var(--text-tertiary); font-weight: 500; }
+.mon-ic {
+  width: 24px; height: 24px; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center; font-size: 11px;
+}
+.mon-ic.g { background: var(--success-bg); color: var(--success); }
+.mon-ic.b { background: var(--info-bg); color: var(--info); }
+.mon-ic.o { background: var(--warning-bg); color: var(--warning); }
+.mon-ic.p { background: rgba(138,110,205,.12); color: #6b4dbb; }
+
+/* 环形进度：用 conic-gradient，--p 为百分比 */
+.mon-ring {
+  width: 92px; height: 92px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: conic-gradient(
+    var(--primary) calc(var(--p) * 1%),
+    var(--border-secondary) 0
+  );
+  position: relative;
+}
+.mon-ring::after {
+  content: '';
+  position: absolute; inset: 9px;
+  border-radius: 50%;
+  background: var(--bg-container);
+}
+.mon-val {
+  position: relative; z-index: 1;
+  font-size: 19px; font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.mon-sub { font-size: 11px; color: var(--text-tertiary); line-height: 1.6; }
+
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; font-size: 13px; margin: 0; }
+.kv dt { color: var(--text-tertiary); }
+.kv dd { margin: 0; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+.kv dd.warn-val { color: var(--warning); }
+.kv dd.err-val { color: var(--error); }
+
+/* 服务健康列表 */
+.svc-list { display: flex; flex-direction: column; gap: 1px; }
+.svc-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 4px; font-size: 13px;
+  border-bottom: 1px solid var(--border-secondary);
+}
+.svc-row:last-child { border-bottom: none; }
+.svc-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  background: var(--text-tertiary);
+}
+.svc-ok .svc-dot { background: var(--success); box-shadow: 0 0 0 3px var(--success-bg); }
+.svc-warn .svc-dot { background: var(--warning); box-shadow: 0 0 0 3px var(--warning-bg); }
+.svc-down .svc-dot { background: var(--error); box-shadow: 0 0 0 3px var(--error-bg); }
+.svc-name { font-weight: 500; min-width: 76px; }
+.svc-detail { color: var(--text-tertiary); font-size: 12px; flex: 1; }
+.svc-lat {
+  font-size: 11.5px; color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  background: var(--border-secondary); padding: 2px 8px; border-radius: 5px;
+}
+</style>
+
+{{ template "admin_shell_close" . }}
+{{ end }}

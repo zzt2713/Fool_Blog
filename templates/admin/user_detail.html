@@ -1,0 +1,122 @@
+{{ define "admin_user_detail" }}
+{{ template "admin_head" . }}
+{{ template "admin_shell_open" . }}
+
+<div class="ud-hero">
+  <div class="ud-ava">
+    {{ if .U.Avatar }}<img src="{{ .U.Avatar }}" alt="">{{ else }}<span>{{ firstChar .U.Nickname }}</span>{{ end }}
+  </div>
+  <div class="ud-info">
+    <h2>{{ .U.Nickname }} <span class="level-badge level-badge-{{ .U.Level }}">Lv.{{ .U.Level }} {{ levelTitle .U.Level }}</span></h2>
+    <p class="ud-sub">@{{ .U.Username }} · {{ .U.Exp }} EXP</p>
+    {{ if .U.Bio }}<p class="ud-bio">{{ .U.Bio }}</p>{{ end }}
+  </div>
+  <div class="ud-actions">
+    <a class="btn small" href="/admin/users"><i class="fa fa-arrow-left"></i> 返回列表</a>
+    <a class="btn small" href="/user/{{ .U.ID }}" target="_blank"><i class="fa fa-external-link"></i> 前台主页</a>
+  </div>
+</div>
+
+<div class="stat-grid">
+  <div class="stat-card"><div class="label">文章</div><div class="num">{{ .ArticleCount }}</div></div>
+  <div class="stat-card"><div class="label">评论</div><div class="num">{{ .CommentCount }}</div></div>
+  <div class="stat-card"><div class="label">收藏</div><div class="num">{{ .FavCount }}</div></div>
+  <div class="stat-card"><div class="label">点赞</div><div class="num">{{ .LikeCount }}</div></div>
+  <div class="stat-card"><div class="label">阅读</div><div class="num">{{ .ReadCount }}</div></div>
+</div>
+
+<section class="panel" style="margin-bottom:20px">
+  <h3><i class="fa fa-id-card-o"></i> 账号信息</h3>
+  <div class="panel-body">
+    <dl class="kv2">
+      <dt>用户 ID</dt><dd>#{{ .U.ID }}</dd>
+      <dt>邮箱</dt><dd>{{ if .U.Email }}{{ .U.Email }}{{ else }}<span class="muted">未设置</span>{{ end }}</dd>
+      <dt>角色</dt><dd>{{ if eq .U.Role 2 }}超级管理员{{ else if eq .U.Role 1 }}管理员{{ else }}普通用户{{ end }}</dd>
+      <dt>状态</dt><dd>{{ if eq .U.Status 0 }}<span class="badge ok">正常</span>{{ else }}<span class="badge err">已封禁</span>{{ end }}</dd>
+      <dt>注册时间</dt><dd>{{ formatTime .U.CreatedAt }}</dd>
+      <dt>最后登录</dt><dd>{{ if .U.LastLoginAt }}{{ formatTime .U.LastLoginAt }}{{ else }}<span class="muted">从未登录</span>{{ end }}</dd>
+      <dt>连续签到</dt><dd>{{ .U.ConsecutiveCheckIn }} 天</dd>
+    </dl>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="panel">
+    <h3><i class="fa fa-file-text-o"></i> 最近文章（{{ .ArticleCount }}）</h3>
+    <div class="panel-body">
+      <ul class="list2">
+        {{ range .Articles }}
+        <li>
+          <a href="/admin/articles/{{ .ID }}/edit">{{ .Title }}</a>
+          <div class="mt">
+            <span>{{ formatTime .CreatedAt }}</span>
+            <span>{{ if eq .Status 1 }}已发布{{ else }}草稿{{ end }}</span>
+            <span><i class="fa fa-eye"></i> {{ .ViewCount }}</span>
+          </div>
+        </li>
+        {{ else }}<li class="muted">还没有文章</li>{{ end }}
+      </ul>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3><i class="fa fa-comments-o"></i> 最近评论（{{ .CommentCount }}）</h3>
+    <div class="panel-body">
+      <ul class="list2">
+        {{ range .Comments }}
+        <li>
+          <div class="cm-text">{{ .Content }}</div>
+          <div class="mt">
+            {{ if .Article }}<a href="/article/{{ if .Article.Slug }}{{ .Article.Slug }}{{ else }}{{ .ArticleID }}{{ end }}" target="_blank">《{{ .Article.Title }}》</a>{{ end }}
+            <span>{{ formatTime .CreatedAt }}</span>
+          </div>
+        </li>
+        {{ else }}<li class="muted">还没有评论</li>{{ end }}
+      </ul>
+    </div>
+  </section>
+</div>
+
+<style>
+.ud-hero {
+  display: flex; align-items: center; gap: 18px;
+  padding: 22px 24px; margin-bottom: 18px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+}
+.ud-ava {
+  width: 68px; height: 68px; border-radius: 50%;
+  background: var(--primary); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 26px; font-weight: 700;
+  overflow: hidden; flex-shrink: 0;
+}
+.ud-ava img { width: 100%; height: 100%; object-fit: cover; }
+.ud-info { flex: 1; min-width: 0; }
+.ud-info h2 { font-size: 19px; font-weight: 700; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ud-sub { font-size: 12.5px; color: var(--text-tertiary); margin: 0; }
+.ud-bio { font-size: 13px; color: var(--text-secondary); margin: 8px 0 0; line-height: 1.6; }
+.ud-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+.kv2 { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; font-size: 13px; margin: 0; }
+.kv2 dt { color: var(--text-tertiary); }
+.kv2 dd { margin: 0; }
+
+.list2 { list-style: none; margin: 0; padding: 0; }
+.list2 li { padding: 10px 0; border-bottom: 1px solid var(--border-secondary); font-size: 13px; }
+.list2 li:first-child { padding-top: 0; }
+.list2 li:last-child { border-bottom: none; }
+.list2 a { color: var(--text-primary); text-decoration: none; font-weight: 500; }
+.list2 a:hover { color: var(--primary); }
+.list2 .mt { font-size: 11.5px; color: var(--text-tertiary); margin-top: 4px; display: flex; gap: 12px; flex-wrap: wrap; }
+.cm-text { color: var(--text-secondary); line-height: 1.6; }
+
+@media (max-width: 720px) {
+  .ud-hero { flex-wrap: wrap; }
+  .ud-actions { width: 100%; }
+}
+</style>
+
+{{ template "admin_shell_close" . }}
+{{ end }}

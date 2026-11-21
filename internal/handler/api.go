@@ -225,7 +225,7 @@ func (h *Handler) APIArticles() gin.HandlerFunc {
 			}
 			result[i] = gin.H{
 				"id": a.ID, "slug": a.Slug, "title": a.Title, "summary": a.Summary,
-				"cover": a.Cover, "is_top": a.IsTop,
+				"cover": a.Cover, "is_top": a.IsTop, "is_recommended": a.IsRecommended,
 				"like_count": a.LikeCount, "comment_count": a.CommentCount, "view_count": a.ViewCount,
 				"liked": likedIDs[a.ID], "favorited": favIDs[a.ID],
 				"author": author, "tags": tags,
@@ -402,7 +402,7 @@ func (h *Handler) APITagArticles() gin.HandlerFunc {
 			}
 			result[i] = gin.H{
 				"id": a.ID, "slug": a.Slug, "title": a.Title, "summary": a.Summary,
-				"cover": a.Cover, "is_top": a.IsTop,
+				"cover": a.Cover, "is_top": a.IsTop, "is_recommended": a.IsRecommended,
 				"like_count": a.LikeCount, "comment_count": a.CommentCount, "view_count": a.ViewCount,
 				"liked": likedIDs[a.ID], "favorited": favIDs[a.ID],
 				"author": author,

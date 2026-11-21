@@ -116,40 +116,70 @@ func (h *Handler) AdminComments() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		articleID := c.Query("article_id")
 		userID := c.Query("user_id")
+		q := strings.TrimSpace(c.Query("q"))
+		status := c.Query("status")
+		sortBy := c.DefaultQuery("sort", "new")
+
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 		if page < 1 {
 			page = 1
 		}
 		const pageSize = 20
 
-		countDB := h.DB.Model(&model.Comment{})
-		if articleID != "" {
-			countDB = countDB.Where("article_id = ?", articleID)
+		// 统一构造筛选条件，count 与 list 共用
+		applyFilter := func(db *gorm.DB) *gorm.DB {
+			if articleID != "" {
+				db = db.Where("article_id = ?", articleID)
+			}
+			if userID != "" {
+				db = db.Where("user_id = ?", userID)
+			}
+			if q != "" {
+				db = db.Where("content LIKE ?", "%"+q+"%")
+			}
+			if status != "" {
+				db = db.Where("status = ?", status)
+			}
+			return db
 		}
-		if userID != "" {
-			countDB = countDB.Where("user_id = ?", userID)
-		}
-		var total int64
-		countDB.Count(&total)
 
-		listDB := h.DB.Preload("User").Preload("Article").Order("created_at DESC")
-		if articleID != "" {
-			listDB = listDB.Where("article_id = ?", articleID)
+		var total int64
+		applyFilter(h.DB.Model(&model.Comment{})).Count(&total)
+		page = clampPage(page, total, pageSize)
+
+		// 排序：默认最新在前，可选最旧/最多赞
+		order := "created_at DESC"
+		switch sortBy {
+		case "old":
+			order = "created_at ASC"
+		case "like":
+			order = "like_count DESC, created_at DESC"
 		}
-		if userID != "" {
-			listDB = listDB.Where("user_id = ?", userID)
-		}
+
 		var comments []model.Comment
-		listDB.Offset((page - 1) * pageSize).Limit(pageSize).Find(&comments)
+		applyFilter(h.DB.Preload("User").Preload("Article")).
+			Order(order).Offset((page - 1) * pageSize).Limit(pageSize).Find(&comments)
+
+		// 各状态计数，用于筛选标签上的数字
+		var cntNormal, cntPending int64
+		h.DB.Model(&model.Comment{}).Where("status = ?", model.CommentStatusNormal).Count(&cntNormal)
+		h.DB.Model(&model.Comment{}).Where("status <> ?", model.CommentStatusNormal).Count(&cntPending)
 
 		c.HTML(http.StatusOK, "admin_comments", h.adminView(c, gin.H{
-			"Title":    "评论管理",
-			"Comments": comments,
-			"Page":     page,
-			"PageSize": pageSize,
-			"Total":    total,
-			"HasNext":  int64(page*pageSize) < total,
-			"HasPrev":  page > 1,
+			"Title":      "评论管理",
+			"Comments":   comments,
+			"Page":       page,
+			"PageSize":   pageSize,
+			"Total":      total,
+			"HasNext":    int64(page*pageSize) < total,
+			"HasPrev":    page > 1,
+			"Q":          q,
+			"Status":     status,
+			"Sort":       sortBy,
+			"ArticleID":  articleID,
+			"UserID":     userID,
+			"CntNormal":  cntNormal,
+			"CntPending": cntPending,
 		}))
 	}
 }
@@ -164,42 +194,106 @@ func (h *Handler) AdminCommentDelete() gin.HandlerFunc {
 				UpdateColumn("comment_count", gorm.Expr("MAX(comment_count - 1, 0)"))
 		}
 		h.logOp(c, "comment", "delete", "comment", id, "删除评论")
-		c.Redirect(http.StatusFound, "/admin/comments")
+		c.Redirect(http.StatusFound, backURL(c, "/admin/comments"))
 	}
+}
+
+// AdminCommentBatch 批量操作评论（delete / approve）
+func (h *Handler) AdminCommentBatch() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ids := c.PostFormArray("ids")
+		action := c.PostForm("action")
+		if len(ids) == 0 {
+			c.Redirect(http.StatusFound, backURL(c, "/admin/comments"))
+			return
+		}
+		switch action {
+		case "delete":
+			// 逐个删，保证文章评论数同步递减
+			var comments []model.Comment
+			h.DB.Where("id IN ?", ids).Find(&comments)
+			for _, cm := range comments {
+				h.DB.Delete(&model.Comment{}, cm.ID)
+				h.DB.Model(&model.Article{}).Where("id = ?", cm.ArticleID).
+					UpdateColumn("comment_count", gorm.Expr("MAX(comment_count - 1, 0)"))
+			}
+			h.logOp(c, "comment", "batch_delete", "comment", strings.Join(ids, ","),
+				fmt.Sprintf("批量删除 %d 条评论", len(comments)))
+		case "approve":
+			h.DB.Model(&model.Comment{}).Where("id IN ?", ids).
+				Update("status", model.CommentStatusNormal)
+			h.logOp(c, "comment", "batch_approve", "comment", strings.Join(ids, ","),
+				fmt.Sprintf("批量通过 %d 条评论", len(ids)))
+		}
+		c.Redirect(http.StatusFound, backURL(c, "/admin/comments"))
+	}
+}
+
+// AdminCommentApprove 单条通过审核
+func (h *Handler) AdminCommentApprove() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.Param("id")
+		h.DB.Model(&model.Comment{}).Where("id = ?", id).
+			Update("status", model.CommentStatusNormal)
+		h.logOp(c, "comment", "approve", "comment", id, "通过评论审核")
+		c.Redirect(http.StatusFound, backURL(c, "/admin/comments"))
+	}
+}
+
+// backURL 从表单的 _back 字段取返回地址，缺省用 def。
+// 这样在筛选/翻页状态下操作后能回到原来的列表位置。
+func backURL(c *gin.Context, def string) string {
+	if b := c.PostForm("_back"); b != "" && strings.HasPrefix(b, "/admin/") {
+		return b
+	}
+	return def
 }
 
 // AdminMessages 留言管理列表
 func (h *Handler) AdminMessages() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		status := c.Query("status")
+		q := strings.TrimSpace(c.Query("q"))
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 		if page < 1 {
 			page = 1
 		}
 		const pageSize = 20
 
-		countDB := h.DB.Model(&model.Message{})
-		listDB := h.DB.Preload("User").Order("created_at DESC")
-		if status != "" {
-			countDB = countDB.Where("status = ?", status)
-			listDB = listDB.Where("status = ?", status)
+		applyFilter := func(db *gorm.DB) *gorm.DB {
+			if status != "" {
+				db = db.Where("status = ?", status)
+			}
+			if q != "" {
+				db = db.Where("content LIKE ? OR nickname LIKE ?", "%"+q+"%", "%"+q+"%")
+			}
+			return db
 		}
+
 		var total int64
-		countDB.Count(&total)
+		applyFilter(h.DB.Model(&model.Message{})).Count(&total)
 		page = clampPage(page, total, pageSize)
 
 		var messages []model.Message
-		listDB.Offset((page - 1) * pageSize).Limit(pageSize).Find(&messages)
+		applyFilter(h.DB.Preload("User")).Order("created_at DESC").
+			Offset((page - 1) * pageSize).Limit(pageSize).Find(&messages)
+
+		var cntNormal, cntHidden int64
+		h.DB.Model(&model.Message{}).Where("status = ?", model.CommentStatusNormal).Count(&cntNormal)
+		h.DB.Model(&model.Message{}).Where("status <> ?", model.CommentStatusNormal).Count(&cntHidden)
 
 		c.HTML(http.StatusOK, "admin_messages", h.adminView(c, gin.H{
-			"Title":    "留言管理",
-			"Messages": messages,
-			"Page":     page,
-			"PageSize": pageSize,
-			"Total":    total,
-			"HasNext":  int64(page*pageSize) < total,
-			"HasPrev":  page > 1,
-			"Status":   status,
+			"Title":     "留言管理",
+			"Messages":  messages,
+			"Page":      page,
+			"PageSize":  pageSize,
+			"Total":     total,
+			"HasNext":   int64(page*pageSize) < total,
+			"HasPrev":   page > 1,
+			"Status":    status,
+			"Q":         q,
+			"CntNormal": cntNormal,
+			"CntHidden": cntHidden,
 		}))
 	}
 }
@@ -213,7 +307,36 @@ func (h *Handler) AdminMessageDelete() gin.HandlerFunc {
 			h.DB.Delete(&msg)
 		}
 		h.logOp(c, "message", "delete", "message", id, "删除留言")
-		c.Redirect(http.StatusFound, "/admin/messages")
+		c.Redirect(http.StatusFound, backURL(c, "/admin/messages"))
+	}
+}
+
+// AdminMessageBatch 批量删除/隐藏留言
+func (h *Handler) AdminMessageBatch() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ids := c.PostFormArray("ids")
+		action := c.PostForm("action")
+		if len(ids) == 0 {
+			c.Redirect(http.StatusFound, backURL(c, "/admin/messages"))
+			return
+		}
+		switch action {
+		case "delete":
+			h.DB.Where("id IN ?", ids).Delete(&model.Message{})
+			h.logOp(c, "message", "batch_delete", "message", strings.Join(ids, ","),
+				fmt.Sprintf("批量删除 %d 条留言", len(ids)))
+		case "hide":
+			h.DB.Model(&model.Message{}).Where("id IN ?", ids).
+				Update("status", model.CommentStatusHidden)
+			h.logOp(c, "message", "batch_hide", "message", strings.Join(ids, ","),
+				fmt.Sprintf("批量隐藏 %d 条留言", len(ids)))
+		case "show":
+			h.DB.Model(&model.Message{}).Where("id IN ?", ids).
+				Update("status", model.CommentStatusNormal)
+			h.logOp(c, "message", "batch_show", "message", strings.Join(ids, ","),
+				fmt.Sprintf("批量恢复 %d 条留言", len(ids)))
+		}
+		c.Redirect(http.StatusFound, backURL(c, "/admin/messages"))
 	}
 }
 
@@ -475,6 +598,8 @@ func (h *Handler) AdminSiteUpdate() gin.HandlerFunc {
 		site.CustomWallpaper = c.PostForm("custom_wallpaper")
 		site.EnableWallpaper = c.PostForm("enable_wallpaper") == "on"
 		site.DefaultCover = c.PostForm("default_cover")
+		site.DefaultBgColor = strings.TrimSpace(c.PostForm("default_bg_color"))
+		site.DefaultPrimaryColor = strings.TrimSpace(c.PostForm("default_primary_color"))
 		site.ICPInfo = c.PostForm("icp_info")
 		site.SecurityRecordInfo = c.PostForm("security_record_info")
 	site.GitHubURL = c.PostForm("github_url")
@@ -576,6 +701,8 @@ func (h *Handler) adminView(c *gin.Context, data gin.H) gin.H {
 	}
 	data["Site"] = h.loadSite()
 	data["CurrentUser"] = middleware.CurrentUser(c)
+	// 后台列表页需要它做「操作后回到原筛选位置」的返回地址
+	data["RequestURI"] = c.Request.RequestURI
 	return data
 }
 

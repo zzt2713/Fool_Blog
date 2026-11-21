@@ -1,0 +1,45 @@
+{{ define "admin_visitors" }}
+{{ template "admin_head" . }}
+{{ template "admin_shell_open" . }}
+
+<div class="stat-grid">
+  <div class="stat-card"><div class="label">记录总数</div><div class="num">{{ .Total }}</div></div>
+  <div class="stat-card"><div class="label">累计独立 IP</div><div class="num">{{ .UniqIPs }}</div></div>
+  <div class="stat-card"><div class="label">今日访客</div><div class="num">{{ .TodayCount }}</div></div>
+</div>
+
+
+
+<div class="toolbar">
+  <form method="get" class="inline-form" style="gap:8px">
+    <input name="date" value="{{ .Date }}" placeholder="日期 YYYY-MM-DD" style="width:150px">
+    <input name="ip" value="{{ .IP }}" placeholder="搜索 IP" style="width:150px">
+    <button class="btn"><i class="fa fa-search"></i> 筛选</button>
+    {{ if or .Date .IP }}<a class="btn" href="/admin/visitors"><i class="fa fa-times"></i> 清空</a>{{ end }}
+  </form>
+</div>
+
+<table class="data-table">
+  <thead><tr><th>ID</th><th>日期</th><th>IP 地址</th><th>首次访问时间</th></tr></thead>
+  <tbody>
+  {{ range .Logs }}
+    <tr>
+      <td class="muted">#{{ .ID }}</td>
+      <td>{{ .Date }}</td>
+      <td><code style="font-size:12px;background:var(--border-secondary);padding:2px 7px;border-radius:5px">{{ .IP }}</code></td>
+      <td class="muted">{{ formatTime .CreatedAt }}</td>
+    </tr>
+  {{ else }}
+    <tr><td colspan="4" class="empty-state">暂无访客记录</td></tr>
+  {{ end }}
+  </tbody>
+</table>
+
+{{ template "pagination" . }}
+
+
+
+
+
+{{ template "admin_shell_close" . }}
+{{ end }}

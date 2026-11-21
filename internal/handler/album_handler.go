@@ -44,6 +44,9 @@ const (
 // 同时解码的图片数量上限：服务器 2 核、内存不宽裕，并发太高会顶到 OOM
 var albumThumbSem = make(chan struct{}, 2)
 
+// startTime 进程启动时间，用于后台展示运行时长。
+var startTime = time.Now()
+
 // 首次访问相册时后台把整目录缩略图预热一遍，避免首屏 85 张图同时解码
 var albumWarmOnce sync.Once
 
@@ -78,7 +81,7 @@ func (h *Handler) Album() gin.HandlerFunc {
 		for _, y := range years {
 			monthCount += len(y.Months)
 		}
-		c.HTML(http.StatusOK, "album_new", h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, "album", h.viewData(c, gin.H{
 			"Title":      "相册",
 			"Years":      years,
 			"Total":      total,

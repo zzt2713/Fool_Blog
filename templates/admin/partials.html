@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" href="/static/favicon.png">
 <link rel="stylesheet" href="/static/fa/css/font-awesome.min.css?v=4.7.0">
 <link rel="stylesheet" href="/static/admin.css?v=27">
-<link rel="stylesheet" href="/static/admin-ui-reset.css?v=9">
+<link rel="stylesheet" href="/static/admin-ui-reset.css?v=20">
 <script>
 (function(){
   var d=localStorage.getItem('darkMode');
@@ -41,32 +41,181 @@ function showToast(msg, type) {
 
 {{ define "admin_shell_open" }}
 <div class="admin-shell">
+  {{/* 微信风格窄导轨：分类切换（点击高亮 + 过滤侧栏） */}}
+  <aside class="admin-rail">
+    <a class="rail-avatar" href="/admin" title="{{ .Site.SiteName }}"><img src="/static/favicon.png" alt=""></a>
+    <button type="button" class="rail-btn on" data-cat="home" title="概览"><i class="fa fa-home"></i></button>
+    <button type="button" class="rail-btn" data-cat="content" title="内容"><i class="fa fa-file-text-o"></i></button>
+    <button type="button" class="rail-btn" data-cat="social" title="互动"><i class="fa fa-comments-o"></i></button>
+    <button type="button" class="rail-btn" data-cat="people" title="用户"><i class="fa fa-users"></i></button>
+    <button type="button" class="rail-btn" data-cat="system" title="系统"><i class="fa fa-cog"></i></button>
+    <div class="rail-grow"></div>
+    <a class="rail-btn" href="/" title="返回前台"><i class="fa fa-external-link"></i></a>
+  </aside>
+
   <aside class="admin-sidebar">
-    <div class="logo">
-      <img src="/static/favicon.png" alt="">
-      <span>{{ .Site.SiteName }}</span>
+    {{/* 搜索栏 + 新建按钮（微信会话列表顶部） */}}
+    <div class="side-hd">
+      <div class="side-search">
+        <i class="fa fa-search"></i>
+        <input type="text" id="sideSearch" placeholder="搜索功能" autocomplete="off" spellcheck="false">
+        <button type="button" class="side-search-clear" id="sideSearchClear" title="清空"><i class="fa fa-times-circle"></i></button>
+      </div>
+      <button type="button" class="side-plus" title="新建内容" onclick="location.href='/admin/articles/new'"><i class="fa fa-plus"></i></button>
     </div>
-    <nav>
-      <a href="/admin"><i class="fa fa-dashboard"></i> 仪表盘</a>
-      <a href="/admin/articles"><i class="fa fa-file-text-o"></i> 文章</a>
-      <a href="/admin/tags"><i class="fa fa-tags"></i> 标签</a>
-      <a href="/admin/comments"><i class="fa fa-comments-o"></i> 评论</a>
-      <a href="/admin/messages"><i class="fa fa-commenting-o"></i> 留言</a>
-<a href="/admin/reports"><i class="fa fa-exclamation-triangle"></i> 举报</a>
-      <a href="/admin/users"><i class="fa fa-users"></i> 用户</a>
-      <a href="/admin/levels"><i class="fa fa-star-o"></i> 等级</a>
-      <a href="/admin/subscriptions"><i class="fa fa-bell-o"></i> 订阅</a>
-      <a href="/admin/site"><i class="fa fa-cog"></i> 站点</a>
-      <a href="/admin/logs"><i class="fa fa-history"></i> 日志</a>
-      <div class="divider"></div>
-      <a href="/"><i class="fa fa-external-link"></i> 返回前台</a>
+
+    {{/* 会话卡片列表：只显示当前分类 */}}
+    <nav class="conv-list">
+      <!-- 概览 -->
+      <div class="conv-group on" data-cat="home">
+        <a class="conv" href="/admin" data-key="dash" data-kw="首页 主页 面板 概览 统计 数据 dashboard">
+          <span class="conv-ic g"><i class="fa fa-dashboard"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">仪表盘</span><span class="conv-tm">概览</span></span>
+            <span class="conv-pv">站点数据一览</span>
+          </span>
+        </a>
+        <a class="conv" href="/admin/stats" data-key="stats" data-kw="趋势 图表 阅读 排行 标签 分布 数据分析">
+          <span class="conv-ic b"><i class="fa fa-area-chart"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">数据统计</span><span class="conv-tm">趋势</span></span>
+            <span class="conv-pv">访客 / 阅读 / 标签分布</span>
+          </span>
+        </a>
+        <a class="conv" href="/admin/visitors" data-key="visitors" data-kw="ip 日志 访问 明细 visitor">
+          <span class="conv-ic g"><i class="fa fa-map-marker"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">访客日志</span><span class="conv-tm">明细</span></span>
+            <span class="conv-pv">每日 IP 去重记录</span>
+          </span>
+        </a>
+      </div>
+
+      <!-- 内容 -->
+      <div class="conv-group" data-cat="content">
+        <a class="conv" href="/admin/articles" data-key="articles" data-kw="文章 发布 编辑 草稿 回收站 删除 新建">
+          <span class="conv-ic b"><i class="fa fa-file-text-o"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">文章</span><span class="conv-tm">管理</span></span>
+            <span class="conv-pv">发布 / 编辑 / 回收站</span>
+          </span>
+        </a>
+        <a class="conv" href="/admin/tags" data-key="tags" data-kw="标签 分类 tag">
+          <span class="conv-ic g"><i class="fa fa-tags"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">标签</span><span class="conv-tm">分类</span></span>
+            <span class="conv-pv">文章标签维护</span>
+          </span>
+        </a>
+        <a class="conv" href="/admin/album" data-key="album" data-kw="相册 图片 照片 图库">
+          <span class="conv-ic p"><i class="fa fa-picture-o"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">相册</span><span class="conv-tm">图片</span></span>
+            <span class="conv-pv">文章配图管理</span>
+          </span>
+        </a>
+      </div>
+
+      <!-- 互动 -->
+      <div class="conv-group" data-cat="social">
+        <a class="conv" href="/admin/comments" data-key="comments" data-kw="评论 审核 回复 comment">
+          <span class="conv-ic o"><i class="fa fa-comments-o"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">评论</span><span class="conv-tm">互动</span></span>
+            <span class="conv-pv">审核 / 删除评论</span>
+          </span>
+        </a>
+        <a class="conv" href="/admin/messages" data-key="messages" data-kw="留言 消息 留言板">
+          <span class="conv-ic b"><i class="fa fa-commenting-o"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">留言</span><span class="conv-tm">互动</span></span>
+            <span class="conv-pv">留言板消息</span>
+          </span>
+        </a>
+        <a class="conv" href="/admin/reports" data-key="reports" data-kw="举报 投诉 违规">
+          <span class="conv-ic r"><i class="fa fa-exclamation-triangle"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">举报</span><span class="conv-tm">处理</span></span>
+            <span class="conv-pv">用户举报记录</span>
+          </span>
+        </a>
+      </div>
+
+      <!-- 用户 -->
+      <div class="conv-group" data-cat="people">
+        <a class="conv" href="/admin/users" data-key="users" data-kw="用户 账号 会员 封禁">
+          <span class="conv-ic p"><i class="fa fa-users"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">用户</span><span class="conv-tm">账号</span></span>
+            <span class="conv-pv">注册用户管理</span>
+          </span>
+        </a>
+        <a class="conv" href="/admin/levels" data-key="levels" data-kw="等级 经验 等级配置 exp">
+          <span class="conv-ic o"><i class="fa fa-star-o"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">等级</span><span class="conv-tm">配置</span></span>
+            <span class="conv-pv">经验与等级规则</span>
+          </span>
+        </a>
+        <a class="conv" href="/admin/subscriptions" data-key="subscriptions" data-kw="订阅 推送 邮件 通知">
+          <span class="conv-ic g"><i class="fa fa-bell-o"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">订阅</span><span class="conv-tm">推送</span></span>
+            <span class="conv-pv">文章订阅者列表</span>
+          </span>
+        </a>
+      </div>
+
+      <!-- 系统 -->
+      <div class="conv-group" data-cat="system">
+        <a class="conv" href="/admin/site" data-key="site" data-kw="站点 设置 配置 改名 备案 icp 外观 颜色 主题 logo 名称">
+          <span class="conv-ic k"><i class="fa fa-cog"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">站点设置</span><span class="conv-tm">配置</span></span>
+            <span class="conv-pv">名称 / 备案 / 外观</span>
+          </span>
+        </a>
+        <a class="conv" href="/admin/logs" data-key="logs" data-kw="日志 操作 记录 历史">
+          <span class="conv-ic k"><i class="fa fa-history"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">日志</span><span class="conv-tm">记录</span></span>
+            <span class="conv-pv">操作与经验流水</span>
+          </span>
+        </a>
+        <a class="conv" href="/admin/monitor" data-key="monitor" data-kw="监控 性能 cpu 内存 负载 健康 服务状态">
+          <span class="conv-ic r"><i class="fa fa-heartbeat"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">系统监控</span><span class="conv-tm">实时</span></span>
+            <span class="conv-pv">CPU / 内存 / 服务健康</span>
+          </span>
+        </a>
+        <a class="conv" href="/admin/system" data-key="system" data-kw="系统 磁盘 内存 存储 状态 运行">
+          <span class="conv-ic k"><i class="fa fa-server"></i></span>
+          <span class="conv-bd">
+            <span class="conv-l1"><span class="conv-nm">系统信息</span><span class="conv-tm">状态</span></span>
+            <span class="conv-pv">磁盘 / 内存 / 运行时长</span>
+          </span>
+        </a>
+      </div>
     </nav>
   </aside>
   <section class="admin-main">
     <header class="admin-topbar">
       <h1>{{ .Title }}</h1>
       <div class="topbar-right">
-        <button class="icon-btn" id="darkToggle" title="切换暗黑模式"><i class="fa fa-moon-o"></i></button>
+        {{/* 明/暗模式分段开关（与前台一致：radio + 滑块，靠 :checked ~ 位移） */}}
+        <fieldset class="mode-field" aria-label="明暗模式">
+          <input type="radio" name="adminThemeMode" id="adminModeLight" class="mode-input" checked aria-label="明亮模式">
+          <input type="radio" name="adminThemeMode" id="adminModeDark" class="mode-input" aria-label="暗黑模式">
+          <div class="mode-switch">
+            <div class="mode-content">
+              <label for="adminModeLight" class="mode-opt" title="明亮"><i class="fa fa-sun-o" aria-hidden="true"></i></label>
+              <label for="adminModeDark" class="mode-opt" title="暗黑"><i class="fa fa-moon-o" aria-hidden="true"></i></label>
+            </div>
+            <div class="mode-slider" aria-hidden="true"></div>
+          </div>
+        </fieldset>
+        <script>if(document.documentElement.classList.contains('dark'))document.getElementById('adminModeDark').checked=true;</script>
         {{ if .CurrentUser }}
         <a href="/me" class="topbar-user">
           <span class="avatar">
@@ -87,5 +236,5 @@ function showToast(msg, type) {
   </section>
 </div>
 <button class="sidebar-toggle" id="sidebarToggle"><i class="fa fa-bars"></i></button>
-<script src="/static/admin.js?v=7"></script>
+<script src="/static/admin.js?v=14"></script>
 {{ end }}

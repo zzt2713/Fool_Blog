@@ -99,6 +99,23 @@ html.dark .badge-new { background: #f87171; box-shadow: 0 1px 4px rgba(248,113,1
 .hero-feat .badge-new { margin-left: 6px; padding: 0 5px; font-size: 9.5px; }
 /* 文章详情页标题：标题很大，角标对齐到 baseline 上方更协调 */
 .art-title .badge-new { margin-left: 10px; padding: 2px 8px; font-size: 12px; vertical-align: .35em; }
+
+/* ---------- 推荐标记：后台人工标记的精选文章 ---------- */
+.badge-rec {
+  display: inline-flex; align-items: center;
+  margin-left: 7px; padding: 1px 8px;
+  border-radius: 5px;
+  font-size: 10.5px; font-weight: 800; letter-spacing: .07em;
+  line-height: 1.5; vertical-align: middle;
+  color: #ed9f03;
+  background: rgba(237, 159, 3, .1);
+  border: 1px solid rgba(237, 159, 3, .45);
+}
+html.dark .badge-rec {
+  color: #f0ac1f;
+  background: rgba(240, 172, 31, .13);
+  border-color: rgba(240, 172, 31, .4);
+}
 /* 注册按钮：与「登录」同为普通导航链接样式，仅保留加粗以作区分 */
 .nav-links > a.btn-mini {
   background: transparent; border: none; box-shadow: none;
@@ -470,14 +487,6 @@ html.dark .np-alert { background: rgba(239, 68, 68, .16); color: #fca5a5; }
 .np-eye svg { width: 18px; height: 18px; }
 .np-field .np-input-wrap { position: relative; }
 .np-field .np-input-wrap input { padding-right: 42px; }
-.np-qq {
-  display: flex; align-items: center; justify-content: center; gap: 9px;
-  width: 100%; padding: 11px; border-radius: 10px;
-  border: 1px solid var(--input-border); background: var(--input-bg);
-  color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none;
-  transition: border-color .18s ease, color .18s ease;
-}
-.np-qq:hover { border-color: var(--primary); color: var(--primary); text-decoration: none; }
 
 /* ---------- 留言板 ---------- */
 .np-msg { padding: 18px 24px; border-bottom: 1px solid var(--border); }

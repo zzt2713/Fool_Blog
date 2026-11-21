@@ -1,14 +1,20 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"html/template"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -68,8 +74,17 @@ func main() {
 
 	// Session
 	store := cookie.NewStore([]byte(cfg.Security.SessionKey))
-	store.Options(sessions.Options{Path: "/", MaxAge: 7 * 24 * 3600, HttpOnly: true})
+	store.Options(sessions.Options{
+		Path:     "/",
+		MaxAge:   7 * 24 * 3600,
+		HttpOnly: true,
+		Secure:   cfg.CookieSecure(),
+		SameSite: http.SameSiteLaxMode,
+	})
 	r.Use(sessions.Sessions("foolblog", store))
+	// CSRF 防护：与 Cookie 的 SameSite=Lax 互补，校验跨站写请求的来源。
+	// 白名单由配置的站点域名推导，避免硬编码。
+	r.Use(middleware.CSRFGuard(csrfAllowedHosts(cfg)))
 	r.Use(middleware.LoadCurrentUser(db))
 	r.Use(middleware.TrackVisitor(db))
 
@@ -77,20 +92,14 @@ func main() {
 		"safehtml":   func(s string) template.HTML { return template.HTML(s) },
 		"safeurl":    func(s string) template.URL { return template.URL(s) },
 		"hasPrefix":  func(s, prefix string) bool { return strings.HasPrefix(s, prefix) },
-		// navCtx 为导航模板注入链接后缀："" 走旧版页面，"_new" 走新版页面。
-		// 保留原页面上下文，使 nav-body 仍可取到 .Site / .CurrentUser 等字段。
-		"navCtx": func(data any, suffix string) map[string]any {
-			out := map[string]any{"Suffix": suffix}
-			if m, ok := data.(map[string]any); ok {
-				for k, v := range m {
-					out[k] = v
-				}
-			} else if h, ok := data.(gin.H); ok {
-				for k, v := range h {
-					out[k] = v
-				}
+		// thumbURL 把封面地址转成缩略图地址（同目录同名 + _thumb.webp）。
+		// 非 /uploads 开头的（外链、默认封面）原样返回，避免拼出不存在的路径。
+		"thumbURL": func(s string) string {
+			if !strings.HasPrefix(s, "/uploads/") {
+				return s
 			}
-			return out
+			base := strings.TrimSuffix(s, filepath.Ext(s))
+			return base + "_thumb.webp"
 		},
 		"formatTime": func(t time.Time) string { return t.Format("2006-01-02 15:04") },
 		"formatInputTime": func(t *time.Time) string {
@@ -100,6 +109,44 @@ func main() {
 			return t.Format("2006-01-02T15:04")
 		},
 		"formatDateOnly": func(t time.Time) string { return t.Format("01-02") },
+		// formatSize 把字节数转成人读的大小（1.2 MB / 340 KB）
+		"formatSize": func(v any) string {
+			// 接受任意整数类型：模板里 uint64（MemTotal 等）和 int64 都会传进来
+			var n int64
+			switch x := v.(type) {
+			case int64:
+				n = x
+			case int:
+				n = int64(x)
+			case uint64:
+				n = int64(x)
+			case uint:
+				n = int64(x)
+			default:
+				return "-"
+			}
+			const unit = 1024
+			if n < unit {
+				return fmt.Sprintf("%d B", n)
+			}
+			div, exp := int64(unit), 0
+			for v := n / unit; v >= unit; v /= unit {
+				div *= unit
+				exp++
+			}
+			return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGT"[exp])
+		},
+		// percent 算 a 占 b 的百分比（整数，用于宽度样式）
+		"percent": func(a, b int64) int {
+			if b <= 0 {
+				return 0
+			}
+			p := int(float64(a) / float64(b) * 100)
+			if p > 100 {
+				p = 100
+			}
+			return p
+		},
 		// isNew 判断文章是否为「最近 N 天内发布」，供模板展示 NEW 角标。
 		// 以 PublishedAt 为准（草稿写多久都不影响）；未发布/时间为空时返回 false。
 		"isNew": func(t *time.Time) bool {
@@ -350,12 +397,14 @@ func main() {
 
 	// 前台
 	r.GET("/", h.Index())
-	r.GET("/home", h.HomeV2())
+	r.GET("/home", func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, "/") })
+	r.GET("/new_home", func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, "/") })
 	r.GET("/article/:slug", h.ArticleDetail())
 	r.GET("/search", h.Search())
 	r.GET("/tags", h.TagList())
 	r.GET("/tag/:id", h.TagDetail())
 	r.GET("/archive", h.Archive())
+	r.GET("/posts", h.Posts())
 	r.GET("/album", h.Album())
 	r.GET("/album_thumb/:key", h.AlbumThumb())
 	r.GET("/rss", h.RSS())
@@ -367,22 +416,6 @@ func main() {
 	r.GET("/user/:id", h.UserProfile())
 	r.GET("/user/:id/contributions", h.ContributionCalendar())
 	r.POST("/guestbook", middleware.AuthRequired(), h.Guestbook())
-
-	// 新版页面（与旧版并存：同 handler，按路由后缀渲染 *_new 模板）
-	r.GET("/archive_new", h.Archive())
-	r.GET("/album_new", h.Album())
-	r.GET("/tags_new", h.TagList())
-	r.GET("/tag_new/:id", h.TagDetail())
-	r.GET("/search_new", h.Search())
-	r.GET("/about_new", h.About())
-	r.GET("/guestbook_new", h.Guestbook())
-	r.POST("/guestbook_new", middleware.AuthRequired(), h.Guestbook())
-	r.GET("/user_new/:id", h.UserProfile())
-	r.GET("/user_new/:id/contributions", h.ContributionCalendar())
-	r.GET("/article_new/:slug", h.ArticleDetail())
-	r.GET("/me_new", h.ProfilePage())
-	r.POST("/me_new", h.ProfileUpdate())
-	r.GET("/me/notifications_new", h.NotificationsPage())
 	r.POST("/article/:id/like", h.LikeArticle())
 	r.POST("/article/:id/favorite", middleware.AuthRequired(), h.FavoriteArticle())
 	r.POST("/article/:id/comment", middleware.AuthRequired(), h.PostComment())
@@ -401,20 +434,12 @@ func main() {
 	r.POST("/register", h.RegisterSubmit())
 	r.POST("/register/send-code", h.SendVerifyCode())
 	r.POST("/logout", h.Logout())
-	r.GET("/login_new", h.LoginPage())
-	r.POST("/login_new", middleware.LoginRateLimit(), h.LoginSubmit())
-	r.GET("/register_new", h.RegisterPage())
-	r.POST("/register_new", h.RegisterSubmit())
 
 	// 忘记密码
 	r.GET("/forgot", h.ForgotPage())
 	r.POST("/forgot", h.ForgotSubmit())
-	r.GET("/forgot_new", h.ForgotPage())
-	r.POST("/forgot_new", h.ForgotSubmit())
 	r.GET("/reset", h.ResetPage())
 	r.POST("/reset", h.ResetSubmit())
-	r.GET("/reset_new", h.ResetPage())
-	r.POST("/reset_new", h.ResetSubmit())
 
 	// QQ OAuth
 	r.GET("/auth/qq", h.QQLogin())
@@ -462,9 +487,12 @@ func main() {
 
 		admin.GET("/comments", h.AdminComments())
 		admin.POST("/comments/:id/delete", h.AdminCommentDelete())
+		admin.POST("/comments/:id/approve", h.AdminCommentApprove())
+		admin.POST("/comments/batch", h.AdminCommentBatch())
 
 		admin.GET("/messages", h.AdminMessages())
 		admin.POST("/messages/:id/delete", h.AdminMessageDelete())
+		admin.POST("/messages/batch", h.AdminMessageBatch())
 
 		admin.GET("/subscriptions", h.AdminSubscriptions())
 		admin.POST("/subscriptions/:id/delete", h.AdminSubscriptionDelete())
@@ -479,11 +507,20 @@ func main() {
 		admin.POST("/users/:id/reset-password", h.AdminResetPassword())
 		admin.POST("/users/:id/grant-exp", h.AdminGrantExp())
 		admin.POST("/users/:id/notify", h.AdminNotifyUser())
+		admin.GET("/users/:id", h.AdminUserDetail())
 
 		admin.GET("/site", h.AdminSite())
 		admin.POST("/site", h.AdminSiteUpdate())
 
 		admin.GET("/logs", h.AdminLogs())
+
+		// 相册 / 数据统计 / 系统信息
+		admin.GET("/album", h.AdminAlbum())
+		admin.POST("/album/delete", h.AdminAlbumDelete())
+		admin.GET("/stats", h.AdminStats())
+		admin.GET("/visitors", h.AdminVisitors())
+		admin.GET("/system", h.AdminSystem())
+		admin.GET("/monitor", h.AdminMonitor())
 
 		admin.GET("/levels", h.AdminLevels())
 		admin.POST("/levels", h.AdminLevels())
@@ -536,7 +573,9 @@ func main() {
 	go func() {
 		for {
 			time.Sleep(10 * time.Minute)
-			db.Exec("UPDATE articles SET is_top = 0 WHERE is_top = 1 AND pin_expire_at IS NOT NULL AND pin_expire_at < ?", time.Now())
+			if err := db.Exec("UPDATE articles SET is_top = 0 WHERE is_top = 1 AND pin_expire_at IS NOT NULL AND pin_expire_at < ?", time.Now()).Error; err != nil {
+				log.Printf("[定时任务] 取消过期置顶失败: %v", err)
+			}
 		}
 	}()
 
@@ -545,15 +584,21 @@ func main() {
 		for {
 			time.Sleep(1 * time.Minute)
 			var due []model.Article
-			db.Where("status = ? AND publish_at IS NOT NULL AND publish_at <= ?", model.ArticleStatusDraft, time.Now()).Find(&due)
+			if err := db.Where("status = ? AND publish_at IS NOT NULL AND publish_at <= ?", model.ArticleStatusDraft, time.Now()).Find(&due).Error; err != nil {
+				log.Printf("[定时任务] 查询待发布文章失败: %v", err)
+				continue
+			}
 			for i := range due {
 				now := time.Now()
-				db.Model(&due[i]).Updates(map[string]any{
+				if err := db.Model(&due[i]).Updates(map[string]any{
 					"status":       model.ArticleStatusPublished,
 					"published_at": now,
 					"publish_at":   nil,
 					"display_time": now,
-				})
+				}).Error; err != nil {
+					log.Printf("[定时任务] 发布文章 id=%d 失败: %v", due[i].ID, err)
+					continue
+				}
 				go h.PublishHooks(&due[i])
 			}
 		}
@@ -564,15 +609,25 @@ func main() {
 		purgeTrash := func() {
 			deadline := time.Now().AddDate(0, 0, -30)
 			trashCond := "deleted_at IS NOT NULL AND deleted_at < ?"
-			db.Exec("DELETE FROM article_tags WHERE article_id IN (SELECT id FROM articles WHERE "+trashCond+")", deadline)
-			db.Exec("DELETE FROM article_likes WHERE article_id IN (SELECT id FROM articles WHERE "+trashCond+")", deadline)
-			db.Exec("DELETE FROM favorites WHERE article_id IN (SELECT id FROM articles WHERE "+trashCond+")", deadline)
-			db.Exec("DELETE FROM read_records WHERE article_id IN (SELECT id FROM articles WHERE "+trashCond+")", deadline)
-			db.Exec("DELETE FROM notifications WHERE article_id IN (SELECT id FROM articles WHERE "+trashCond+")", deadline)
-			db.Exec("DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE article_id IN (SELECT id FROM articles WHERE "+trashCond+"))", deadline)
-			db.Exec("DELETE FROM comment_reports WHERE comment_id IN (SELECT id FROM comments WHERE article_id IN (SELECT id FROM articles WHERE "+trashCond+"))", deadline)
-			db.Exec("DELETE FROM comments WHERE article_id IN (SELECT id FROM articles WHERE "+trashCond+")", deadline)
-			db.Exec("DELETE FROM articles WHERE "+trashCond, deadline)
+			stmts := []struct {
+				name string
+				sql  string
+			}{
+				{"article_tags", "DELETE FROM article_tags WHERE article_id IN (SELECT id FROM articles WHERE " + trashCond + ")"},
+				{"article_likes", "DELETE FROM article_likes WHERE article_id IN (SELECT id FROM articles WHERE " + trashCond + ")"},
+				{"favorites", "DELETE FROM favorites WHERE article_id IN (SELECT id FROM articles WHERE " + trashCond + ")"},
+				{"read_records", "DELETE FROM read_records WHERE article_id IN (SELECT id FROM articles WHERE " + trashCond + ")"},
+				{"notifications", "DELETE FROM notifications WHERE article_id IN (SELECT id FROM articles WHERE " + trashCond + ")"},
+				{"comment_likes", "DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM comments WHERE article_id IN (SELECT id FROM articles WHERE " + trashCond + "))"},
+				{"comment_reports", "DELETE FROM comment_reports WHERE comment_id IN (SELECT id FROM comments WHERE article_id IN (SELECT id FROM articles WHERE " + trashCond + "))"},
+				{"comments", "DELETE FROM comments WHERE article_id IN (SELECT id FROM articles WHERE " + trashCond + ")"},
+				{"articles", "DELETE FROM articles WHERE " + trashCond},
+			}
+			for _, s := range stmts {
+				if err := db.Exec(s.sql, deadline).Error; err != nil {
+					log.Printf("[定时任务] 清理回收站 %s 失败: %v", s.name, err)
+				}
+			}
 		}
 		for {
 			purgeTrash()
@@ -584,8 +639,12 @@ func main() {
 	go func() {
 		archiveLogs := func() {
 			now := time.Now()
-			db.Exec("DELETE FROM operation_logs WHERE created_at < ?", now.AddDate(0, 0, -90))
-			db.Exec("DELETE FROM exp_logs WHERE created_at < ?", now.AddDate(0, 0, -730))
+			if err := db.Exec("DELETE FROM operation_logs WHERE created_at < ?", now.AddDate(0, 0, -90)).Error; err != nil {
+				log.Printf("[定时任务] 归档操作日志失败: %v", err)
+			}
+			if err := db.Exec("DELETE FROM exp_logs WHERE created_at < ?", now.AddDate(0, 0, -730)).Error; err != nil {
+				log.Printf("[定时任务] 归档经验流水失败: %v", err)
+			}
 		}
 		for {
 			archiveLogs()
@@ -593,11 +652,52 @@ func main() {
 		}
 	}()
 
-	log.Printf("[Fool Blog] 监听 %s", cfg.App.Addr)
-	if err := http.ListenAndServe(cfg.App.Addr, headAsGet{h: r}); err != nil {
-		log.Fatalf("服务启动失败: %v", err)
+	srv := &http.Server{Addr: cfg.App.Addr, Handler: headAsGet{h: r}}
+
+	// 优雅关闭：收到 SIGTERM/SIGINT 后停止接收新请求，
+	// 给正在处理的请求最多 20 秒完成，避免重启时砍断上传/AI 调用等长请求。
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		log.Printf("[Fool Blog] 监听 %s", cfg.App.Addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("服务启动失败: %v", err)
+		}
+	}()
+
+	<-ctx.Done()
+	log.Println("[Fool Blog] 收到退出信号，正在关闭…")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("[Fool Blog] 关闭超时: %v", err)
+	} else {
+		log.Println("[Fool Blog] 已安全退出")
 	}
 	_ = db
+}
+
+// csrfAllowedHosts 从配置的站点域名推导 CSRF 白名单。
+// 除了主域名本身，还允许带 www 前缀的形式，避免 www 与裸域互相跳转时被拦。
+func csrfAllowedHosts(cfg *config.Config) []string {
+	domain := strings.TrimSpace(cfg.App.Domain)
+	if domain == "" {
+		return nil
+	}
+	if !strings.Contains(domain, "://") {
+		domain = "https://" + domain
+	}
+	u, err := url.Parse(domain)
+	if err != nil || u.Hostname() == "" {
+		return nil
+	}
+	host := strings.ToLower(u.Hostname())
+	hosts := []string{host}
+	if !strings.HasPrefix(host, "www.") {
+		hosts = append(hosts, "www."+host)
+	}
+	return hosts
 }
 
 func loadTemplates(r *gin.Engine) {

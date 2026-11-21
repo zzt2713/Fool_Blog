@@ -1,7 +1,7 @@
-{{ define "notifications_new" }}
+{{ define "notifications" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=6">
-{{ template "nav-home" . }}
+<link rel="stylesheet" href="/static/np.css?v=8">
+{{ template "nav" . }}
 
 <div class="np">
 
@@ -21,7 +21,7 @@
       {{ $link := printf "/article/%d#comments" .ArticleID }}{{ if .ArticleSlug }}{{ $link = printf "/article/%s#comments" .ArticleSlug }}{{ end }}
       <div class="np-notify{{ if not .IsRead }} is-unread{{ end }}">
         <span class="np-avatar">
-          <a href="/user_new/{{ .ActorID }}" title="{{ .ActorNickname }}">
+          <a href="/user/{{ .ActorID }}" title="{{ .ActorNickname }}">
             {{ if .ActorAvatar }}<img src="{{ .ActorAvatar }}" alt="">{{ else }}{{ firstChar .ActorNickname }}{{ end }}
           </a>
         </span>

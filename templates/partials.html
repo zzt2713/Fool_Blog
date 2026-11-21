@@ -7,7 +7,7 @@
 <title>{{ .Title }} · {{ .Site.SiteName }}</title>
 {{ if .Article }}<meta name="description" content="{{ .Article.Summary }}">{{ else if .Site.SiteSubtitle }}<meta name="description" content="{{ .Site.SiteSubtitle }}">{{ end }}
 <link rel="alternate" type="application/rss+xml" title="{{ .Site.SiteName }} RSS" href="/rss">
-{{ $host := .SiteHost }}{{ if not $host }}{{ $host = "https://fool-blog.site" }}{{ end }}
+{{ $host := .SiteHost }}{{ if not $host }}{{ $host = "https://foolblog.me" }}{{ end }}
 <meta property="og:title" content="{{ .Title }}">
 <meta property="og:site_name" content="{{ .Site.SiteName }}">
 <meta property="og:url" content="{{ $host }}{{ .RequestURI }}">
@@ -32,14 +32,14 @@
 {{ end }}
 <link rel="icon" type="image/png" href="/static/favicon.png">
 <link rel="stylesheet" href="/static/fa/css/font-awesome.min.css?v=4.7.0">
-<link rel="stylesheet" href="/static/app.css?v=86">
-<link rel="stylesheet" href="/static/ui-reset.css?v=24">
-<link rel="stylesheet" href="/static/navtop.css?v=13">
+<link rel="stylesheet" href="/static/app.css?v=88">
+<link rel="stylesheet" href="/static/ui-reset.css?v=29">
+<link rel="stylesheet" href="/static/navtop.css?v=17">
 <link rel="stylesheet" href="/static/chroma-light.css">
 <link rel="stylesheet" href="/static/chroma-dark.css">
 {{/* 文章详情（新版）的样式表。必须写在 head 里：排在 body 里的样式块之后解析时，
      浏览器会先按默认样式把导航和 128×128 的 logo 原图画出来，再跳成正常布局。 */}}
-{{ if .ArticleNewCSS }}<link rel="stylesheet" href="/static/article_new.css?v=4">{{ end }}
+{{ if .ArticleNewCSS }}<link rel="stylesheet" href="/static/article.css?v=3">{{ end }}
 <script>
 function showToast(msg, type) {
   var svgCheck = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l5 5 9-10"/></svg>';
@@ -150,18 +150,7 @@ function applyWallpaper(url){
 {{ end }}
 
 {{ define "nav" }}
-{{ template "nav-shell" (navCtx . "") }}
-{{ end }}
-
-{{/* 新版导航：链接全部指向 *_new 页面，brand 回 /（新版首页即站点入口）；皮肤由 home.css 覆盖 */}}
-{{ define "nav-home" }}
-{{ template "nav-shell" (navCtx . "_new") }}
-{{ end }}
-
-{{/* 文章详情页导航：整条不渲染，正文直接顶到窗口上沿，把整屏留给阅读。
-     仍然要输出 <main> 开标签 —— foot 模板里有对应的 </main>。 */}}
-{{ define "nav-collapsible" }}
-<main class="container content">
+{{ template "nav-shell" . }}
 {{ end }}
 
 {{/* 导航外壳：玻璃浮条
@@ -171,18 +160,17 @@ function applyWallpaper(url){
 {{ define "nav-shell" }}
 <header class="gnav-wrap">
   <div class="gnav">
-    <a class="gnav-brand" href="{{ if .Suffix }}/{{ else }}/home{{ end }}">
+    <a class="gnav-brand" href="/">
       <img class="gnav-icon" src="/static/favicon.png" alt="">
       <span>{{ .Site.SiteName }}</span>
     </a>
     <nav class="gnav-links" id="gnavLinks" aria-label="主导航">
-      {{/* 首页落点：新版页面（.Suffix="_new"）回 / —— 新版首页即站点入口；旧版页面回 /home */}}
-      <a href="{{ if .Suffix }}/{{ else }}/home{{ end }}">首页</a>
-      <a href="/archive{{ .Suffix }}">归档</a>
-      <a href="/album{{ .Suffix }}">相册</a>
-      <a href="/tags{{ .Suffix }}">标签</a>
-      <a href="/about{{ .Suffix }}">关于</a>
-      <a href="/guestbook{{ .Suffix }}">留言板</a>
+      <a href="/">首页</a>
+      <a href="/archive">归档</a>
+      <a href="/album">相册</a>
+      <a href="/tags">标签</a>
+      <a href="/about">关于</a>
+      <a href="/guestbook">留言板</a>
     </nav>
     {{ template "nav-body" . }}
   </div>
@@ -190,7 +178,6 @@ function applyWallpaper(url){
 <main class="container content">
 {{ end }}
 {{/* 导航右侧：常驻区（通知/账户）+ 工具区（背景/壁纸/明暗）
-     .Suffix 为空 → 旧版链接；为 "_new" → 新版链接
      窄屏时常驻区仍在浮条上可见，工具区收进「更多」菜单。 */}}
 {{ define "nav-body" }}
     <div class="nav-tools">
@@ -198,30 +185,30 @@ function applyWallpaper(url){
            搜索：点击图标直接跳转搜索页 */}}
       <div class="nav-primary">
         {{/* 搜索：悬停/聚焦滑出输入框，回车跳搜索页；未登录也显示 */}}
-        <div class="nav-search" data-search-url="/search{{ .Suffix }}">
+        <div class="nav-search" data-search-url="/search">
           <input type="text" id="navSearchInput" placeholder="搜索文章…" aria-label="搜索文章">
           <button class="icon-btn nav-search-btn" id="navSearchBtn" type="button" title="搜索"><i class="fa fa-search"></i></button>
         </div>
         {{ if .CurrentUser }}
-        <a href="/me/notifications{{ .Suffix }}" class="nav-bell" title="通知">
+        <a href="/me/notifications" class="nav-bell" title="通知">
           <i class="fa fa-bell-o"></i><span class="nav-bell-text">通知</span>{{ if .UnreadNotifications }}<span class="nav-badge">{{ if gt .UnreadNotifications 99 }}99+{{ else }}{{ .UnreadNotifications }}{{ end }}</span>{{ end }}
         </a>
         <div class="user-dropdown">
-          <a href="/me{{ .Suffix }}" class="user-chip" id="userChip">
+          <a href="/me" class="user-chip" id="userChip">
             {{ if .CurrentUser.Avatar }}<img src="{{ .CurrentUser.Avatar }}" alt="">{{ else }}<span class="avatar-fallback">{{ firstChar .CurrentUser.Nickname }}</span>{{ end }}
             <span class="user-chip-name">{{ .CurrentUser.Nickname }}</span>
           </a>
           <div class="dropdown-menu" id="dropdownMenu">
-            <a href="/user{{ .Suffix }}/{{ .CurrentUser.ID }}"><i class="fa fa-user"></i> 个人主页</a>
-            <a href="/me{{ .Suffix }}"><i class="fa fa-cog"></i> 个人中心</a>
+            <a href="/user/{{ .CurrentUser.ID }}"><i class="fa fa-user"></i> 个人主页</a>
+            <a href="/me"><i class="fa fa-cog"></i> 个人中心</a>
             {{ if .CurrentUser.IsAdmin }}<a href="/admin"><i class="fa fa-dashboard"></i> 后台管理</a>{{ end }}
             <hr>
             <form action="/logout" method="post" class="inline-form"><button class="link-btn dropdown-btn"><i class="fa fa-sign-out"></i> 退出登录</button></form>
           </div>
         </div>
         {{ else }}
-        <a href="/login{{ .Suffix }}" class="nav-auth-link">登录</a>
-        <a href="/register{{ .Suffix }}" class="nav-auth-link nav-auth-primary">注册</a>
+        <a href="/login" class="nav-auth-link">登录</a>
+        <a href="/register" class="nav-auth-link nav-auth-primary">注册</a>
         {{ end }}
       </div>
 
@@ -230,17 +217,28 @@ function applyWallpaper(url){
       <div class="nav-links">
         {{/* 窄屏浮层里的页面链接（宽屏由 .gnav-links 承担，这里隐藏） */}}
         <div class="nav-links-pages">
-          <a href="{{ if .Suffix }}/{{ else }}/home{{ end }}">首页</a>
-          <a href="/archive{{ .Suffix }}">归档</a>
-          <a href="/album{{ .Suffix }}">相册</a>
-          <a href="/tags{{ .Suffix }}">标签</a>
-          <a href="/about{{ .Suffix }}">关于</a>
-          <a href="/guestbook{{ .Suffix }}">留言板</a>
+          <a href="/">首页</a>
+          <a href="/archive">归档</a>
+          <a href="/album">相册</a>
+          <a href="/tags">标签</a>
+          <a href="/about">关于</a>
+          <a href="/guestbook">留言板</a>
         </div>
         <button class="icon-btn" id="colorPickerToggle" title="背景颜色"><i class="fa fa-paint-brush"></i></button>
         <button class="icon-btn" id="wpUpload" title="上传本地背景（仅自己可见）"><i class="fa fa-upload"></i></button>
         <input type="file" id="wpUploadInput" accept="image/*" style="display:none">
-        <button class="icon-btn" id="wpRefresh" title="换一张壁纸"><i class="fa fa-picture-o"></i></button>
+        {{/* 壁纸按钮 + 悬停浮层：可直接粘贴图片链接设为壁纸 */}}
+        <div class="wp-menu">
+          <button class="icon-btn" id="wpRefresh" title="换一张壁纸"><i class="fa fa-picture-o"></i></button>
+          <div class="wp-pop" role="dialog" aria-label="从链接设置壁纸">
+            <div class="wp-pop-hd">从链接设置壁纸</div>
+            <div class="wp-pop-row">
+              <input type="text" id="wpUrlInput" placeholder="https://example.com/bg.jpg" spellcheck="false" autocomplete="off">
+              <button type="button" id="wpUrlApply">应用</button>
+            </div>
+            <div class="wp-pop-ft">支持 jpg / png / webp 直链，仅对自己生效</div>
+          </div>
+        </div>
         {{/* 明/暗模式分段开关（smooth-option-switcher 平面两选项适配）：
              两个 radio 必须是 .mode-switch 的前置兄弟，滑块靠 :checked ~ 选择器位移 */}}
         <fieldset class="mode-field" aria-label="明暗模式">
@@ -298,31 +296,22 @@ function applyWallpaper(url){
 
 {{ define "foot" }}
 </main>
+{{/* 页脚暂时隐藏，需要恢复时去掉这段注释包即可
 <footer class="site-footer">
-  <div class="container footer-inner">
-    <div class="footer-top">
-      <div class="footer-signature">
-        <img src="/static/favicon.png" alt="">
-        <div class="footer-signature-text">
-          <strong>{{ .Site.SiteName }}</strong>
-          {{ if .Site.SiteSubtitle }}<span>{{ .Site.SiteSubtitle }}</span>{{ end }}
-        </div>
-      </div>
-      {{ if .Site.FooterExtra }}<span class="footer-extra">{{ .Site.FooterExtra }}</span>{{ end }}
-      <div class="footer-stats" aria-label="站点统计">
-        <span title="今日访问"><i class="fa fa-eye"></i><b>{{ .TodayVisitors }}</b> 今日</span>
-        <span title="总访问"><i class="fa fa-line-chart"></i><b>{{ .TotalVisitors }}</b> 总访</span>
-        <span title="文章浏览"><i class="fa fa-book"></i><b>{{ .TotalArticleViews }}</b> 阅读</span>
-        {{ if .Site.SiteCreatedAt }}<span title="运行时间"><i class="fa fa-clock-o"></i>{{ siteUptime .SiteSeconds }}</span>{{ end }}
-      </div>
+  <div class="container">
+    <div class="footer-brand">{{ .Site.SiteName }}</div>
+    {{ if .Site.SiteSubtitle }}<div class="footer-sub">{{ .Site.SiteSubtitle }}</div>{{ end }}
+    {{ if .Site.FooterExtra }}<div class="footer-extra">{{ .Site.FooterExtra }}</div>{{ end }}
+    <div class="footer-stats" aria-label="站点统计">
+      <span title="今日访问"><b>{{ .TodayVisitors }}</b> 今日</span>
+      <span title="总访问"><b>{{ .TotalVisitors }}</b> 总访问</span>
+      <span title="文章浏览"><b>{{ .TotalArticleViews }}</b> 阅读</span>
+      {{ if .Site.SiteCreatedAt }}<span title="运行时间"><b>{{ siteUptime .SiteSeconds }}</b></span>{{ end }}
     </div>
-    <div class="footer-bottom">
+    <div class="footer-legal">
       <span class="footer-powered">{{ if .Site.FooterText }}{{ .Site.FooterText }}{{ else }}Powered by Fool Blog · Go{{ end }}</span>
-      <div class="footer-links">
       {{ if .Site.ICPInfo }}
-      <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">
-        {{ .Site.ICPInfo }}
-      </a>
+      <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">{{ .Site.ICPInfo }}</a>
       {{ end }}
       {{ if .Site.SecurityRecordInfo }}
       <a href="http://www.beian.gov.cn/" target="_blank" rel="noopener">
@@ -332,11 +321,11 @@ function applyWallpaper(url){
       {{ end }}
       {{ if .PrivacyArticleSlug }}<a href="/article/{{ .PrivacyArticleSlug }}">隐私</a>{{ end }}
       {{ if .TermsArticleSlug }}<a href="/article/{{ .TermsArticleSlug }}">条款</a>{{ end }}
-      </div>
     </div>
   </div>
 </footer>
-<script src="/static/app.js?v=40" defer></script>
+*/}}
+<script src="/static/app.js?v=44" defer></script>
 </body>
 </html>
 {{ end }}

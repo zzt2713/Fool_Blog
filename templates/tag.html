@@ -1,7 +1,7 @@
-{{ define "tag_new" }}
+{{ define "tag" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=6">
-{{ template "nav-home" . }}
+<link rel="stylesheet" href="/static/np.css?v=8">
+{{ template "nav" . }}
 
 <div class="np">
 
@@ -11,8 +11,8 @@
     <p class="np-sub">该标签下的全部已发布文章，共 {{ .Total }} 篇。</p>
     <div class="np-head-meta">
       <span><b>{{ .Total }}</b> 篇文章</span>
-      <span><a href="/tags_new"><i class="fa fa-tags"></i> 全部标签</a></span>
-      <span><a href="/archive_new?tag={{ .Tag.ID }}"><i class="fa fa-archive"></i> 在归档中查看</a></span>
+      <span><a href="/tags"><i class="fa fa-tags"></i> 全部标签</a></span>
+      <span><a href="/archive?tag={{ .Tag.ID }}"><i class="fa fa-archive"></i> 在归档中查看</a></span>
     </div>
   </header>
 
@@ -29,16 +29,16 @@
         <article class="np-row">
           <span class="np-row-date">{{ .CreatedAt.Format "2006-01-02" }}</span>
           <div class="np-row-main">
-            <h3 class="np-row-title"><a href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a></h3>
+            <h3 class="np-row-title"><a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a></h3>
             {{ if .Summary }}<p class="np-row-sum">{{ .Summary }}</p>{{ end }}
             <div class="np-row-tags">
-              {{ range .Tags }}<a class="np-tag" href="/tag_new/{{ .ID }}">{{ .Name }}</a>{{ end }}
+              {{ range .Tags }}<a class="np-tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
             </div>
           </div>
           <div class="np-row-aside">
             <span><i class="fa fa-eye"></i> {{ .ViewCount }}</span>
             <span><i class="fa fa-commenting-o"></i> {{ .CommentCount }}</span>
-            {{ if .Author }}<a href="/user_new/{{ .Author.ID }}">{{ .Author.Nickname }}</a>{{ end }}
+            {{ if .Author }}<a href="/user/{{ .Author.ID }}">{{ .Author.Nickname }}</a>{{ end }}
           </div>
         </article>
         {{ end }}

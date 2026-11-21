@@ -1,7 +1,7 @@
-{{ define "search_new" }}
+{{ define "search" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=6">
-{{ template "nav-home" . }}
+<link rel="stylesheet" href="/static/np.css?v=8">
+{{ template "nav" . }}
 
 <div class="np">
 
@@ -30,10 +30,10 @@
             <article class="np-row">
               <span class="np-row-date">{{ .CreatedAt.Format "2006-01-02" }}</span>
               <div class="np-row-main">
-                <h3 class="np-row-title"><a href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a></h3>
+                <h3 class="np-row-title"><a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a></h3>
                 {{ if .Summary }}<p class="np-row-sum">{{ .Summary }}</p>{{ end }}
                 <div class="np-row-tags">
-                  {{ range .Tags }}<a class="np-tag" href="/tag_new/{{ .ID }}">{{ .Name }}</a>{{ end }}
+                  {{ range .Tags }}<a class="np-tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
                 </div>
               </div>
               <div class="np-row-aside">
@@ -81,7 +81,7 @@
       results.innerHTML = '<div class="np-panel np-empty"><i class="fa fa-keyboard-o"></i><p>输入关键词开始搜索。</p></div>';
       return;
     }
-    fetch('/search_new?q=' + encodeURIComponent(query))
+    fetch('/search?q=' + encodeURIComponent(query))
       .then(function(r){ return r.text(); })
       .then(function(html){
         var doc = new DOMParser().parseFromString(html, 'text/html');
@@ -98,7 +98,7 @@
     var val = this.value.trim();
     timer = setTimeout(function(){
       doSearch(val);
-      history.replaceState(null, '', val ? '/search_new?q=' + encodeURIComponent(val) : '/search_new');
+      history.replaceState(null, '', val ? '/search?q=' + encodeURIComponent(val) : '/search');
     }, 300);
   });
 

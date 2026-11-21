@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"net/url"
 	"sort"
@@ -39,14 +40,32 @@ func clampPage(page int, total int64, pageSize int) int {
 	return page
 }
 
-// Index 首页（新版布局）：编辑部风格，站点入口
+// Index 首页：作者卡 + 订阅终端 + 精选七卡 + 状态条
 func (h *Handler) Index() gin.HandlerFunc {
-	return h.indexPage("home_new")
+	return h.indexPage("home")
 }
 
-// HomeV2 首页（旧版布局）：置顶 + 最新文章列表，保留在 /home 供切换
-func (h *Handler) HomeV2() gin.HandlerFunc {
-	return h.indexPage("index")
+// visitorDelta 今日访客相对昨日的环比百分比。
+// 取数口径与首页展示的 TodayVisitors 一致（visitor_stats 当日行），
+// 昨日无记录时返回 has=false，模板不显示箭头。
+func (h *Handler) visitorDelta(c *gin.Context) (int, bool) {
+	// 缓存的是昨日访客数，今日数每次实时算，避免缓存把涨跌冻结一分钟
+	var yesterday int64
+	if v, ok := h.yVisitorCache.Get(); ok {
+		yesterday = v.(int64)
+	} else {
+		yDate := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
+		var stats model.VisitorStats
+		if err := h.DB.Where("date = ?", yDate).First(&stats).Error; err == nil {
+			yesterday = stats.TodayCount
+		}
+		h.yVisitorCache.Set(yesterday, 1*time.Minute)
+	}
+	if yesterday <= 0 {
+		return 0, false
+	}
+	today := middleware.GetVisitorStats(c).TodayCount
+	return int(float64(today-yesterday) / float64(yesterday) * 100), true
 }
 
 // indexPage 首页通用数据加载与渲染，tpl 指定模板名
@@ -73,6 +92,25 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 			Order("pin_bottom ASC, display_time DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
+		// 精选 7 张：置顶优先，不足则补最新
+		const featLimit = 7
+		featured := make([]model.Article, 0, featLimit)
+		featured = append(featured, topArticles...)
+		if len(featured) < featLimit {
+			ids := make([]uint, 0, len(topArticles))
+			for _, a := range topArticles {
+				ids = append(ids, a.ID)
+			}
+			q := h.DB.Preload("Author").Preload("Tags").
+				Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false)
+			if len(ids) > 0 {
+				q = q.Where("id NOT IN ?", ids)
+			}
+			var fill []model.Article
+			q.Order("display_time DESC").Limit(featLimit - len(featured)).Find(&fill)
+			featured = append(featured, fill...)
+		}
+
 		var tags []model.Tag
 		h.DB.Order("name").Find(&tags)
 
@@ -93,6 +131,7 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 		data := h.viewData(c, gin.H{
 			"Title":       "首页",
 			"TopArticles": topArticles,
+			"Featured5":   featured,
 			"Articles":    articles,
 			"Tags":        tags,
 			"Page":        page,
@@ -113,6 +152,11 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 			subscribed = subCount > 0
 		}
 		data["Subscribed"] = subscribed
+		// 今日访客环比昨日：只用于首页统计条的涨跌箭头
+		vd, hasVD := h.visitorDelta(c)
+		data["VisitorDelta"] = vd
+		data["VisitorDeltaAbs"] = int(math.Abs(float64(vd)))
+		data["HasVisitorDelta"] = hasVD
 		c.HTML(http.StatusOK, tpl, data)
 	}
 }
@@ -276,7 +320,7 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 				nextArticle = &na
 			}
 
-			c.HTML(http.StatusOK, pageTpl(c, "article"), h.viewData(c, gin.H{
+			c.HTML(http.StatusOK, "article", h.viewData(c, gin.H{
 				"Title":         article.Title,
 				"Article":       article,
 				"TOC":           toc,
@@ -291,8 +335,8 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 				"RelatedArticles": relatedArticles,
 				"PrevArticle":     prevArticle,
 				"NextArticle":     nextArticle,
-				// 新版详情页的样式表要在 head 里引入，由 partials.html 判断这个标记
-				"ArticleNewCSS": isNewRoute(c),
+				// 详情页样式表要在 head 里引入，由 partials.html 判断这个标记
+				"ArticleNewCSS": true,
 			}));
 	}
 }
@@ -330,7 +374,7 @@ func (h *Handler) Search() gin.HandlerFunc {
 				Order("published_at DESC, created_at DESC").
 				Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 		}
-		c.HTML(http.StatusOK, pageTpl(c, "search"), h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, "search", h.viewData(c, gin.H{
 			"Title":    "搜索: " + q,
 			"Q":        q,
 			"Articles": articles,
@@ -365,7 +409,7 @@ func (h *Handler) TagList() gin.HandlerFunc {
 			tagCounts[t.TagID] = t.Count
 		}
 
-		c.HTML(http.StatusOK, pageTpl(c, "tags"), h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, "tags", h.viewData(c, gin.H{
 			"Title":     "标签",
 			"Tags":      tags,
 			"TagCounts": tagCounts,
@@ -403,7 +447,7 @@ func (h *Handler) TagDetail() gin.HandlerFunc {
 			Order("articles.published_at DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
-		c.HTML(http.StatusOK, pageTpl(c, "tag"), h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, "tag", h.viewData(c, gin.H{
 			"Title":    "标签: " + tag.Name,
 			"Tag":      tag,
 			"Articles": articles,
@@ -555,7 +599,7 @@ func (h *Handler) Archive() gin.HandlerFunc {
 			tagCounts[t.TagID] = t.Count
 		}
 
-		c.HTML(http.StatusOK, pageTpl(c, "archive"), h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, "archive", h.viewData(c, gin.H{
 			"Title":     "归档",
 			"Years":     years,
 			"Tags":      tags,
@@ -573,12 +617,12 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 		if c.Request.Method == "POST" {
 			u := middleware.CurrentUser(c)
 			if u == nil {
-				c.Redirect(http.StatusFound, pagePath(c, "/login"))
+				c.Redirect(http.StatusFound, "/login")
 				return
 			}
 			content := strings.TrimSpace(c.PostForm("content"))
 			if content == "" {
-				c.Redirect(http.StatusFound, pagePath(c, "/guestbook")+"?error=1")
+				c.Redirect(http.StatusFound, "/guestbook"+"?error=1")
 				return
 			}
 			// AI 内容审核
@@ -586,7 +630,7 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 			if aiErr != nil {
 				log.Printf("[AI] 留言审核失败: %v", aiErr)
 			} else if !safe {
-				c.Redirect(http.StatusFound, pagePath(c, "/guestbook")+"?error=2&reason="+reason)
+				c.Redirect(http.StatusFound, "/guestbook"+"?error=2&reason="+reason)
 				return
 			}
 			msg := &model.Message{
@@ -600,7 +644,7 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 			}
 			h.DB.Create(msg)
 			go service.GrantExp(h.DB, u.ID, 1, "guestbook")
-			c.Redirect(http.StatusFound, pagePath(c, "/guestbook")+"?posted=1")
+			c.Redirect(http.StatusFound, "/guestbook"+"?posted=1")
 			return
 		}
 
@@ -620,7 +664,7 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 			Order("created_at DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&messages)
 
-		c.HTML(http.StatusOK, pageTpl(c, "guestbook"), h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, "guestbook", h.viewData(c, gin.H{
 			"Title":    "留言板",
 			"Messages": messages,
 			"Page":     page,
@@ -650,7 +694,7 @@ func (h *Handler) About() gin.HandlerFunc {
 				h.DB.Model(&model.Favorite{}).Where("article_id = ? AND user_id = ?", aboutArticle.ID, u.ID).Count(&favCount)
 				favorited = favCount > 0
 			}
-			c.HTML(http.StatusOK, pageTpl(c, "about"), h.viewData(c, gin.H{
+			c.HTML(http.StatusOK, "about", h.viewData(c, gin.H{
 				"Title":       "关于",
 				"AboutArticle": aboutArticle,
 				"AuthorUser":   authorUser,
@@ -902,13 +946,9 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 	return data
 }
 
-// notFoundPage 资源不存在时渲染 404 页面；路径含 _new 时用新版模板
+// notFoundPage 资源不存在时渲染 404 页面
 func (h *Handler) notFoundPage(c *gin.Context) {
-	tpl := "404"
-	if strings.Contains(c.Request.URL.Path, "_new") {
-		tpl = "404_new"
-	}
-	c.HTML(http.StatusNotFound, tpl, h.viewData(c, gin.H{
+	c.HTML(http.StatusNotFound, "404", h.viewData(c, gin.H{
 		"Title": "页面不存在",
 	}))
 }
@@ -1015,7 +1055,7 @@ func (h *Handler) UserProfile() gin.HandlerFunc {
 				Offset((page - 1) * pageSize).Limit(pageSize).Find(&cwtList)
 
 			levelTitle := service.GetLevelTitle(h.DB, user.Level)
-			c.HTML(http.StatusOK, pageTpl(c, "user_profile"), h.viewData(c, gin.H{
+			c.HTML(http.StatusOK, "user_profile", h.viewData(c, gin.H{
 				"Title":          user.Nickname + " 的个人主页",
 				"ProfileUser":    &user,
 				"LevelTitle":     levelTitle,
@@ -1048,7 +1088,7 @@ func (h *Handler) UserProfile() gin.HandlerFunc {
 		}
 
 		levelTitle := service.GetLevelTitle(h.DB, user.Level)
-		c.HTML(http.StatusOK, pageTpl(c, "user_profile"), h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, "user_profile", h.viewData(c, gin.H{
 			"Title":       user.Nickname + " 的个人主页",
 			"ProfileUser": &user,
 			"LevelTitle":  levelTitle,
@@ -1100,7 +1140,7 @@ func (h *Handler) NotificationsPage() gin.HandlerFunc {
 		// 拉取后统一标记已读
 		h.DB.Model(&model.Notification{}).Where("user_id = ? AND is_read = ?", u.ID, false).Update("is_read", true)
 
-		c.HTML(http.StatusOK, pageTpl(c, "notifications"), h.viewData(c, gin.H{
+		c.HTML(http.StatusOK, "notifications", h.viewData(c, gin.H{
 			"Title":         "我的通知",
 			"Notifications": list,
 			"Page":          page,
@@ -1205,5 +1245,61 @@ func (h *Handler) AdminFetchImage() gin.HandlerFunc {
 		c.Header("Content-Type", contentType)
 		c.Status(http.StatusOK)
 		_, _ = io.Copy(c.Writer, io.LimitReader(resp.Body, 12<<20))
+	}
+}
+
+// Posts 文章列表页：网格卡片布局，支持分页与标签筛选
+func (h *Handler) Posts() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		const pageSize = 12
+		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		if page < 1 {
+			page = 1
+		}
+		tagID := c.Query("tag")
+
+		query := h.DB.Model(&model.Article{}).
+			Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false)
+		if tagID != "" {
+			query = query.Joins("JOIN article_tags at ON at.article_id = articles.id").
+				Where("at.tag_id = ?", tagID)
+		}
+
+		var total int64
+		query.Count(&total)
+		page = clampPage(page, total, pageSize)
+
+		var articles []model.Article
+		query.Preload("Tags").Preload("Author").
+			Order("is_top DESC, published_at DESC, created_at DESC").
+			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
+
+		var tags []model.Tag
+		h.DB.Order("name").Find(&tags)
+
+		var tagName string
+		if tagID != "" {
+			for _, t := range tags {
+				if strconv.Itoa(int(t.ID)) == tagID {
+					tagName = t.Name
+					break
+				}
+			}
+		}
+
+		site := h.loadSite()
+		c.HTML(http.StatusOK, "posts", h.viewData(c, gin.H{
+			"Title":        "全部文章",
+			"Articles":     articles,
+			"Tags":         tags,
+			"Total":        total,
+			"Page":         page,
+			"PageSize":     pageSize,
+			"HasNext":      int64(page*pageSize) < total,
+			"HasPrev":      page > 1,
+			"FilterTag":    tagID,
+			"TagName":      tagName,
+			"DefaultCover": site.DefaultCover,
+		}))
 	}
 }

@@ -1,7 +1,9 @@
 package config
 
 import (
+	"errors"
 	"os"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -26,6 +28,9 @@ type DatabaseConfig struct {
 type SecurityConfig struct {
 	SessionKey   string `yaml:"session_key"`
 	PasswordSalt string `yaml:"password_salt"`
+	// CookieSecure 控制会话 Cookie 是否只走 HTTPS。
+	// 生产站（有证书）应保持 true；本地 http 调试时设 false，否则登录态无法保存。
+	CookieSecure *bool `yaml:"cookie_secure"`
 }
 
 type UploadConfig struct {
@@ -96,6 +101,42 @@ func Load(path string) (*Config, error) {
 	if err := yaml.Unmarshal(data, c); err != nil {
 		return nil, err
 	}
+	if err := c.validate(); err != nil {
+		return nil, err
+	}
 	Current = c
 	return c, nil
+}
+
+// validate 检查致命配置项。会话密钥为空时 cookie 签名形同虚设，
+// 任何人都能伪造登录态，必须启动即失败而不是静默降级。
+func (c *Config) validate() error {
+	if strings.TrimSpace(c.Security.SessionKey) == "" {
+		return errors.New("config: security.session_key 不能为空（否则会话可被伪造）")
+	}
+	if len(c.Security.SessionKey) < 16 {
+		return errors.New("config: security.session_key 长度至少 16 位")
+	}
+	if strings.TrimSpace(c.App.Addr) == "" {
+		return errors.New("config: app.addr 不能为空")
+	}
+	if c.Database.Driver == "" {
+		return errors.New("config: database.driver 不能为空")
+	}
+	if c.Database.Driver == "mysql" && (c.Database.Host == "" || c.Database.Name == "") {
+		return errors.New("config: mysql 需要 database.host 与 database.name")
+	}
+	if c.Upload.MaxSizeMB <= 0 {
+		c.Upload.MaxSizeMB = 5 // 缺省值，避免上传直接失败
+	}
+	return nil
+}
+
+// CookieSecure 返回会话 Cookie 是否启用 Secure。
+// 未显式配置时默认 true（生产站有 HTTPS 证书），本地调试可设 false。
+func (c *Config) CookieSecure() bool {
+	if c.Security.CookieSecure == nil {
+		return true
+	}
+	return *c.Security.CookieSecure
 }

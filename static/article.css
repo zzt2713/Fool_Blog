@@ -139,6 +139,13 @@ html.dark .art-hero::after {
   letter-spacing: .01em; line-height: 1.35;
   text-shadow: 0 2px 18px rgba(0,0,0,.4);
 }
+/* 文章页 Hero 是深底白字，描边幽灵看不清，改为实心橙 */
+.art-hero-title .badge-rec {
+  margin-left: 10px; padding: 2px 9px; font-size: 12px; vertical-align: .3em;
+  color: #fff; background: #ed9f03;
+  border-color: rgba(255, 255, 255, .3);
+  box-shadow: 0 1px 5px rgba(237, 159, 3, .45);
+}
 .art-hero-title .badge-new {
   margin-left: 10px; padding: 2px 9px; font-size: var(--art-fs-xs);
   vertical-align: .4em; background: rgba(255,255,255,.9); color: #dc2626;
@@ -769,11 +776,18 @@ html.dark .art-stat { background: rgba(var(--primary-rgb), .09); }
   .art-layout { display: block; margin-left: 0; }
   .art-side { position: static; margin-top: 18px; }
   .art-toc { display: none; }
+  /* 单栏后 Hero 文案不再给左侧留位置：桌面 200px 的探出量在窄屏会把标题推到右半屏，
+     与下方正文（从容器左缘起排）错位。这里一并清零，标题回到与正文同一列。 */
+  .art-hero-in { margin-left: 0; padding-left: 40px; padding-right: 40px; }
+  /* 平板段标题跟着收一档，避免 1100px 时 46px 过大、768px 时 32px 偏小 */
+  .art-hero-title { font-size: clamp(30px, 5.2vw, 44px); }
 }
 @media (max-width: 640px) {
   /* 移动端封面缩小比例：压过桌面端的 60vh 大封面 */
   .art-hero { min-height: clamp(260px, 42svh, 420px); }
   .art-hero-in { padding: 20px 18px 18px; margin-left: 0; }
+  /* 移动端标题在 1100px 段的 clamp 下限会偏小，单独提一档（原 24-27px，正文 h1 才 21px） */
+  .art-hero-title { font-size: clamp(28px, 7.4vw, 36px); }
   .art-article-inner { padding: 20px 16px 20px; }
   .art-card { padding: 13px 15px; }
   /* 移动端 .content 横向内边距为 0，评论/相关区块自行留边。
@@ -814,5 +828,6 @@ html.dark .art-stat { background: rgba(var(--primary-rgb), .09); }
 @media (max-width: 400px) {
   .art-article-inner { padding: 16px 13px 18px; }
   .art-body { font-size: var(--art-fs-base); }
-  .art-hero-title { font-size: var(--art-fs-h2); }
+  /* 小屏标题仍要明显大于正文 h1，按视口继续缩但不低于 26px */
+  .art-hero-title { font-size: clamp(26px, 7.6vw, 30px); }
 }

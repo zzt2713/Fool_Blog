@@ -2,26 +2,147 @@
 {{ template "admin_head" . }}
 {{ template "admin_shell_open" . }}
 
-<table class="data-table">
-  <thead><tr><th>ID</th><th>文章</th><th>用户</th><th>内容</th><th>IP</th><th>时间</th><th>操作</th></tr></thead>
-  <tbody>
-  {{ range .Comments }}
-    <tr>
-      <td class="muted">#{{ .ID }}</td>
-      <td>{{ if .Article }}<a href="/article/{{ if .Article.Slug }}{{ .Article.Slug }}{{ else }}{{ .ArticleID }}{{ end }}" target="_blank">{{ .Article.Title }}</a>{{ end }}</td>
-      <td>{{ if .User }}{{ .User.Nickname }}{{ end }}</td>
-      <td style="max-width:360px;white-space:pre-wrap">{{ .Content }}</td>
-      <td class="muted">{{ .IP }}</td>
-      <td class="muted">{{ formatTime .CreatedAt }}</td>
-      <td>
-        <button class="link-btn danger" onclick="deleteItem('/admin/comments/{{ .ID }}/delete', this, '确认删除该评论？')"><i class="fa fa-trash-o"></i> 删除</button>
-      </td>
-    </tr>
-  {{ else }}<tr><td colspan="7" class="empty-state">暂无评论</td></tr>{{ end }}
-  </tbody>
-</table>
+{{ $back := .RequestURI }}
+
+<div class="toolbar">
+  <form method="get" class="inline-form" style="gap:8px">
+    <input name="q" value="{{ .Q }}" placeholder="搜索评论内容" style="width:200px">
+    <select name="status">
+      <option value="">全部状态（{{ .Total }}）</option>
+      <option value="0" {{ if eq .Status "0" }}selected{{ end }}>正常（{{ .CntNormal }}）</option>
+      <option value="1" {{ if eq .Status "1" }}selected{{ end }}>已隐藏（{{ .CntPending }}）</option>
+    </select>
+    <select name="sort">
+      <option value="new" {{ if eq .Sort "new" }}selected{{ end }}>最新在前</option>
+      <option value="old" {{ if eq .Sort "old" }}selected{{ end }}>最旧在前</option>
+      <option value="like" {{ if eq .Sort "like" }}selected{{ end }}>最多点赞</option>
+    </select>
+    <input type="hidden" name="article_id" value="{{ .ArticleID }}">
+    <input type="hidden" name="user_id" value="{{ .UserID }}">
+    <button class="btn"><i class="fa fa-search"></i> 筛选</button>
+    {{ if or .Q .Status .ArticleID .UserID }}<a class="btn" href="/admin/comments"><i class="fa fa-times"></i> 清空</a>{{ end }}
+  </form>
+</div>
+
+<form method="post" action="/admin/comments/batch" id="batchForm">
+  <input type="hidden" name="_back" value="{{ $back }}">
+  <input type="hidden" name="action" id="batchAction" value="delete">
+
+  {{/* 批量操作条：选中后才显示 */}}
+  <div class="batch-bar" id="batchBar">
+    <span class="batch-count">已选 <b id="batchNum">0</b> 条</span>
+    <button type="button" class="btn small" onclick="batchSubmit('approve')"><i class="fa fa-check"></i> 批量通过</button>
+    <button type="button" class="btn small danger" onclick="batchSubmit('delete')"><i class="fa fa-trash-o"></i> 批量删除</button>
+    <button type="button" class="btn small ghost" onclick="clearSel()">取消选择</button>
+  </div>
+
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th style="width:40px"><input type="checkbox" id="checkAll"></th>
+        <th>ID</th><th>文章</th><th>用户</th><th>内容</th><th>IP</th><th>状态</th><th>时间</th><th>操作</th>
+      </tr>
+    </thead>
+    <tbody>
+    {{ range .Comments }}
+      <tr>
+        <td><input type="checkbox" name="ids" value="{{ .ID }}" class="row-check"></td>
+        <td class="muted">#{{ .ID }}</td>
+        <td>{{ if .Article }}<a href="/article/{{ if .Article.Slug }}{{ .Article.Slug }}{{ else }}{{ .ArticleID }}{{ end }}" target="_blank">{{ .Article.Title }}</a>{{ end }}</td>
+        <td>{{ if .User }}<a href="/admin/users?q={{ .User.Username }}" title="筛选该用户的评论">{{ .User.Nickname }}</a>{{ end }}</td>
+        <td style="max-width:340px;white-space:pre-wrap">{{ .Content }}</td>
+        <td class="muted">{{ .IP }}</td>
+        <td>
+          {{ if eq .Status 0 }}<span class="badge ok"><i class="fa fa-check"></i> 正常</span>
+          {{ else }}<span class="badge warn"><i class="fa fa-eye-slash"></i> 已隐藏</span>{{ end }}
+        </td>
+        <td class="muted">{{ formatTime .CreatedAt }}</td>
+        <td>
+          <div class="row-actions">
+            {{ if ne .Status 0 }}
+            <button type="button" class="link-btn" title="通过审核"
+              onclick="postAction('/admin/comments/{{ .ID }}/approve', '{{ $back }}')"><i class="fa fa-check"></i></button>
+            {{ end }}
+            <button type="button" class="link-btn danger" title="删除"
+              onclick="postAction('/admin/comments/{{ .ID }}/delete', '{{ $back }}', '确认删除该评论？')"><i class="fa fa-trash-o"></i></button>
+          </div>
+        </td>
+      </tr>
+    {{ else }}<tr><td colspan="9" class="empty-state">没有符合条件的评论</td></tr>{{ end }}
+    </tbody>
+  </table>
+</form>
 
 {{ template "pagination" . }}
+
+<script>
+/* 行内操作：动态建表单 POST，带上 _back 回到当前筛选位置 */
+function postAction(url, back, confirmMsg) {
+  if (confirmMsg && !confirm(confirmMsg)) return;
+  var f = document.createElement('form');
+  f.method = 'post';
+  f.action = url;
+  var i = document.createElement('input');
+  i.type = 'hidden'; i.name = '_back'; i.value = back || '';
+  f.appendChild(i);
+  document.body.appendChild(f);
+  f.submit();
+}
+
+/* 批量操作 */
+var checkAll = document.getElementById('checkAll');
+var boxes = document.querySelectorAll('.row-check');
+var bar = document.getElementById('batchBar');
+var numEl = document.getElementById('batchNum');
+
+function syncBatch() {
+  var n = document.querySelectorAll('.row-check:checked').length;
+  numEl.textContent = n;
+  bar.classList.toggle('show', n > 0);
+}
+
+if (checkAll) {
+  checkAll.addEventListener('change', function() {
+    boxes.forEach(function(b) { b.checked = checkAll.checked; });
+    syncBatch();
+  });
+}
+boxes.forEach(function(b) { b.addEventListener('change', syncBatch); });
+
+function clearSel() {
+  boxes.forEach(function(b) { b.checked = false; });
+  if (checkAll) checkAll.checked = false;
+  syncBatch();
+}
+
+function batchSubmit(action) {
+  var n = document.querySelectorAll('.row-check:checked').length;
+  if (!n) return;
+  var label = action === 'delete' ? '删除' : '通过';
+  if (!confirm('确认' + label + '选中的 ' + n + ' 条评论？')) return;
+  document.getElementById('batchAction').value = action;
+  document.getElementById('batchForm').submit();
+}
+</script>
+
+<style>
+.batch-bar {
+  display: none;
+  align-items: center; gap: 10px;
+  padding: 10px 16px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: var(--primary-bg);
+  border: 1px solid var(--primary-border);
+}
+.batch-bar.show { display: flex; }
+.batch-count { font-size: 13px; color: var(--text-secondary); }
+.batch-count b { color: var(--primary); font-weight: 700; }
+.row-actions { display: flex; gap: 4px; }
+.row-actions .link-btn { padding: 4px 8px; border-radius: 5px; }
+.row-actions .link-btn:hover { background: var(--border-secondary); }
+.row-actions .link-btn.danger:hover { background: var(--error-bg); }
+</style>
 
 {{ template "admin_shell_close" . }}
 {{ end }}

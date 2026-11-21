@@ -29,6 +29,7 @@ type Article struct {
 	PinLocked    bool       `gorm:"default:false" json:"pin_locked"`
 	PinHidden    bool       `gorm:"default:false" json:"pin_hidden"`
 	PinBottom    bool       `gorm:"default:false" json:"pin_bottom"`
+	IsRecommended bool      `gorm:"default:false;index" json:"is_recommended"`
 	ViewCount    int        `gorm:"default:0" json:"view_count"`
 	LikeCount    int        `gorm:"default:0" json:"like_count"`
 	CommentCount int        `gorm:"default:0" json:"comment_count"`

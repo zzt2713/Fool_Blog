@@ -1,7 +1,7 @@
-{{ define "archive_new" }}
+{{ define "archive" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=6">
-{{ template "nav-home" . }}
+<link rel="stylesheet" href="/static/np.css?v=8">
+{{ template "nav" . }}
 
 <div class="np">
 
@@ -13,7 +13,7 @@
         <p class="np-sub">按时间倒序排列的全部文章，展开年份与月份即可逐条回看。</p>
       </div>
       <div>
-        {{ if .FilterTag }}<a href="/archive_new" class="np-btn np-btn-sm"><i class="fa fa-times"></i> 清除筛选</a>{{ end }}
+        {{ if .FilterTag }}<a href="/archive" class="np-btn np-btn-sm"><i class="fa fa-times"></i> 清除筛选</a>{{ end }}
       </div>
     </div>
     {{ if .Tags }}
@@ -32,7 +32,7 @@
     </div>
     <div class="np-chips">
       {{ range .Tags }}
-      <a class="np-chip{{ if and $.FilterTag (eq $.TagName .Name) }} is-on{{ end }}" href="/archive_new?tag={{ .ID }}">
+      <a class="np-chip{{ if and $.FilterTag (eq $.TagName .Name) }} is-on{{ end }}" href="/archive?tag={{ .ID }}">
         {{ .Name }}<span class="np-chip-count">{{ index $.TagCounts .ID }}</span>
       </a>
       {{ else }}<span class="np-muted">暂无标签</span>{{ end }}
@@ -69,7 +69,7 @@
             {{ range .Articles }}
             <li>
               <span class="np-dot-date">{{ formatDateOnly .CreatedAt }}</span>
-              <a href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
+              <a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
             </li>
             {{ end }}
           </ul>
@@ -196,6 +196,20 @@ html.dark .np-tl-fig:hover img { box-shadow: 0 30px 72px rgba(0,0,0,.62); }
 .np-tl-title a { color: var(--text); text-decoration: none; transition: color .18s ease; }
 .np-tl-title a:hover { color: var(--primary); }
 
+/* 最新一篇：红色 NEW! 角标（无条件加，仅归档首条） */
+.np-tl-new {
+  display: inline-flex; align-items: center;
+  margin-left: 6px; padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px; font-weight: 800; letter-spacing: .06em;
+  line-height: 1.5; vertical-align: .12em;
+  color: #fff; background: #ef4444;
+  box-shadow: 0 1px 4px rgba(239, 68, 68, .35);
+}
+html.dark .np-tl-new { background: #f87171; box-shadow: 0 1px 4px rgba(248,113,113,.3); }
+/* 偶数项标题右对齐，角标跟着贴右侧，避免挤在中间 */
+.np-tl-item:nth-child(even) .np-tl-new { margin-left: 0; margin-right: 6px; order: -1; }
+
 .np-tl-desc {
   grid-column: 1; grid-row: 2;
   margin: calc(var(--tl-year) * .5) 0 0;
@@ -273,6 +287,12 @@ function npToggleMonth(btn) {
   var hint = document.getElementById('npTlHint');
   var tag = tl.getAttribute('data-tag') || '';
 
+  /* 与后端 thumbURL 模板函数同一规则：/uploads/ 下的封面改指 _thumb.webp */
+  function thumbURL(u) {
+    if (!u || u.indexOf('/uploads/') !== 0) return u;
+    return u.replace(/\.[^./]+$/, '') + '_thumb.webp';
+  }
+
   var page = 0, total = 0, loaded = 0, loading = false, done = false;
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -290,8 +310,8 @@ function npToggleMonth(btn) {
     });
   }
 
-  function build(a) {
-    var href = '/article_new/' + (a.slug ? encodeURIComponent(a.slug) : a.id);
+  function build(a, isFirst) {
+    var href = '/article/' + (a.slug ? encodeURIComponent(a.slug) : a.id);
     var item = document.createElement('article');
     item.className = 'np-tl-item';
 
@@ -299,7 +319,8 @@ function npToggleMonth(btn) {
     fig.className = 'np-tl-fig';
     if (a.cover) {
       var img = document.createElement('img');
-      img.src = a.cover;
+      /* 优先用缩略图：列表里的图只有一两百像素宽，加载原图很浪费 */
+      img.src = thumbURL(a.cover);
       img.alt = a.title || '';
       img.loading = 'lazy';
       if (a.cover_pos) img.style.objectPosition = a.cover_pos;
@@ -331,6 +352,13 @@ function npToggleMonth(btn) {
     link.href = href;
     link.textContent = a.title;
     title.appendChild(link);
+    /* 时间轴首条＝最新一篇，无条件挂 NEW! 角标 */
+    if (isFirst) {
+      var badge = document.createElement('span');
+      badge.className = 'np-tl-new';
+      badge.textContent = 'NEW!';
+      title.appendChild(badge);
+    }
 
     var desc = document.createElement('p');
     desc.className = 'np-tl-desc';
@@ -374,7 +402,8 @@ function npToggleMonth(btn) {
 
         var frag = document.createDocumentFragment();
         items.forEach(function (a, i) {
-          var el = build(a);
+          /* loaded 是已渲染条数，第一页第一条即全局最新一篇 */
+          var el = build(a, loaded === 0 && i === 0);
           if (reduce || !io) el.classList.add('in');
           else el.style.transitionDelay = (i * 60) + 'ms';
           frag.appendChild(el);

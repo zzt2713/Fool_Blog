@@ -1,0 +1,71 @@
+{{ define "admin_system" }}
+{{ template "admin_head" . }}
+{{ template "admin_shell_open" . }}
+
+<div class="stat-grid">
+  <div class="stat-card"><div class="label">上传总占用</div><div class="num">{{ formatSize .GrandTotal }}</div></div>
+  <div class="stat-card"><div class="label">磁盘剩余</div><div class="num">{{ formatSize .DiskFree }}</div></div>
+  <div class="stat-card"><div class="label">运行时长</div><div class="num small">{{ .Uptime }}</div></div>
+  <div class="stat-card"><div class="label">Goroutine</div><div class="num">{{ .Goroutines }}</div></div>
+</div>
+
+<section class="panel" style="margin-bottom:24px">
+  <h3><i class="fa fa-hdd-o"></i> 存储占用</h3>
+  <div class="panel-body">
+    <table class="data-table compact">
+      <thead><tr><th>目录</th><th>文件数</th><th>占用</th><th>占比</th></tr></thead>
+      <tbody>
+      {{ range .Usage }}
+        <tr>
+          <td><b>{{ .Name }}</b><div class="muted" style="font-size:11px">{{ .Path }}</div></td>
+          <td>{{ .Count }}</td>
+          <td>{{ formatSize .Size }}</td>
+          <td>
+            <div class="usage-bar"><span style="width:{{ if $.GrandTotal }}{{ percent .Size $.GrandTotal }}{{ else }}0{{ end }}%"></span></div>
+          </td>
+        </tr>
+      {{ end }}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="panel">
+    <h3><i class="fa fa-server"></i> 运行环境</h3>
+    <div class="panel-body">
+      <dl class="kv">
+        <dt>Go 版本</dt><dd>{{ .GoVersion }}</dd>
+        <dt>CPU 核心</dt><dd>{{ .NumCPU }}</dd>
+        <dt>内存占用</dt><dd>{{ formatSize .MemAlloc }} / {{ formatSize .MemSys }}</dd>
+        <dt>运行时长</dt><dd>{{ .Uptime }}</dd>
+        <dt>磁盘总量</dt><dd>{{ formatSize .DiskTotal }}</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3><i class="fa fa-database"></i> 数据规模</h3>
+    <div class="panel-body">
+      <dl class="kv">
+        <dt>文章</dt><dd>{{ .ArticleCount }} 篇</dd>
+        <dt>评论</dt><dd>{{ .CommentCount }} 条</dd>
+        <dt>用户</dt><dd>{{ .UserCount }} 人</dd>
+        <dt>标签</dt><dd>{{ .TagCount }} 个</dd>
+      </dl>
+    </div>
+  </section>
+</div>
+
+<style>
+.usage-bar { height: 7px; background: var(--border-secondary); border-radius: 4px; overflow: hidden; min-width: 90px; }
+.usage-bar span { display: block; height: 100%; background: var(--primary); border-radius: 4px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; font-size: 13px; margin: 0; }
+.kv dt { color: var(--text-tertiary); white-space: nowrap; }
+.kv dd { margin: 0; color: var(--text-primary); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.stat-card .num.small { font-size: 17px; }
+.data-table.compact th, .data-table.compact td { padding: 9px 12px; font-size: 12.5px; }
+</style>
+
+{{ template "admin_shell_close" . }}
+{{ end }}
