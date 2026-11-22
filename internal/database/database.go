@@ -156,5 +156,18 @@ func ensureDefaults(db *gorm.DB, cfg *config.Config) error {
 	}
 	model.LoadLevelThresholds(db)
 
+	// 一次性回填：is_ai 字段是后加的，历史 AI 文章（作者 = 配置的 AI 账号）需要补标记。
+	// 只在「还没有任何 is_ai 文章」时执行，避免把此后 AI 账号发的普通文章也标成 AI。
+	var siteAI model.SiteSetting
+	if err := db.Select("ai_author_id").First(&siteAI).Error; err == nil && siteAI.AIAuthorID != nil {
+		var aiCount int64
+		db.Model(&model.Article{}).Where("is_ai = ?", true).Count(&aiCount)
+		if aiCount == 0 {
+			db.Model(&model.Article{}).
+				Where("author_id = ? AND is_ai = ?", *siteAI.AIAuthorID, false).
+				Update("is_ai", true)
+		}
+	}
+
 	return nil
 }

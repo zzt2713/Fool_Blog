@@ -1,6 +1,6 @@
 {{ define "home" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/home.css?v=106">
+<link rel="stylesheet" href="/static/home.css?v=114">
 {{ template "nav" . }}
 
 <div class="nh-wrap">
@@ -144,19 +144,62 @@
     </div>
 
     <div class="nh-more">
-      <a href="/posts">浏览全部 {{ .Total }} 篇文章 <i class="fa fa-arrow-right"></i></a>
+      <a href="/posts">浏览全部 {{ .AllTotal }} 篇文章 <i class="fa fa-arrow-right"></i></a>
     </div>
     {{ else }}
     <div class="nh-empty"><i class="fa fa-leaf"></i><p>还没有文章，敬请期待。</p></div>
     {{ end }}
   </section>
 
-  {{/* 底部状态条：当前时间 | 本站已运行（天/时） | 技术栈 */}}
+  {{/* AI 专区：只放 AI 作者的文章，放在精选之后、状态条之前 */}}
+  {{ if .AIArticles }}
+  <section class="nh-sec nh-ai-sec">
+    <div class="nh-ai-head">
+      <div class="nh-ai-title">AI 专区</div>
+      <span class="nh-ai-note"><span class="nh-ai-mark">AI</span>本专区文章由 AI 自动生成，未经人工审核</span>
+    </div>
+    <div class="nh-ai-grid">
+      {{ range $i, $a := .AIArticles }}
+      {{ $cover := $a.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
+      {{ $href := printf "/article/%v" $a.ID }}{{ if $a.Slug }}{{ $href = printf "/article/%s" $a.Slug }}{{ end }}
+      <a class="nh-card{{ if not $cover }} plain{{ end }}{{ if eq $i 0 }} nh-ai-lead{{ end }}" href="{{ $href }}">
+        {{ if $cover }}<img src="{{ thumbURL $cover }}" alt="" loading="lazy"{{ if $a.CoverPos }} style="object-position:{{ $a.CoverPos }}"{{ end }}>{{ end }}
+        <div class="nh-card-bd">
+          <div class="nh-badges">
+            {{ if eq $a.IsTop 1 }}<span class="nh-bdg top"><i class="fa fa-thumb-tack"></i> 置顶</span>{{ end }}
+            {{ if $a.IsRecommended }}<span class="nh-bdg rec">推荐</span>{{ end }}
+            {{ if isNew $a.PublishedAt }}<span class="nh-bdg new">NEW</span>{{ end }}
+            <span class="nh-bdg ai">AI</span>
+            {{ range $j, $t := $a.Tags }}{{ if lt $j 1 }}<span class="nh-bdg-tag">#{{ $t.Name }}</span>{{ end }}{{ end }}
+          </div>
+          <h3>{{ $a.Title }}</h3>
+          <div class="nh-card-foot">
+            <span class="nh-card-meta">
+              <span>{{ $a.CreatedAt.Format "2006-01-02" }}</span>
+              <span><i class="fa fa-eye"></i> {{ $a.ViewCount }}</span>
+              <span><i class="fa fa-file-text-o"></i> {{ wordCount $a.ContentMD }} 字</span>
+            </span>
+          </div>
+        </div>
+      </a>
+      {{ end }}
+    </div>
+
+    <div class="nh-more">
+      <a href="/ai">浏览全部 AI 文章 <i class="fa fa-arrow-right"></i></a>
+    </div>
+  </section>
+  {{ end }}
+
+  {{/* 底部状态条：当前时间 | 本站已运行（天/时） | 打字机 | 技术栈 */}}
   <div class="nh-status">
     <div class="nh-clock" id="nh-clock">--:--:--</div>
     <div class="nh-status-mid">
       <span class="nh-dot" aria-hidden="true"></span>
       <span>本站已运行 <b id="nh-uptime" data-seconds="{{ .SiteSeconds }}">--</b></span>
+    </div>
+    <div class="nh-typed">
+      <span class="nh-typed-pr">❯</span><span class="nh-typed-txt" id="nh-typed" data-subtitle="{{ .Site.SiteSubtitle }}"></span><span class="nh-typed-caret" aria-hidden="true"></span>
     </div>
     <div class="nh-tech">
       <span>Go</span><span>Gin</span><span>GORM</span><span>MySQL</span>
@@ -232,6 +275,41 @@
   }
   render();
   setInterval(render, 1000);
+})();
+
+/* ---------- 状态条打字机：首句站点副标题，其后循环命令行台词 ---------- */
+(function(){
+  var el = document.getElementById('nh-typed');
+  if (!el) return;
+  var subtitle = el.getAttribute('data-subtitle') || '';
+  var lines = subtitle
+    ? [subtitle, 'git commit -m "feat: awesome"', 'docker compose up -d', 'go build -o blog .']
+    : ['git push origin main', 'npm run build'];
+  lines = lines.filter(function(s){ return s.length > 0; });
+  if (lines.length === 0) return;
+
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) { el.textContent = lines[0]; return; }
+
+  var lineIdx = 0, charIdx = 0, deleting = false, pause = 0;
+  var SPEED = 90, DELETE_SPEED = 45, PAUSE_END = 1200, PAUSE_START = 400;
+
+  function tick(){
+    var current = lines[lineIdx];
+    if (pause > 0) { pause -= 16; setTimeout(tick, 16); return; }
+    if (!deleting) {
+      charIdx++;
+      el.textContent = current.slice(0, charIdx);
+      if (charIdx >= current.length) { deleting = true; pause = PAUSE_END; setTimeout(tick, 16); return; }
+      setTimeout(tick, SPEED);
+    } else {
+      charIdx--;
+      el.textContent = current.slice(0, charIdx);
+      if (charIdx <= 0) { deleting = false; lineIdx = (lineIdx + 1) % lines.length; pause = PAUSE_START; setTimeout(tick, 16); return; }
+      setTimeout(tick, DELETE_SPEED);
+    }
+  }
+  tick();
 })();
 
 /* ---------- 订阅终端命令行（原首页功能，结构未变）---------- */

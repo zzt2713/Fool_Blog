@@ -12,6 +12,13 @@
       <option value="0" {{ if eq .Status "0" }}selected{{ end }}>草稿</option>
       <option value="1" {{ if eq .Status "1" }}selected{{ end }}>已发布</option>
     </select>
+    {{ if .HasAIAuthor }}
+    <select name="author">
+      <option value="" {{ if eq .AuthorFilter "" }}selected{{ end }}>全部来源</option>
+      <option value="user" {{ if eq .AuthorFilter "user" }}selected{{ end }}>用户发布</option>
+      <option value="ai" {{ if eq .AuthorFilter "ai" }}selected{{ end }}>AI 发布</option>
+    </select>
+    {{ end }}
     <select name="sort">
       <option value="new" {{ if eq .Sort "new" }}selected{{ end }}>最新创建</option>
       <option value="old" {{ if eq .Sort "old" }}selected{{ end }}>最早创建</option>
@@ -191,50 +198,55 @@ document.querySelectorAll('.pin-controls').forEach(function(pc) {
   }
 });
 
-const allBox = document.getElementById('check-all');
-const boxes = () => document.querySelectorAll('.row-check-box');
-const bar = document.getElementById('selection-bar');
-const counter = document.getElementById('sel-count');
-const bulkForm = document.getElementById('bulk-form');
-function refresh() {
-  const checked = [...boxes()].filter(b => b.checked);
-  counter.textContent = checked.length;
-  bar.classList.toggle('active', checked.length > 0);
-}
-// 阻止 bulk-form 在没有选中文章时提交
-if (bulkForm) {
-  bulkForm.addEventListener('submit', function(e) {
-    var checked = [...boxes()].filter(function(b) { return b.checked; });
-    if (checked.length === 0) {
-      e.preventDefault();
-      showToast('请先选择至少一篇文章', 'warning');
-      return false;
-    }
-  });
-}
-if (allBox) {
-  allBox.addEventListener('change', e => { boxes().forEach(b => b.checked = e.target.checked); refresh(); });
-  boxes().forEach(b => b.addEventListener('change', refresh));
-}
-function clearSel() { boxes().forEach(b => b.checked = false); allBox.checked = false; refresh(); }
-function notifyArticle(url, btn) {
-  btn.disabled = true;
-  btn.textContent = '发送中…';
-  fetch(url, { method: 'POST' }).then(function(r) {
-    if (r.ok) {
-      btn.textContent = '已通知';
-      showToast('通知已发送', 'success');
-    } else {
+// 批量选择 / 通知：包在 IIFE 里。
+// 后台是 SPA 局部刷新，脚本会被重新插入执行；顶层 const 二次声明会抛 SyntaxError
+// 导致整段脚本（含上面的置顶时长初始化）不执行——表现出来就是所有文章都显示「3 天」。
+(function () {
+  const allBox = document.getElementById('check-all');
+  const boxes = () => document.querySelectorAll('.row-check-box');
+  const bar = document.getElementById('selection-bar');
+  const counter = document.getElementById('sel-count');
+  const bulkForm = document.getElementById('bulk-form');
+  function refresh() {
+    const checked = [...boxes()].filter(b => b.checked);
+    counter.textContent = checked.length;
+    bar.classList.toggle('active', checked.length > 0);
+  }
+  // 阻止 bulk-form 在没有选中文章时提交
+  if (bulkForm) {
+    bulkForm.addEventListener('submit', function(e) {
+      var checked = [...boxes()].filter(function(b) { return b.checked; });
+      if (checked.length === 0) {
+        e.preventDefault();
+        showToast('请先选择至少一篇文章', 'warning');
+        return false;
+      }
+    });
+  }
+  if (allBox) {
+    allBox.addEventListener('change', e => { boxes().forEach(b => b.checked = e.target.checked); refresh(); });
+    boxes().forEach(b => b.addEventListener('change', refresh));
+  }
+  window.clearSel = function () { boxes().forEach(b => b.checked = false); allBox.checked = false; refresh(); };
+  window.notifyArticle = function (url, btn) {
+    btn.disabled = true;
+    btn.textContent = '发送中…';
+    fetch(url, { method: 'POST' }).then(function(r) {
+      if (r.ok) {
+        btn.textContent = '已通知';
+        showToast('通知已发送', 'success');
+      } else {
+        btn.textContent = '通知';
+        btn.disabled = false;
+        showToast('发送失败', 'error');
+      }
+    }).catch(function() {
       btn.textContent = '通知';
       btn.disabled = false;
-      showToast('发送失败', 'error');
-    }
-  }).catch(function() {
-    btn.textContent = '通知';
-    btn.disabled = false;
-    showToast('网络错误', 'error');
-  });
-}
+      showToast('网络错误', 'error');
+    });
+  };
+})();
 </script>
 
 {{ template "admin_shell_close" . }}

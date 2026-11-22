@@ -78,18 +78,26 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 		const pageSize = 10
 
 		var topArticles []model.Article
-		h.DB.Preload("Author").Preload("Tags").
+		qTop := h.DB.Preload("Author").Preload("Tags").
 			Where("status = ? AND is_top = ? AND pin_hidden = ? AND (pin_expire_at IS NULL OR pin_expire_at > ?)",
-				model.ArticleStatusPublished, model.ArticleTop, false, time.Now()).
+				model.ArticleStatusPublished, model.ArticleTop, false, time.Now())
+		service.ExcludeAI(qTop).
 			Order("display_time DESC").Limit(5).Find(&topArticles)
 
 		var articles []model.Article
 		var total int64
-		h.DB.Model(&model.Article{}).Where("status = ? AND is_top = ? AND pin_hidden = ?", model.ArticleStatusPublished, model.ArticleNotTop, false).Count(&total)
+		qCount := service.ExcludeAI(h.DB.Model(&model.Article{}).
+			Where("status = ? AND is_top = ? AND pin_hidden = ?", model.ArticleStatusPublished, model.ArticleNotTop, false))
+		qCount.Count(&total)
+		// 「浏览全部 N 篇文章」要和 /posts 同口径：全部已发布、未隐藏，含置顶
+		var allTotal int64
+		qAll := service.ExcludeAI(h.DB.Model(&model.Article{}).
+			Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false))
+		qAll.Count(&allTotal)
 		page = clampPage(page, total, pageSize)
-		h.DB.Preload("Author").Preload("Tags").
-			Where("status = ? AND is_top = ? AND pin_hidden = ?", model.ArticleStatusPublished, model.ArticleNotTop, false).
-			Order("pin_bottom ASC, display_time DESC").
+		qList := service.ExcludeAI(h.DB.Preload("Author").Preload("Tags").
+			Where("status = ? AND is_top = ? AND pin_hidden = ?", model.ArticleStatusPublished, model.ArticleNotTop, false))
+		qList.Order("pin_bottom ASC, display_time DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
 		// 精选 7 张：置顶优先，不足则补最新
@@ -107,9 +115,18 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 				q = q.Where("id NOT IN ?", ids)
 			}
 			var fill []model.Article
-			q.Order("display_time DESC").Limit(featLimit - len(featured)).Find(&fill)
+			service.ExcludeAI(q).
+				Order("display_time DESC").Limit(featLimit - len(featured)).Find(&fill)
 			featured = append(featured, fill...)
 		}
+
+		// AI 专区：只取 AI 作者的已发布文章，首页展示 5 篇（C1 布局：一大四小）。
+		// 排序与主列表一致：置顶在前，其次按发布时间倒序。
+		const aiZoneLimit = 5
+		var aiArticles []model.Article
+		qAI := service.OnlyAI(h.DB.Preload("Author").Preload("Tags").
+			Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false))
+		qAI.Order("is_top DESC, published_at DESC, created_at DESC").Limit(aiZoneLimit).Find(&aiArticles)
 
 		var tags []model.Tag
 		h.DB.Order("name").Find(&tags)
@@ -132,11 +149,13 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 			"Title":       "首页",
 			"TopArticles": topArticles,
 			"Featured5":   featured,
+			"AIArticles":  aiArticles,
 			"Articles":    articles,
 			"Tags":        tags,
 			"Page":        page,
 			"PageSize":    pageSize,
 			"Total":       total,
+			"AllTotal":    allTotal,
 			"HasNext":     int64(page*pageSize) < total,
 			"HasPrev":     page > 1,
 		})
@@ -320,9 +339,12 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 				nextArticle = &na
 			}
 
+			// AI 发布的文章要在正文里明确标注，读者需知道内容由 AI 生成
+			isAIArticle := article.IsAI
 			c.HTML(http.StatusOK, "article", h.viewData(c, gin.H{
 				"Title":         article.Title,
 				"Article":       article,
+				"IsAIArticle":   isAIArticle,
 				"TOC":           toc,
 				"CommentItems":  flatList,
 				"CommentCount":  len(comments),
@@ -475,6 +497,8 @@ func (h *Handler) ArchiveArticles() gin.HandlerFunc {
 			query = query.Joins("JOIN article_tags at ON at.article_id = articles.id").
 				Where("at.tag_id = ?", tagID)
 		}
+		// 归档懒加载接口与归档页同口径，排除 AI 文章
+		query = service.ExcludeAI(query)
 
 		var total int64
 		query.Count(&total)
@@ -541,6 +565,9 @@ func (h *Handler) Archive() gin.HandlerFunc {
 			}
 		}
 
+		// 归档不展示 AI 作者的文章（需求 1）
+		query = service.ExcludeAI(query)
+
 		query.Order("published_at DESC").Find(&articles)
 
 		groups := map[int]map[int][]model.Article{}
@@ -588,12 +615,11 @@ func (h *Handler) Archive() gin.HandlerFunc {
 			Count int64
 		}
 		var _tcList []_tagCount
-		h.DB.Table("article_tags").
+		qArcTag := service.ExcludeAI(h.DB.Table("article_tags").
 			Select("tag_id, COUNT(*) AS count").
 			Joins("JOIN articles ON articles.id = article_tags.article_id").
-			Where("articles.status = ?", model.ArticleStatusPublished).
-			Group("tag_id").
-			Find(&_tcList)
+			Where("articles.status = ?", model.ArticleStatusPublished))
+		qArcTag.Group("tag_id").Find(&_tcList)
 		tagCounts := make(map[uint]int64)
 		for _, t := range _tcList {
 			tagCounts[t.TagID] = t.Count
@@ -1250,6 +1276,18 @@ func (h *Handler) AdminFetchImage() gin.HandlerFunc {
 
 // Posts 文章列表页：网格卡片布局，支持分页与标签筛选
 func (h *Handler) Posts() gin.HandlerFunc {
+	return h.postsList("全部文章", "/posts", false)
+}
+
+// AIPosts AI 专区列表页：布局与 Posts 相同，只查 AI 作者的文章
+func (h *Handler) AIPosts() gin.HandlerFunc {
+	return h.postsList("AI 专区", "/ai", true)
+}
+
+// postsList 文章列表通用实现。
+// aiOnly=false：排除 AI 作者文章；aiOnly=true：只查 AI 作者文章。
+// basePath 用于模板里的分页链接，避免 AI 专区翻页跳回 /posts。
+func (h *Handler) postsList(title, basePath string, aiOnly bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		const pageSize = 12
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
@@ -1263,6 +1301,12 @@ func (h *Handler) Posts() gin.HandlerFunc {
 		if tagID != "" {
 			query = query.Joins("JOIN article_tags at ON at.article_id = articles.id").
 				Where("at.tag_id = ?", tagID)
+		}
+		if aiOnly {
+			query = service.OnlyAI(query)
+		} else {
+			// 全部文章不展示 AI 作者的文章（需求 2）
+			query = service.ExcludeAI(query)
 		}
 
 		var total int64
@@ -1289,7 +1333,9 @@ func (h *Handler) Posts() gin.HandlerFunc {
 
 		site := h.loadSite()
 		c.HTML(http.StatusOK, "posts", h.viewData(c, gin.H{
-			"Title":        "全部文章",
+			"Title":        title,
+			"BasePath":     basePath,
+			"IsAI":         aiOnly,
 			"Articles":     articles,
 			"Tags":         tags,
 			"Total":        total,

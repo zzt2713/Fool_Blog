@@ -34,6 +34,9 @@ type Article struct {
 	LikeCount    int        `gorm:"default:0" json:"like_count"`
 	CommentCount int        `gorm:"default:0" json:"comment_count"`
 	AIReview     string     `gorm:"type:text" json:"ai_review"`
+	// IsAI 标记这篇是否为 AI 发布（进 AI 专区，不进归档/全部文章）。
+	// 用显式标记而不是「作者是 AI 账号」，这样 AI 账号自己发普通文章也不会被误收进专区。
+	IsAI         bool       `gorm:"default:false;index" json:"is_ai"`
 	AuthorID     uint       `gorm:"index" json:"author_id"`
 	Author       *User      `gorm:"foreignKey:AuthorID" json:"author,omitempty"`
 	Tags         []Tag      `gorm:"many2many:article_tags;" json:"tags,omitempty"`

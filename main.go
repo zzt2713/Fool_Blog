@@ -405,6 +405,7 @@ func main() {
 	r.GET("/tag/:id", h.TagDetail())
 	r.GET("/archive", h.Archive())
 	r.GET("/posts", h.Posts())
+	r.GET("/ai", h.AIPosts())
 	r.GET("/album", h.Album())
 	r.GET("/album_thumb/:key", h.AlbumThumb())
 	r.GET("/rss", h.RSS())

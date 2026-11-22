@@ -48,6 +48,15 @@
     </select>
     <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">选择后将在关于页展示头像、昵称、头衔</span>
   </label>
+  <label>AI 作者账号
+    <select name="ai_author_id">
+      <option value="">未配置（不启用 AI 专区）</option>
+      {{ range .Users }}
+      <option value="{{ .ID }}" {{ if and $.SelectedAIAuthorID (eq .ID $.SelectedAIAuthorID) }}selected{{ end }}>{{ .Username }} ({{ .Nickname }})</option>
+      {{ end }}
+    </select>
+    <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">该账号发布的文章会从归档、全部文章中排除，只出现在首页 AI 专区和 /ai 列表页</span>
+  </label>
   <label>关于页文章
     <select name="about_article_id">
       <option value="">不关联文章</option>

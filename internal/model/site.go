@@ -16,6 +16,9 @@ type SiteSetting struct {
 	TermsArticleID        *uint      `gorm:"index" json:"terms_article_id"`
 	AuthorID              *uint      `gorm:"index" json:"author_id"`
 	AuthorIntro           string     `gorm:"type:text" json:"author_intro"`
+	// AIAuthorID 指向 AI 作者账号；其发布的文章从归档/全部文章/首页主列表排除，
+	// 只在首页 AI 专区和 /ai 列表页展示。为空表示未配置，不做任何排除。
+	AIAuthorID            *uint      `gorm:"index" json:"ai_author_id"`
 	WallpaperAPI          string     `gorm:"size:255" json:"wallpaper_api"`
 	CustomWallpaper       string     `gorm:"size:255" json:"custom_wallpaper"`
 	EnableWallpaper       bool       `json:"enable_wallpaper"`

@@ -78,6 +78,16 @@ func (h *Handler) AdminArticles() gin.HandlerFunc {
 			countDB = countDB.Where("status = ?", statusStr)
 			listDB = listDB.Where("status = ?", statusStr)
 		}
+		// 来源筛选：按 is_ai 标记，而不是按作者，AI 账号发的普通文章算「用户发布」
+		authorFilter := c.DefaultQuery("author", "")
+		switch authorFilter {
+		case "ai":
+			countDB = countDB.Where("is_ai = ?", true)
+			listDB = listDB.Where("is_ai = ?", true)
+		case "user":
+			countDB = countDB.Where("is_ai = ?", false)
+			listDB = listDB.Where("is_ai = ?", false)
+		}
 
 		var total int64
 		countDB.Count(&total)
@@ -96,9 +106,11 @@ func (h *Handler) AdminArticles() gin.HandlerFunc {
 			"Total":    total,
 			"HasNext":  int64(page*pageSize) < total,
 			"HasPrev":  page > 1,
-			"Notified": notified,
-			"Trash":    trash,
-			"Sort":     sortBy,
+			"Notified":     notified,
+			"Trash":        trash,
+			"Sort":         sortBy,
+			"AuthorFilter": authorFilter,
+			"HasAIAuthor":  service.AIAuthorID(h.DB) != 0,
 		}))
 	}
 }
@@ -114,6 +126,8 @@ func (h *Handler) AdminArticleNew() gin.HandlerFunc {
 			"Tags":        tags,
 			"IsNew":       true,
 			"SelectedTag": map[uint]bool{},
+			// AI 作者 ID：为 0 表示站点还没配置，表单里隐藏「AI 发布」开关
+			"AIAuthorID": service.AIAuthorID(h.DB),
 		}))
 	}
 }
@@ -126,9 +140,17 @@ func (h *Handler) AdminArticleCreate() gin.HandlerFunc {
 			c.String(http.StatusBadRequest, err.Error())
 			return
 		}
+		// 默认作者就是当前登录用户；只有勾选「AI 发布」时才改挂到 AI 账号
 		u := middleware.CurrentUser(c)
 		if u != nil {
 			article.AuthorID = u.ID
+		}
+		// 勾选「AI 发布」：打上 is_ai 标记，并把作者改挂到 AI 账号（用于展示）
+		if c.PostForm("publish_as_ai") == "on" {
+			article.IsAI = true
+			if aiID := service.AIAuthorID(h.DB); aiID != 0 {
+				article.AuthorID = aiID
+			}
 		}
 		article.CreatedAt = time.Now()
 		article.UpdatedAt = time.Now()
@@ -181,11 +203,13 @@ func (h *Handler) AdminArticleEdit() gin.HandlerFunc {
 		}
 
 		c.HTML(http.StatusOK, "admin_article_form", h.adminView(c, gin.H{
-			"Title":       "编辑文章",
-			"Article":     &article,
-			"Tags":        tags,
-			"IsNew":       false,
-			"SelectedTag": selected,
+			"Title":         "编辑文章",
+			"Article":       &article,
+			"Tags":          tags,
+			"IsNew":         false,
+			"SelectedTag":   selected,
+			"AIAuthorID":    service.AIAuthorID(h.DB),
+			"PublishedAsAI": article.IsAI,
 		}))
 	}
 }
@@ -222,6 +246,15 @@ func (h *Handler) AdminArticleUpdate() gin.HandlerFunc {
 		article.IsRecommended = parsed.IsRecommended
 		article.PublishAt = parsed.PublishAt
 		article.UpdatedAt = time.Now()
+		// 编辑时：勾选表示「AI 发布」，取消勾选表示「改为普通用户文章」。
+		if c.PostForm("publish_as_ai") == "on" {
+			article.IsAI = true
+			if aiID := service.AIAuthorID(h.DB); aiID != 0 {
+				article.AuthorID = aiID
+			}
+		} else {
+			article.IsAI = false
+		}
 		// 定时发布：设置了未来时间则强制存为草稿，到点由后台任务发布
 		scheduled := article.PublishAt != nil && article.PublishAt.After(time.Now())
 		if scheduled {

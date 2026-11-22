@@ -120,6 +120,16 @@
               </span>
             </label>
           </div>
+          {{ if .AIAuthorID }}
+          <label class="pin-card" style="margin-top:10px">
+            <input type="checkbox" name="publish_as_ai" {{ if .PublishedAsAI }}checked{{ end }}>
+            <span class="pin-card-body">
+              <i class="fa fa-magic"></i>
+              <span class="pin-card-label">AI 发布</span>
+            </span>
+          </label>
+          <span style="display:block;font-size:12px;color:var(--text-secondary);margin-top:4px">勾选后文章挂到 AI 作者账号，只出现在 AI 专区，不进归档与全部文章</span>
+          {{ end }}
           <div class="pin-expire-row" id="pin-expire-row" data-expire="{{ if .Article.PinExpireAt }}{{ .Article.PinExpireAt.Format "2006-01-02T15:04" }}{{ end }}">
             <label>置顶时长</label>
             <select name="pin_expire_option" id="pin-expire-select" onchange="onPinExpireChange()">

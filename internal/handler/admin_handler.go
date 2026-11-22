@@ -568,6 +568,10 @@ func (h *Handler) AdminSite() gin.HandlerFunc {
 		if site.AuthorID != nil {
 			selectedAuthorID = *site.AuthorID
 		}
+		var selectedAIAuthorID uint
+		if site.AIAuthorID != nil {
+			selectedAIAuthorID = *site.AIAuthorID
+		}
 		c.HTML(http.StatusOK, "admin_site", h.adminView(c, gin.H{
 			"Title":                    "站点设置",
 			"Setting":                  site,
@@ -578,6 +582,7 @@ func (h *Handler) AdminSite() gin.HandlerFunc {
 			"SelectedPrivacyArticleID": selectedPrivacyArticleID,
 			"SelectedTermsArticleID":   selectedTermsArticleID,
 			"SelectedAuthorID":         selectedAuthorID,
+			"SelectedAIAuthorID":       selectedAIAuthorID,
 			"Saved":                    c.Query("ok") == "1",
 		}))
 	}
@@ -654,6 +659,16 @@ if authorID := c.PostForm("author_id"); authorID != "" {
 			}
 		} else {
 			site.AuthorID = nil
+		}
+		if aiAuthorID := c.PostForm("ai_author_id"); aiAuthorID != "" {
+			if id, err := strconv.Atoi(aiAuthorID); err == nil && id > 0 {
+				uid := uint(id)
+				site.AIAuthorID = &uid
+			} else {
+				site.AIAuthorID = nil
+			}
+		} else {
+			site.AIAuthorID = nil
 		}
 		if value := strings.TrimSpace(c.PostForm("site_created_at")); value != "" {
 			if t, err := time.ParseInLocation("2006-01-02T15:04", value, time.Local); err == nil {
