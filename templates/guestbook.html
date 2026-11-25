@@ -1,6 +1,6 @@
 {{ define "guestbook" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=8">
+<link rel="stylesheet" href="/static/np.css?v=16">
 {{ template "nav" . }}
 
 <div class="np">
@@ -49,8 +49,8 @@
           </span>
           <span class="np-msg-name">{{ .Nickname }}</span>
           {{ if .User }}
-          <span class="np-level">Lv.{{ .User.Level }} {{ levelTitle .User.Level }}</span>
-          {{ if .User.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>{{ else if .User.IsAdmin }}<span class="np-role">管理员</span>{{ end }}
+          <span class="np-level np-level-{{ .User.Level }}">Lv.{{ .User.Level }} {{ levelTitle .User.Level }}</span>
+          {{ if .User.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>{{ else if .User.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>{{ else if .User.IsAdmin }}<span class="np-role">管理员</span>{{ end }}
           {{ end }}
           <span class="np-msg-time">{{ formatTime .CreatedAt }}</span>
         </div>

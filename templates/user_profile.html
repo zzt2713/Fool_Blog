@@ -1,6 +1,6 @@
 {{ define "user_profile" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=8">
+<link rel="stylesheet" href="/static/np.css?v=16">
 <style>
 .up-hero {
   display: flex; gap: 24px; align-items: flex-start;
@@ -45,8 +45,9 @@
       <div class="up-hero-main">
         <h1 class="np-title">{{ .ProfileUser.Nickname }}</h1>
         <div class="up-hero-badges">
-          <span class="np-level">Lv.{{ .ProfileUser.Level }} {{ .LevelTitle }}</span>
-          {{ if .ProfileUser.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>
+          <span class="np-level np-level-{{ .ProfileUser.Level }}">Lv.{{ .ProfileUser.Level }} {{ .LevelTitle }}</span>
+          {{ if .ProfileUser.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>
+          {{ else if .ProfileUser.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>
           {{ else if .ProfileUser.IsAdmin }}<span class="np-role">管理员</span>{{ end }}
         </div>
         {{ if .ProfileUser.Bio }}<p class="np-sub up-hero-bio">{{ .ProfileUser.Bio }}</p>{{ end }}

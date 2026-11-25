@@ -139,6 +139,47 @@ func init() {
 	)
 }
 
+// RenderAIReview 把 AI 点评渲染成 HTML。
+// 模型有时会把「核心主题 / 写作亮点 / 改进建议」三块挤在一行里（老提示词甚至
+// 明确要求「不能换行」），渲染后只有一个 <p>，页面上就看不到分段。
+// 这里在交给 Markdown 之前，把「**xxx**：」开头的模块拆成独立段落，
+// 保证无论模型怎么输出，最终都是三段。
+func RenderAIReview(src string) (string, error) {
+	return RenderMarkdown(splitAIReviewSections(src))
+}
+
+// splitAIReviewSections 在每个「**标题**：」前插入空行（首个除外）。
+// 已经在行首/段首的保持不变，避免重复插入空行。
+func splitAIReviewSections(src string) string {
+	re := regexp.MustCompile(`\*\*[^*\n]{2,12}\*\*[：:]`)
+	locs := re.FindAllStringIndex(src, -1)
+	if len(locs) <= 1 {
+		return src
+	}
+	var b strings.Builder
+	last := 0
+	for i, loc := range locs {
+		if i == 0 {
+			continue
+		}
+		start := loc[0]
+		// 前面已经是空行（\n\n 或段首）则跳过
+		prefix := src[last:start]
+		b.WriteString(prefix)
+		trimmed := strings.TrimRight(prefix, " \t")
+		if !strings.HasSuffix(trimmed, "\n\n") {
+			if strings.HasSuffix(trimmed, "\n") {
+				b.WriteString("\n")
+			} else {
+				b.WriteString("\n\n")
+			}
+		}
+		last = start
+	}
+	b.WriteString(src[last:])
+	return b.String()
+}
+
 func RenderMarkdown(src string) (string, error) {
 	var buf bytes.Buffer
 	// 每次渲染都用新的 id 集合，保证同一篇文章内锚点唯一，

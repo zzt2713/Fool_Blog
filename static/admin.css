@@ -458,12 +458,14 @@ ul { list-style: none; padding: 0; margin: 0; }
   border-radius: var(--radius-sm);
   line-height: 22px;
 }
-.level-badge-1 { background: var(--bg-layout); color: var(--text-secondary); }
-.level-badge-2 { background: var(--primary-bg); color: var(--primary); }
-.level-badge-3 { background: var(--success-bg); color: var(--success); }
-.level-badge-4 { background: var(--warning-bg); color: var(--warning); }
-.level-badge-5 { background: #fff0f6; color: #eb2f96; }
-.level-badge-6 { background: #f9f0ff; color: #722ed1; }
+/* 等级配色与前台 app.css 保持一致：灰 → 蓝 → 青 → 绿 → 橙 → 红 → 紫 */
+.level-badge-1 { background: #e5e7eb; color: #6b7280; }
+.level-badge-2 { background: #dbeafe; color: #2563eb; }
+.level-badge-3 { background: #cffafe; color: #0891b2; }
+.level-badge-4 { background: #d1fae5; color: #059669; }
+.level-badge-5 { background: #ffedd5; color: #ea580c; }
+.level-badge-6 { background: #fee2e2; color: #dc2626; }
+.level-badge-7 { background: #ede9fe; color: #7c3aed; }
 
 /* ===== Stat Cards ===== */
 .stat-grid {

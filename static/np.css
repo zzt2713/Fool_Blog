@@ -281,6 +281,46 @@ html.dark .np {
   text-decoration: none; transform: translateY(-1px);
 }
 .np-chip.is-on { font-weight: 600; }
+/* ---------- 浏览入口卡（标签页底部指向 /posts 与 /ai） ----------
+   D2 竖排大卡：图标在上，标题 + 描述竖排，块面大、点击区域宽。 */
+.np-entries {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.np-entry {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 22px;
+  border-radius: 14px;
+  border: 1px solid var(--np-glass-bd);
+  background: var(--np-glass);
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  text-decoration: none;
+  transition: border-color .16s ease, transform .16s ease;
+}
+.np-entry:hover {
+  border-color: rgba(var(--primary-rgb), .45);
+  transform: translateY(-2px);
+}
+.np-entry-ai:hover { border-color: rgba(139, 92, 246, .5); }
+.np-entry-ic {
+  width: 40px; height: 40px; flex: 0 0 auto;
+  display: grid; place-items: center;
+  border-radius: 11px;
+  background: rgba(var(--primary-rgb), .1);
+  color: var(--primary);
+  font-size: 17px;
+}
+.np-entry-ic-ai {
+  background: rgba(139, 92, 246, .12);
+  color: #7c3aed;
+}
+html.dark .np-entry-ic-ai { background: rgba(139, 92, 246, .22); color: #c4b5fd; }
+.np-entry-t { display: block; font-size: 16px; font-weight: 650; color: var(--text); }
+.np-entry-d { display: block; margin-top: 3px; font-size: 12.5px; color: var(--text-secondary); line-height: 1.55; }
+@media (max-width: 640px) { .np-entries { grid-template-columns: 1fr; } }
+
 .np-chip-count {
   font-size: 11.5px; font-variant-numeric: tabular-nums;
   color: var(--text-tertiary); font-weight: 600;
@@ -300,6 +340,23 @@ html.dark .np-tag { background: rgba(96, 165, 250, .14); color: #93c5fd; }
   padding: 2px 8px; border-radius: 999px;
   background: rgba(var(--primary-rgb), .1); color: var(--primary);
 }
+/* 等级分色：Lv1 灰 → 2 蓝 → 3 青 → 4 绿 → 5 橙 → 6 红 → 7 紫
+   与 app.css / admin.css 的 .level-badge-N 同一套色板 */
+.np-level-1 { background: #e5e7eb; color: #6b7280; }
+.np-level-2 { background: #dbeafe; color: #2563eb; }
+.np-level-3 { background: #cffafe; color: #0891b2; }
+.np-level-4 { background: #d1fae5; color: #059669; }
+.np-level-5 { background: #ffedd5; color: #ea580c; }
+.np-level-6 { background: #fee2e2; color: #dc2626; }
+.np-level-7 { background: #ede9fe; color: #7c3aed; }
+
+html.dark .np-level-1 { background: rgba(156,163,175,.18); color: #d1d5db; }
+html.dark .np-level-2 { background: rgba(96,165,250,.2); color: #93c5fd; }
+html.dark .np-level-3 { background: rgba(34,211,238,.18); color: #67e8f9; }
+html.dark .np-level-4 { background: rgba(52,211,153,.18); color: #6ee7b7; }
+html.dark .np-level-5 { background: rgba(251,146,60,.18); color: #fdba74; }
+html.dark .np-level-6 { background: rgba(248,113,113,.18); color: #fca5a5; }
+html.dark .np-level-7 { background: rgba(167,139,250,.2); color: #c4b5fd; }
 .np-role {
   display: inline-block; font-size: 11.5px; font-weight: 700;
   padding: 2px 8px; border-radius: 999px;
@@ -308,6 +365,28 @@ html.dark .np-tag { background: rgba(96, 165, 250, .14); color: #93c5fd; }
 html.dark .np-role { background: rgba(245, 158, 11, .18); color: #fbbf24; }
 .np-role-super { background: rgba(239, 68, 68, .14); color: #dc2626; }
 html.dark .np-role-super { background: rgba(239, 68, 68, .2); color: #fca5a5; }
+/* AI 管理员：浅紫底 + 紫字 + 前缀小圆点 + 「AI」加粗
+   与预览 ai-badge-styles.html 的 C1+B2 完全一致 */
+.np-role-ai {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: rgba(139, 92, 246, .14); color: #7c3aed;
+  font-weight: 700; letter-spacing: .01em;
+  white-space: nowrap;
+}
+html.dark .np-role-ai {
+  background: rgba(139, 92, 246, .22); color: #c4b5fd;
+}
+.np-role-ai::before {
+  content: ''; width: 5px; height: 5px; border-radius: 50%;
+  background: #8b5cf6; opacity: 1;
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, .18);
+  flex: 0 0 auto;
+}
+html.dark .np-role-ai::before {
+  background: #c4b5fd;
+  box-shadow: 0 0 0 3px rgba(196, 181, 253, .2);
+}
+.np-role-ai b { font-weight: 800; letter-spacing: .04em; }
 
 /* ---------- 文章行（新版列表） ---------- */
 .np-rows { display: flex; flex-direction: column; }
@@ -644,6 +723,13 @@ mark {
 .np-author-intro {
   margin: 0 0 16px; font-size: 14.5px; line-height: 1.85;
   color: var(--text-secondary); white-space: pre-wrap;
+}
+/* 个性签名加「」括号，和首页作者卡一致；保持左对齐 */
+.np-author-intro.np-intro-quoted::before {
+  content: "「"; color: var(--text-tertiary); margin-right: 2px;
+}
+.np-author-intro.np-intro-quoted::after {
+  content: "」"; color: var(--text-tertiary); margin-left: 2px;
 }
 .np-author-social { display: flex; flex-wrap: wrap; gap: 12px; }
 .np-social {

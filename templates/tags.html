@@ -1,6 +1,6 @@
 {{ define "tags" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=8">
+<link rel="stylesheet" href="/static/np.css?v=16">
 {{ template "nav" . }}
 
 <div class="np">
@@ -33,6 +33,25 @@
     {{ else }}
     <div class="np-panel np-empty"><i class="fa fa-tags"></i><p>暂无标签。</p></div>
     {{ end }}
+  </section>
+
+  {{/* 浏览入口：全部文章 / AI 专区 */}}
+  <section class="np-sec">
+    <div class="np-sec-head">
+      <h2>浏览文章</h2>
+    </div>
+    <div class="np-entries">
+      <a class="np-entry" href="/posts">
+        <span class="np-entry-ic"><i class="fa fa-file-text-o"></i></span>
+        <span class="np-entry-t">全部文章</span>
+        <span class="np-entry-d">按时间与置顶排序的完整文章列表</span>
+      </a>
+      <a class="np-entry np-entry-ai" href="/ai">
+        <span class="np-entry-ic np-entry-ic-ai"><i class="fa fa-magic"></i></span>
+        <span class="np-entry-t">AI 专区</span>
+        <span class="np-entry-d">由 AI 自动生成的资讯与解读</span>
+      </a>
+    </div>
   </section>
 
 </div>

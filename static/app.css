@@ -964,12 +964,23 @@ html.dark .emoji-picker-btn:hover { background: #374151 !important; }
   display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px;
   border-radius: 10px; line-height: 1.6; vertical-align: middle;
 }
+/* 等级配色：Lv1 灰 → Lv2 蓝 → Lv3 青 → Lv4 绿 → Lv5 橙 → Lv6 红 → Lv7 紫
+   全站共用（评论区 / 后台 / 作者页）。深色主题单独一套，保证在深底上有足够对比。 */
 .level-badge-1 { background: #e5e7eb; color: #6b7280; }
 .level-badge-2 { background: #dbeafe; color: #2563eb; }
-.level-badge-3 { background: #d1fae5; color: #059669; }
-.level-badge-4 { background: #fef3c7; color: #d97706; }
-.level-badge-5 { background: #fce7f3; color: #db2777; }
-.level-badge-6 { background: #ede9fe; color: #7c3aed; }
+.level-badge-3 { background: #cffafe; color: #0891b2; }
+.level-badge-4 { background: #d1fae5; color: #059669; }
+.level-badge-5 { background: #ffedd5; color: #ea580c; }
+.level-badge-6 { background: #fee2e2; color: #dc2626; }
+.level-badge-7 { background: #ede9fe; color: #7c3aed; }
+
+html.dark .level-badge-1 { background: rgba(156,163,175,.18); color: #d1d5db; }
+html.dark .level-badge-2 { background: rgba(96,165,250,.2); color: #93c5fd; }
+html.dark .level-badge-3 { background: rgba(34,211,238,.18); color: #67e8f9; }
+html.dark .level-badge-4 { background: rgba(52,211,153,.18); color: #6ee7b7; }
+html.dark .level-badge-5 { background: rgba(251,146,60,.18); color: #fdba74; }
+html.dark .level-badge-6 { background: rgba(248,113,113,.18); color: #fca5a5; }
+html.dark .level-badge-7 { background: rgba(167,139,250,.2); color: #c4b5fd; }
 .comment-list { list-style: none; padding: 0; margin: 0; }
 .comment-item {
   padding: 18px 0; border-bottom: 1px solid var(--border);

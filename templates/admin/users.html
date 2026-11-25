@@ -32,10 +32,12 @@
             <option value="0" {{ if eq .Role 0 }}selected{{ end }}>普通</option>
             <option value="1" {{ if eq .Role 1 }}selected{{ end }}>管理员</option>
             <option value="2" {{ if eq .Role 2 }}selected{{ end }}>超级管理员</option>
+            <option value="3" {{ if eq .Role 3 }}selected{{ end }}>AI 管理员</option>
           </select>
         </form>
         {{ else }}
           {{ if eq .Role 2 }}<span class="badge">超级管理员</span>
+          {{ else if eq .Role 3 }}<span class="badge">AI 管理员</span>
           {{ else if eq .Role 1 }}<span class="badge">管理员</span>
           {{ else }}<span>普通</span>{{ end }}
         {{ end }}

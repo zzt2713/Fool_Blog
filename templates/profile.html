@@ -1,6 +1,6 @@
 {{ define "profile" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=8">
+<link rel="stylesheet" href="/static/np.css?v=16">
 {{ template "nav" . }}
 
 <style>
@@ -51,6 +51,18 @@
 html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
 
 .me-contrib { margin-top: 0; }
+/* 贡献热力图挪到保存按钮下方，与表单同列 */
+.me-main { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.me-contrib-wrap { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; }
+.me-contrib-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap;
+}
+.me-contrib-head h2 {
+  margin: 0; font-family: var(--serif);
+  font-size: 18px; font-weight: 800; letter-spacing: .01em;
+  color: var(--text);
+}
 
 @media (max-width: 900px) {
   .me-grid { grid-template-columns: 1fr; }
@@ -123,9 +135,10 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
 
           <div class="me-level">
             <div class="me-level-top">
-              <span class="np-level">Lv.{{ .Me.Level }}</span>
+              <span class="np-level np-level-{{ .Me.Level }}">Lv.{{ .Me.Level }}</span>
               <span class="me-level-title">{{ .LevelTitle }}</span>
-              {{ if .Me.IsAdmin }}<span class="np-role{{ if .Me.IsSuperAdmin }} np-role-super{{ end }}">{{ if .Me.IsSuperAdmin }}超级管理员{{ else }}管理员{{ end }}</span>{{ end }}
+              {{ if .Me.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>
+              {{ else if .Me.IsAdmin }}<span class="np-role{{ if .Me.IsSuperAdmin }} np-role-super{{ end }}">{{ if .Me.IsSuperAdmin }}超级管理员{{ else }}管理员{{ end }}</span>{{ end }}
             </div>
             <div class="me-bar"><div class="me-bar-fill" style="width:{{ .ExpPercent }}%"></div></div>
             <div class="me-bar-meta">
@@ -148,6 +161,7 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
           </div>
         </div>
 
+        <div class="me-main">
         <form method="post" action="/me" class="np-form">
           <label class="np-field">
             <span>昵称</span>
@@ -189,34 +203,34 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
           </div>
         </form>
 
-      </div>
-    </div>
-  </section>
-
-  <!-- 贡献热力图 -->
-  <section class="np-sec">
-    <div class="np-sec-head">
-      <h2>贡献热力图</h2>
-      <span class="np-sec-note">最近一年的活跃记录</span>
-    </div>
-
-    <div class="np-panel np-body contrib-section me-contrib" data-url="/me/contributions">
-      <div class="contrib-total" id="contrib-total"></div>
-      <div class="contrib-gh">
-        <div class="contrib-wd"><span style="grid-row:2">一</span><span style="grid-row:4">三</span><span style="grid-row:6">五</span></div>
-        <div class="contrib-body">
-          <div class="contrib-months" id="contrib-months"></div>
-          <div class="contrib-grid" id="contrib-grid"></div>
+        {{/* 贡献热力图：放在保存按钮下方，与表单同列 */}}
+        <div class="me-contrib-wrap">
+          <div class="me-contrib-head">
+            <h2>贡献热力图</h2>
+            <span class="np-sec-note">最近一年的活跃记录</span>
+          </div>
+          <div class="np-panel np-body contrib-section me-contrib" data-url="/me/contributions">
+            <div class="contrib-total" id="contrib-total"></div>
+            <div class="contrib-gh">
+              <div class="contrib-wd"><span style="grid-row:2">一</span><span style="grid-row:4">三</span><span style="grid-row:6">五</span></div>
+              <div class="contrib-body">
+                <div class="contrib-months" id="contrib-months"></div>
+                <div class="contrib-grid" id="contrib-grid"></div>
+              </div>
+            </div>
+            <div class="contrib-legend">
+              <span>少</span>
+              <span class="contrib-cell" data-level="0"></span>
+              <span class="contrib-cell" data-level="1"></span>
+              <span class="contrib-cell" data-level="2"></span>
+              <span class="contrib-cell" data-level="3"></span>
+              <span class="contrib-cell" data-level="4"></span>
+              <span>多</span>
+            </div>
+          </div>
         </div>
-      </div>
-      <div class="contrib-legend">
-        <span>少</span>
-        <span class="contrib-cell" data-level="0"></span>
-        <span class="contrib-cell" data-level="1"></span>
-        <span class="contrib-cell" data-level="2"></span>
-        <span class="contrib-cell" data-level="3"></span>
-        <span class="contrib-cell" data-level="4"></span>
-        <span>多</span>
+        </div>
+
       </div>
     </div>
   </section>
@@ -294,17 +308,28 @@ async function setAvatarFrame(frame) {
 	} catch (err) { alert('设置失败'); }
 }
 
-document.getElementById('random-avatar-btn').addEventListener('click', async () => {
+document.getElementById('random-avatar-btn').addEventListener('click', async function () {
+  var btn = this;
+  if (btn.disabled) return;
+  var original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> 获取中';
   try {
     const r = await fetch('/me/avatar/random', { method: 'POST' });
     const data = await r.json();
     if (data.code === 0) {
       const url = data.data.url + '?t=' + Date.now();
       document.getElementById('avatar-display').innerHTML = '<img src="' + url + '">';
+      if (typeof showToast === 'function') showToast('头像已更新', 'success');
     } else {
-      alert(data.msg || '获取失败');
+      if (typeof showToast === 'function') showToast(data.msg || '获取失败', 'error');
     }
-  } catch (err) { alert('获取失败'); }
+  } catch (err) {
+    if (typeof showToast === 'function') showToast('获取失败，请稍后重试', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
 });
 
 /* ── Check-in Calendar ── */

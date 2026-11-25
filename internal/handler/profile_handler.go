@@ -226,7 +226,22 @@ func (h *Handler) SetAvatarFrame() gin.HandlerFunc {
 	}
 }
 
-// RandomAvatar 随机头像
+// sameDay 判断两个时间是否落在同一个自然日（按本地时区）。
+func sameDay(a, b time.Time) bool {
+	ay, am, ad := a.Date()
+	by, bm, bd := b.Date()
+	return ay == by && am == bm && ad == bd
+}
+
+// isNextDay 判断 b 是否是 a 的「下一个自然日」。
+// 签到连续天数必须按自然日算，按小时差会在跨时段时误判。
+func isNextDay(a, b time.Time) bool {
+	ay, am, ad := a.Date()
+	y, m, d := b.Date()
+	next := time.Date(ay, am, ad, 0, 0, 0, 0, a.Location()).AddDate(0, 0, 1)
+	return next.Year() == y && next.Month() == m && next.Day() == d
+}
+
 // CheckIn 签到打卡
 func (h *Handler) CheckIn() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -248,15 +263,14 @@ func (h *Handler) CheckIn() gin.HandlerFunc {
 			return
 		}
 
-		// 计算连续签到天数
+		// 计算连续签到天数：按「自然日」判断，不能按小时差。
+		// 原实现用 now.Sub(last).Hours()/24 <= 1，昨天晚上 22 点签到、今天
+		// 上午 9 点再签，间隔 11 小时算 0.45 天没问题；但昨天 9 点签、今天
+		// 10 点签，间隔 25 小时 = 1.04 天就直接断开，日历上明明是连着的。
 		consecutive := 1
 		if u.LastCheckInAt != nil {
-			last := u.LastCheckInAt
-			diff := now.Sub(*last).Hours() / 24
-			if diff <= 1 {
+			if isNextDay(*u.LastCheckInAt, now) || sameDay(*u.LastCheckInAt, now) {
 				consecutive = u.ConsecutiveCheckIn + 1
-			} else if diff > 1 {
-				consecutive = 1
 			}
 		}
 

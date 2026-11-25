@@ -195,14 +195,16 @@ func (h *Handler) APIArticles() gin.HandlerFunc {
 			page = 1
 		}
 		const pageSize = 10
+		// 与 /posts 同口径：排除 AI 发布文章，避免 AI 内容混进用户列表
 		var total int64
-		h.DB.Model(&model.Article{}).Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false).Count(&total)
+		service.ExcludeAI(h.DB.Model(&model.Article{}).
+			Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false)).Count(&total)
 		if lastPage := (int(total) + pageSize - 1) / pageSize; page > lastPage && lastPage > 0 {
 			page = lastPage
 		}
 		var articles []model.Article
-		h.DB.Preload("Author").Preload("Tags").
-			Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false).
+		service.ExcludeAI(h.DB.Preload("Author").Preload("Tags").
+			Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false)).
 			Order("is_top DESC, pin_bottom ASC, display_time DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
@@ -272,7 +274,7 @@ func (h *Handler) APIArticleDetail() gin.HandlerFunc {
 		}
 		aiReviewRendered := ""
 		if article.AIReview != "" {
-			aiReviewRendered, _ = service.RenderMarkdown(article.AIReview)
+			aiReviewRendered, _ = service.RenderAIReview(article.AIReview)
 		}
 		c.JSON(200, gin.H{"code": 0, "data": gin.H{
 			"id": article.ID, "slug": article.Slug, "title": article.Title,
@@ -373,18 +375,19 @@ func (h *Handler) APITagArticles() gin.HandlerFunc {
 			page = 1
 		}
 		const pageSize = 10
+		// 与 /posts、/archive 同口径：排除 AI 发布文章
 		var total int64
-		h.DB.Model(&model.Article{}).
+		service.ExcludeAI(h.DB.Model(&model.Article{}).
 			Joins("JOIN article_tags at ON at.article_id = articles.id").
-			Where("at.tag_id = ? AND articles.status = ? AND articles.pin_hidden = ?", tagID, model.ArticleStatusPublished, false).
+			Where("at.tag_id = ? AND articles.status = ? AND articles.pin_hidden = ?", tagID, model.ArticleStatusPublished, false)).
 			Count(&total)
 		if lastPage := (int(total) + pageSize - 1) / pageSize; page > lastPage && lastPage > 0 {
 			page = lastPage
 		}
 		var articles []model.Article
-		h.DB.Preload("Author").
+		service.ExcludeAI(h.DB.Preload("Author").
 			Joins("JOIN article_tags at ON at.article_id = articles.id").
-			Where("at.tag_id = ? AND articles.status = ? AND articles.pin_hidden = ?", tagID, model.ArticleStatusPublished, false).
+			Where("at.tag_id = ? AND articles.status = ? AND articles.pin_hidden = ?", tagID, model.ArticleStatusPublished, false)).
 			Order("articles.created_at DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
@@ -516,13 +519,10 @@ func (h *Handler) APICheckIn() gin.HandlerFunc {
 			c.JSON(200, gin.H{"code": 1, "msg": "今天已签到"})
 			return
 		}
+		// 按自然日判断，跨月（10-31 → 11-01）也能正确接上
 		consecutive := 1
-		if u.LastCheckInAt != nil {
-			y, m, d := u.LastCheckInAt.Date()
-			ty, tm, td := now.Date()
-			if ty == y && tm == m && td-d == 1 {
-				consecutive = u.ConsecutiveCheckIn + 1
-			}
+		if u.LastCheckInAt != nil && isNextDay(*u.LastCheckInAt, now) {
+			consecutive = u.ConsecutiveCheckIn + 1
 		}
 		h.DB.Model(u).Updates(map[string]any{
 			"last_check_in_at":    now,
@@ -1223,13 +1223,18 @@ func (h *Handler) APIRelatedArticles() gin.HandlerFunc {
 		for _, t := range article.Tags {
 			tagIDs = append(tagIDs, t.ID)
 		}
-		var related []model.Article
-		h.DB.Distinct("articles.*").Preload("Tags").Preload("Author").
+		// 相关文章只在同一内容池内推荐：AI 文章只推 AI，用户文章只推用户文章
+		q := h.DB.Distinct("articles.*").Preload("Tags").Preload("Author").
 			Joins("JOIN article_tags at ON at.article_id = articles.id").
 			Where("at.tag_id IN ? AND articles.id != ? AND articles.status = ?",
-				tagIDs, article.ID, model.ArticleStatusPublished).
-			Order("articles.created_at DESC").
-			Limit(6).Find(&related)
+				tagIDs, article.ID, model.ArticleStatusPublished)
+		if article.IsAI {
+			q = service.OnlyAI(q)
+		} else {
+			q = service.ExcludeAI(q)
+		}
+		var related []model.Article
+		q.Order("articles.created_at DESC").Limit(6).Find(&related)
 
 		type articleItem struct {
 			ID       uint   `json:"id"`

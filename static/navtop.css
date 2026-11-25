@@ -403,17 +403,35 @@ body.has-wallpaper .gnav-wrap.at-top .gnav {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-body.has-wallpaper .gnav-wrap.at-top .gnav-brand,
-body.has-wallpaper .gnav-wrap.at-top .gnav-links > a,
-body.has-wallpaper .gnav-wrap.at-top .nav-bell,
-body.has-wallpaper .gnav-wrap.at-top .user-chip,
-body.has-wallpaper .gnav-wrap.at-top .nav-auth-link,
-body.has-wallpaper .gnav-wrap.at-top .menu-toggle,
-body.has-wallpaper .gnav-wrap.at-top .nav-tools .icon-btn {
+/* 暗色 + 壁纸：壁纸被深色遮罩压暗，白字可读 */
+html.dark body.has-wallpaper .gnav-wrap.at-top .gnav-brand,
+html.dark body.has-wallpaper .gnav-wrap.at-top .gnav-links > a,
+html.dark body.has-wallpaper .gnav-wrap.at-top .nav-bell,
+html.dark body.has-wallpaper .gnav-wrap.at-top .user-chip,
+html.dark body.has-wallpaper .gnav-wrap.at-top .nav-auth-link,
+html.dark body.has-wallpaper .gnav-wrap.at-top .menu-toggle,
+html.dark body.has-wallpaper .gnav-wrap.at-top .nav-tools .icon-btn {
   color: #fff;
   text-shadow: 0 1px 10px rgba(0, 0, 0, .45);
 }
-body.has-wallpaper .gnav-wrap.at-top .user-chip { border-color: rgba(255, 255, 255, .5); }
+html.dark body.has-wallpaper .gnav-wrap.at-top .user-chip { border-color: rgba(255, 255, 255, .5); }
+
+/* 亮色 + 壁纸：壁纸外面盖的是一层浅白纱（applyWallpaper 的 rgba(240,242,245,.3~.38)），
+   底色被提亮，白字会糊成一片。改成深色文字，且不加任何 text-shadow。 */
+html:not(.dark) body.has-wallpaper .gnav-wrap.at-top .gnav-brand,
+html:not(.dark) body.has-wallpaper .gnav-wrap.at-top .gnav-links > a,
+html:not(.dark) body.has-wallpaper .gnav-wrap.at-top .nav-bell,
+html:not(.dark) body.has-wallpaper .gnav-wrap.at-top .user-chip,
+html:not(.dark) body.has-wallpaper .gnav-wrap.at-top .nav-auth-link,
+html:not(.dark) body.has-wallpaper .gnav-wrap.at-top .menu-toggle,
+html:not(.dark) body.has-wallpaper .gnav-wrap.at-top .nav-tools .icon-btn {
+  color: #1f2937;
+  text-shadow: none;
+}
+html:not(.dark) body.has-wallpaper .gnav-wrap.at-top .user-chip {
+  border-color: rgba(31, 41, 55, .22);
+  background: rgba(255, 255, 255, .35);
+}
 /* 叠图态下悬停/当前页也用导航强调色。
    这里原先是写死的 #fff，选择器特异性 (0,4,1) 压过上面普通的
    .gnav-links > a:hover (0,2,0)，结果开着壁纸、停在页面顶部时

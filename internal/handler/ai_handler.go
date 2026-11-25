@@ -23,7 +23,7 @@ func (h *Handler) AIReview() gin.HandlerFunc {
 
 		// 已有点评，渲染 markdown 返回
 		if article.AIReview != "" {
-			rendered, _ := service.RenderMarkdown(article.AIReview)
+			rendered, _ := service.RenderAIReview(article.AIReview)
 			c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"review": article.AIReview, "rendered": rendered}})
 			return
 		}

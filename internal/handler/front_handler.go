@@ -303,10 +303,19 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 
 		var aiReviewHTML template.HTML
 		if article.AIReview != "" {
-			if rendered, err := service.RenderMarkdown(article.AIReview); err == nil {
+			if rendered, err := service.RenderAIReview(article.AIReview); err == nil {
 				aiReviewHTML = template.HTML(rendered)
 			}
 		}
+
+			// 相关文章 / 上一篇下一篇只在同一内容池内推荐：
+			// 读用户文章时不推 AI 文章，读 AI 文章时不推用户文章。
+			samePool := func(q *gorm.DB) *gorm.DB {
+				if article.IsAI {
+					return service.OnlyAI(q)
+				}
+				return service.ExcludeAI(q)
+			}
 
 			var relatedArticles []model.Article
 			if len(article.Tags) > 0 {
@@ -314,10 +323,10 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 				for _, t := range article.Tags {
 					tagIDs = append(tagIDs, t.ID)
 				}
-				h.DB.Distinct("articles.*").Preload("Tags").
+				samePool(h.DB.Distinct("articles.*").Preload("Tags").
 					Joins("JOIN article_tags at ON at.article_id = articles.id").
 					Where("at.tag_id IN ? AND articles.id != ? AND articles.status = ?",
-						tagIDs, article.ID, model.ArticleStatusPublished).
+						tagIDs, article.ID, model.ArticleStatusPublished)).
 					Order("articles.created_at DESC").
 					Limit(6).Find(&relatedArticles)
 			}
@@ -325,15 +334,15 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 			// 上一篇/下一篇：与前台列表同口径（display_time 倒序），取相邻两篇
 			var prevArticle, nextArticle *model.Article
 			var pa model.Article
-			if h.DB.Where("status = ? AND (display_time, id) < (?, ?)",
-				model.ArticleStatusPublished, article.DisplayTime, article.ID).
+			if samePool(h.DB.Where("status = ? AND (display_time, id) < (?, ?)",
+				model.ArticleStatusPublished, article.DisplayTime, article.ID)).
 				Order("display_time DESC, id DESC").Limit(1).
 				First(&pa).Error == nil {
 				prevArticle = &pa
 			}
 			var na model.Article
-			if h.DB.Where("status = ? AND (display_time, id) > (?, ?)",
-				model.ArticleStatusPublished, article.DisplayTime, article.ID).
+			if samePool(h.DB.Where("status = ? AND (display_time, id) > (?, ?)",
+				model.ArticleStatusPublished, article.DisplayTime, article.ID)).
 				Order("display_time ASC, id ASC").Limit(1).
 				First(&na).Error == nil {
 				nextArticle = &na

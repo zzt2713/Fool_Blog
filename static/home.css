@@ -123,6 +123,59 @@ html.dark .nh-ava-fb {
   background: rgba(var(--primary-rgb), .1);
   color: var(--primary);
 }
+/* 等级分色，与全站 .level-badge-N / .np-level-N 同一套色板 */
+.nh-lv-1 { background: #e5e7eb; color: #6b7280; }
+.nh-lv-2 { background: #dbeafe; color: #2563eb; }
+.nh-lv-3 { background: #cffafe; color: #0891b2; }
+.nh-lv-4 { background: #d1fae5; color: #059669; }
+.nh-lv-5 { background: #ffedd5; color: #ea580c; }
+.nh-lv-6 { background: #fee2e2; color: #dc2626; }
+.nh-lv-7 { background: #ede9fe; color: #7c3aed; }
+html.dark .nh-lv-1 { background: rgba(156,163,175,.18); color: #d1d5db; }
+html.dark .nh-lv-2 { background: rgba(96,165,250,.2); color: #93c5fd; }
+html.dark .nh-lv-3 { background: rgba(34,211,238,.18); color: #67e8f9; }
+html.dark .nh-lv-4 { background: rgba(52,211,153,.18); color: #6ee7b7; }
+html.dark .nh-lv-5 { background: rgba(251,146,60,.18); color: #fdba74; }
+html.dark .nh-lv-6 { background: rgba(248,113,113,.18); color: #fca5a5; }
+html.dark .nh-lv-7 { background: rgba(167,139,250,.2); color: #c4b5fd; }
+/* AI 管理员：紫色徽章 + 头像外圈紫光 + 卡片光边转紫 */
+.nh-role-ai {
+  font-family: var(--sans);
+  font-size: 10.5px; font-weight: 700; letter-spacing: .04em;
+  padding: 2px 8px; border-radius: 5px;
+  background: rgba(139, 92, 246, .12);
+  color: #7c3aed;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.nh-role-ai::before {
+  content: "AI";
+  font-size: 8.5px; font-weight: 800; letter-spacing: .08em;
+  padding: 1px 4px; border-radius: 3px;
+  background: rgba(139, 92, 246, .16);
+}
+html.dark .nh-role-ai { background: rgba(139, 92, 246, .2); color: #c4b5fd; }
+html.dark .nh-role-ai::before { background: rgba(139, 92, 246, .3); }
+
+/* AI 作者卡：光边与头像柔光换成紫色，其余布局不变 */
+.nh-author-ai .nh-ava .avatar-wrap {
+  filter: drop-shadow(0 0 6px rgba(139, 92, 246, .35));
+}
+.nh-author-ai .nh-ava:hover .avatar-wrap {
+  filter: drop-shadow(0 0 6px rgba(139, 92, 246, .55))
+          drop-shadow(0 8px 20px rgba(139, 92, 246, .35));
+}
+.nh-author-ai {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, .3), rgba(255, 255, 255, .3)),
+    linear-gradient(145deg, rgba(196, 181, 253, .95) 0%, rgba(255, 255, 255, .18) 38%,
+                            rgba(255, 255, 255, .05) 62%, rgba(167, 139, 250, .7) 100%);
+}
+html.dark .nh-author-ai {
+  background-image:
+    linear-gradient(rgba(26, 34, 52, .36), rgba(26, 34, 52, .36)),
+    linear-gradient(145deg, rgba(196, 181, 253, .5) 0%, rgba(255, 255, 255, .08) 38%,
+                            rgba(255, 255, 255, .02) 62%, rgba(139, 92, 246, .38) 100%);
+}
 /* 个性签名：沿用旧首页的作者签名样式（衬线 / 加粗 / 淡色引号「」），左对齐 */
 .nh-quote {
   margin: 0;
@@ -508,9 +561,6 @@ html.dark .nh-ai-note {
 /* 首卡占左侧 2×2 */
 .nh-ai-grid .nh-card:nth-child(1) { grid-column: 1; grid-row: span 2; }
 .nh-ai-lead h3 { font-size: 19px; -webkit-line-clamp: 3; }
-
-/* AI 角标：主色实底 */
-.nh-bdg.ai { background: rgba(var(--primary-rgb), .9); }
 
 @media (max-width: 960px) {
   .nh-ai-grid {

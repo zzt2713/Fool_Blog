@@ -1,6 +1,6 @@
 {{ define "article" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=8">
+<link rel="stylesheet" href="/static/np.css?v=16">
 {{/* 本页样式表由 partials.html 的 head 引入（/static/article.css）。
      放在 head 里是为了让导航一出现就是最终形态：样式如果排到 <header> 之后再出现，
      浏览器会先按默认样式把导航和 128×128 的 logo 原图画出来，直连本页时就是先闪一个大 logo。 */}}
@@ -56,7 +56,8 @@
           </a>
         </span>
         <a href="/user/{{ .Article.Author.ID }}">{{ .Article.Author.Nickname }}</a>
-        <span class="np-level">Lv.{{ .Article.Author.Level }}</span>
+        {{ if .Article.Author.IsAI }}<span class="np-role np-role-ai art-role-ai"><b>AI</b> 管理员</span>
+        {{ else }}<span class="np-level np-level-{{ .Article.Author.Level }}">Lv.{{ .Article.Author.Level }}</span>{{ end }}
         <span class="sep">·</span>
         {{ end }}
         <span><i class="fa fa-clock-o"></i> {{ formatTime .Article.CreatedAt }}</span>
@@ -74,13 +75,19 @@
     <aside class="art-side">
 
       <nav class="article-toc art-toc np-panel" id="article-toc">
-        <div class="art-toc-title">目录</div>
+        <div class="art-toc-hd">
+          <b>目录</b>
+          {{ if .TOC }}<span class="art-toc-cnt"><em id="toc-cur">1</em> / {{ len .TOC }}</span>{{ end }}
+        </div>
+        {{ if .TOC }}<div class="art-toc-line"><i id="toc-progress"></i></div>{{ end }}
         {{ if .TOC }}
-        <ol>
-        {{ range .TOC }}
-          <li class="toc-l{{ .Level }}"><a href="#{{ .ID }}">{{ .Title }}</a></li>
-        {{ end }}
-        </ol>
+        <div class="art-toc-body">
+          <ol>
+          {{ range .TOC }}
+            <li class="toc-l{{ .Level }}"><a href="#{{ .ID }}">{{ .Title }}</a></li>
+          {{ end }}
+          </ol>
+        </div>
         {{ else }}
         <p class="np-note art-toc-empty">暂无目录</p>
         {{ end }}
@@ -132,56 +139,54 @@
         </div>
       </article>
 
-      {{/* 作者/统计/操作：正文最下方，合并为一张磨砂卡（目录留在侧栏跟随滚动） */}}
-      <div class="np-panel art-card art-main-card">
-        <div class="art-main-cards">
+      {{/* 作者/统计/操作：正文最下方。上半作者区，下半一条紧凑工具栏 */}}
+      <div class="np-panel art-main-card">
         {{ if .Article.Author }}
         <div class="art-author">
-          <span class="avatar-wrap"{{ if .Article.Author.AvatarFrame }} style="--avatar-frame: url('/static/avatar_frames/{{ .Article.Author.AvatarFrame }}');"{{ end }}>
-            <a href="/user/{{ .Article.Author.ID }}" class="avatar-link art-meta-ava" title="查看 {{ .Article.Author.Nickname }} 的主页">
-              {{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}" alt="">
-              {{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}
-            </a>
-          </span>
-          <div class="who">
-            <b>{{ .Article.Author.Nickname }}</b>
-            <span class="np-level">Lv.{{ .Article.Author.Level }} {{ levelTitle .Article.Author.Level }}</span>
+          <div class="art-author-id">
+            <span class="avatar-wrap art-author-ava"{{ if .Article.Author.AvatarFrame }} style="--avatar-frame: url('/static/avatar_frames/{{ .Article.Author.AvatarFrame }}');"{{ end }}>
+              <a href="/user/{{ .Article.Author.ID }}" class="avatar-link art-meta-ava" title="查看 {{ .Article.Author.Nickname }} 的主页">
+                {{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}" alt="">
+                {{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}
+              </a>
+            </span>
+          </div>
+          <div class="art-author-tx">
+            <div class="art-author-top">
+              <b class="art-author-name">{{ .Article.Author.Nickname }}</b>
+              <span class="art-author-lv art-author-lv-{{ .Article.Author.Level }}{{ if .Article.Author.IsAI }} is-ai{{ end }}">Lv.{{ .Article.Author.Level }}</span>
+            </div>
             {{ if .Article.Author.Bio }}<p class="bio">{{ .Article.Author.Bio }}</p>{{ end }}
           </div>
         </div>
         {{ end }}
 
-        <div class="art-stat-card">
-          <div class="art-stat-row">
-            <div class="art-stat"><b>{{ .Article.ViewCount }}</b><span>浏览</span></div>
-            <div class="art-stat"><b id="like-count-stat">{{ .Article.LikeCount }}</b><span>点赞</span></div>
-            <div class="art-stat"><b>{{ .Article.CommentCount }}</b><span>评论</span></div>
+        <div class="art-main-bar">
+          <div class="art-stat-inline">
+            <span><b>{{ .Article.ViewCount }}</b>浏览</span>
+            <span><b id="like-count-stat">{{ .Article.LikeCount }}</b>点赞</span>
+            <span><b>{{ .Article.CommentCount }}</b>评论</span>
           </div>
-        </div>
-
-        <div class="art-ops">
-          <div class="art-ops-row">
+          <div class="art-ops">
             <button id="like-btn" class="art-like-btn" data-url="/article/{{ .Article.ID }}/like" {{ if .Liked }}disabled{{ end }}>
               {{ if .Liked }}已赞 {{ else }}赞 {{ end }}<span id="like-count">{{ .Article.LikeCount }}</span>
             </button>
             <button id="fav-btn" class="art-fav-btn {{ if .Favorited }}favorited{{ end }}" onclick="toggleFav(this)" data-url="/article/{{ .Article.ID }}/favorite" data-favorited="{{ .Favorited }}">
               <i class="fa {{ if .Favorited }}fa-bookmark{{ else }}fa-bookmark-o{{ end }}"></i> <span>{{ if .Favorited }}已收藏{{ else }}收藏{{ end }}</span>
             </button>
+            <div class="share-buttons art-share">
+              <button class="share-btn" data-share="wechat" title="分享到微信"><i class="fa fa-wechat"></i></button>
+              <button class="share-btn" data-share="weibo" title="分享到微博"><i class="fa fa-weibo"></i></button>
+              <button class="share-btn" data-share="twitter" title="分享到 Twitter"><i class="fa fa-twitter"></i></button>
+              <button class="share-btn" data-share="copy" title="复制链接"><i class="fa fa-link"></i></button>
+            </div>
+            {{ if .CurrentUser }}
+            <button id="sub-btn" class="sub-btn {{ if .Subscribed }}subscribed{{ end }}" onclick="toggleSub(this)" data-subscribed="{{ .Subscribed }}">
+              <i class="fa {{ if .Subscribed }}fa-bell{{ else }}fa-bell-o{{ end }}"></i>
+              {{ if .Subscribed }}已订阅 · 取消{{ else }}订阅新文章通知{{ end }}
+            </button>
+            {{ end }}
           </div>
-          <div class="share-buttons art-share">
-            <span class="share-label"><i class="fa fa-share-alt"></i></span>
-            <button class="share-btn" data-share="wechat" title="分享到微信"><i class="fa fa-wechat"></i></button>
-            <button class="share-btn" data-share="weibo" title="分享到微博"><i class="fa fa-weibo"></i></button>
-            <button class="share-btn" data-share="twitter" title="分享到 Twitter"><i class="fa fa-twitter"></i></button>
-            <button class="share-btn" data-share="copy" title="复制链接"><i class="fa fa-link"></i></button>
-          </div>
-          {{ if .CurrentUser }}
-          <button id="sub-btn" class="sub-btn {{ if .Subscribed }}subscribed{{ end }}" onclick="toggleSub(this)" data-subscribed="{{ .Subscribed }}">
-            <i class="fa {{ if .Subscribed }}fa-bell{{ else }}fa-bell-o{{ end }}"></i>
-            {{ if .Subscribed }}已订阅 · 取消{{ else }}订阅新文章通知{{ end }}
-          </button>
-          {{ end }}
-        </div>
         </div>
       </div>
 
@@ -402,14 +407,23 @@ enhanceCodeBlocks(document);
   links.forEach(function(a){ ids.push(decodeURIComponent(a.getAttribute('href').slice(1))); });
 
   var clicking=false;
+  var progressEl=document.getElementById('toc-progress');
+  var curEl=document.getElementById('toc-cur');
 
   function setActive(id){
-    var activeEl=null;
-    links.forEach(function(a){
+    var activeEl=null, activeIdx=0;
+    links.forEach(function(a, i){
       var isActive=decodeURIComponent(a.getAttribute('href').slice(1))===id;
       a.parentElement.classList.toggle('active', isActive);
-      if(isActive) activeEl=a.parentElement;
+      if(isActive){ activeEl=a.parentElement; activeIdx=i; }
     });
+    // 标题右侧的「当前节 / 总节数」
+    if(curEl) curEl.textContent=String(activeIdx+1);
+    // 顶部进度线
+    if(progressEl&&ids.length>1){
+      var pct=(activeIdx/(ids.length-1))*100;
+      progressEl.style.width=pct.toFixed(1)+'%';
+    }
     // 当前项在目录容器内不可见时，自动滚到可视区域
     if(activeEl){
       var rect=activeEl.getBoundingClientRect();
@@ -435,6 +449,23 @@ enhanceCodeBlocks(document);
   onScroll();
 
   // JS 控制滚动，不依赖浏览器 hash 跳转（中文 ID 兼容）
+  //
+  // 锁的释放不能靠固定 500ms：平滑滚动距离长时（比如从第 1 节跳到第 16 节）
+  // 浏览器要滚 1 秒以上，500ms 一到 onScroll 就用「滚动途中」的位置重算高亮，
+  // 表现就是先跳到上一个目录项、再瞬移回目标项。
+  // 这里改成「连续 120ms 没有滚动事件才解锁」，滚动真正停下来后才恢复监听。
+  var settleTimer=null;
+  function releaseWhenSettled(){
+    clearTimeout(settleTimer);
+    settleTimer=setTimeout(function(){
+      clicking=false;
+      onScroll();   // 停稳后按最终位置校正一次
+    }, 120);
+  }
+  window.addEventListener('scroll',function(){
+    if(clicking) releaseWhenSettled();
+  },{passive:true});
+
   links.forEach(function(a){
     a.addEventListener('click',function(e){
       e.preventDefault();
@@ -446,7 +477,9 @@ enhanceCodeBlocks(document);
       setActive(id);
       var top=el.getBoundingClientRect().top+window.scrollY-100;
       window.scrollTo({top:top,behavior:'smooth'});
-      setTimeout(function(){ clicking=false; }, 500);
+      // 兜底：如果滚动事件一次都没触发（已经在该位置 / 系统禁用动画），1.2s 后强制解锁
+      clearTimeout(settleTimer);
+      settleTimer=setTimeout(function(){ clicking=false; }, 1200);
     });
   });
 })();
@@ -687,10 +720,75 @@ function toggleAIReview(){
   if(body.style.display==='none'){
     body.style.display='block';
     btn.innerHTML='<i class="fa fa-chevron-up"></i> 收起';
+    // 首次展开时用打字机逐段输出；已打完的再展开直接显示，不重复播放
+    var content=document.getElementById('ai-review-content');
+    if(content) typeAIReview(content);
   }else{
     body.style.display='none';
     btn.innerHTML='<i class="fa fa-chevron-down"></i> 展开';
   }
+}
+
+/* AI 点评打字机：逐字输出，段落（<p>）之间自然换行。
+   实现要点：
+   - 只播一次（data-typed 标记），重复展开直接显示全文
+   - 尊重 prefers-reduced-motion：直接显示全文
+   - 预先把 HTML 切成「完整标签 / 单个字符」的片段数组，逐帧拼 innerHTML，
+     避免每帧 DOMParser 重解析（长点评会卡） */
+function typeAIReview(root){
+  if(root.dataset.typed==='1') return;
+  if(root.querySelector('.ai-loading')) return;   // 还在生成，等生成后再打
+  root.dataset.typed='1';
+
+  if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  var fullHTML=root.innerHTML;
+  if(!fullHTML) return;
+
+  // 切分成片段：<tag ...> 整体算一个，其余每字符一个
+  var tokens=fullHTML.match(/<[^>]+>|[^<]/g);
+  if(!tokens) return;
+
+  var caret=document.createElement('span');
+  caret.className='ai-caret';
+
+  root.innerHTML='';
+  root.classList.add('ai-typing');
+
+  var idx=0, step=2;                 // 每帧 2 个字符，标签不计入步长
+  var buffer='';
+
+  // 光标必须跟在最后一个字的后面，也就是塞进最后那个块级元素（<p>）内部。
+  // 直接把 caret 追加到 root 上会落在所有 <p> 之外，浏览器会把它渲染成
+  // 独占一行的小竖线（之前那个「最下方蓝色光标」的 bug 就是这么来的）。
+  function placeCaret(){
+    var host=root;
+    var kids=root.children;
+    if(kids.length){
+      host=kids[kids.length-1];
+    }
+    host.appendChild(caret);
+  }
+
+  function tick(){
+    var added=0;
+    while(idx<tokens.length && added<step){
+      var t=tokens[idx++];
+      buffer+=t;
+      if(t.charAt(0)!=='<') added++;   // 只有可见字符消耗步长
+    }
+    // 用一次 innerHTML 写入，浏览器自动补全未闭合的 <p>/<strong>
+    root.innerHTML=buffer;
+    placeCaret();
+
+    if(idx<tokens.length){
+      setTimeout(tick, 18);
+    }else{
+      root.innerHTML=fullHTML;         // 收尾还原完整 HTML，光标随之移除
+      root.classList.remove('ai-typing');
+    }
+  }
+  tick();
 }
 
 // AI 点评：点评内容由服务端直接渲染成 HTML（.AIReviewHTML），这里不再回放原始
@@ -720,6 +818,9 @@ function generateAIReview(articleId, el){
     .then(function(data){
       if(data.code===0 && data.data && data.data.rendered){
         el.innerHTML=data.data.rendered;
+        // 新生成的点评也用打字机输出（它已经在展开状态，不走 toggle）
+        delete el.dataset.typed;
+        typeAIReview(el);
       }else{
         el.textContent='AI 点评生成失败，请稍后再试。';
       }

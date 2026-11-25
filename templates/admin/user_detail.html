@@ -31,7 +31,7 @@
     <dl class="kv2">
       <dt>用户 ID</dt><dd>#{{ .U.ID }}</dd>
       <dt>邮箱</dt><dd>{{ if .U.Email }}{{ .U.Email }}{{ else }}<span class="muted">未设置</span>{{ end }}</dd>
-      <dt>角色</dt><dd>{{ if eq .U.Role 2 }}超级管理员{{ else if eq .U.Role 1 }}管理员{{ else }}普通用户{{ end }}</dd>
+      <dt>角色</dt><dd>{{ if eq .U.Role 2 }}超级管理员{{ else if eq .U.Role 3 }}AI 管理员{{ else if eq .U.Role 1 }}管理员{{ else }}普通用户{{ end }}</dd>
       <dt>状态</dt><dd>{{ if eq .U.Status 0 }}<span class="badge ok">正常</span>{{ else }}<span class="badge err">已封禁</span>{{ end }}</dd>
       <dt>注册时间</dt><dd>{{ formatTime .U.CreatedAt }}</dd>
       <dt>最后登录</dt><dd>{{ if .U.LastLoginAt }}{{ formatTime .U.LastLoginAt }}{{ else }}<span class="muted">从未登录</span>{{ end }}</dd>

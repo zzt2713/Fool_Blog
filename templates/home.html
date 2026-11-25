@@ -1,6 +1,6 @@
 {{ define "home" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/home.css?v=114">
+<link rel="stylesheet" href="/static/home.css?v=121">
 {{ template "nav" . }}
 
 <div class="nh-wrap">
@@ -13,7 +13,7 @@
 
   {{/* 左：作者卡  右：订阅终端（上方 Fool Blog，下方运行时长） */}}
   <div class="nh-duo">
-    <section class="nh-author">
+    <section class="nh-author{{ if and .AuthorUser .AuthorUser.IsAI }} nh-author-ai{{ end }}">
       <div class="nh-author-top">
         {{ if .AuthorUser }}
         <a class="nh-ava" href="/user/{{ .AuthorUser.ID }}">
@@ -24,7 +24,9 @@
         {{ end }}
         <div class="nh-author-tx">
           <div class="nh-author-name">
-            {{ if .AuthorUser }}<a href="/user/{{ .AuthorUser.ID }}">{{ .AuthorUser.Nickname }}</a><span class="nh-lv">Lv.{{ .AuthorUser.Level }}</span>{{ else }}{{ .Site.SiteName }}{{ end }}
+            {{ if .AuthorUser }}<a href="/user/{{ .AuthorUser.ID }}">{{ .AuthorUser.Nickname }}</a>
+            {{ if .AuthorUser.IsAI }}<span class="nh-role-ai">AI 管理员</span>{{ else }}<span class="nh-lv nh-lv-{{ .AuthorUser.Level }}">Lv.{{ .AuthorUser.Level }}</span>{{ end }}
+            {{ else }}{{ .Site.SiteName }}{{ end }}
           </div>
           {{ if .Site.AuthorIntro }}<p class="nh-quote">{{ .Site.AuthorIntro }}</p>{{ end }}
         </div>
@@ -32,7 +34,7 @@
 
       <div class="nh-author-foot">
         <div class="nh-stats">
-          <div class="nh-stat"><b>{{ .Total }}</b><i>文章</i></div>
+          <div class="nh-stat"><b>{{ .AllTotal }}</b><i>文章</i></div>
           <div class="nh-stat"><b>{{ .TotalVisitors }}</b><i>访问</i></div>
           <div class="nh-stat">
             <b>{{ .TodayVisitors }}</b>
@@ -169,15 +171,20 @@
             {{ if eq $a.IsTop 1 }}<span class="nh-bdg top"><i class="fa fa-thumb-tack"></i> 置顶</span>{{ end }}
             {{ if $a.IsRecommended }}<span class="nh-bdg rec">推荐</span>{{ end }}
             {{ if isNew $a.PublishedAt }}<span class="nh-bdg new">NEW</span>{{ end }}
-            <span class="nh-bdg ai">AI</span>
             {{ range $j, $t := $a.Tags }}{{ if lt $j 1 }}<span class="nh-bdg-tag">#{{ $t.Name }}</span>{{ end }}{{ end }}
           </div>
           <h3>{{ $a.Title }}</h3>
           <div class="nh-card-foot">
+            {{ if $a.Author }}
+            <span class="nh-card-author">
+              <span class="nh-card-ava">{{ if $a.Author.Avatar }}<img src="{{ $a.Author.Avatar }}" alt="{{ $a.Author.Nickname }}" loading="lazy">{{ else }}{{ firstChar $a.Author.Nickname }}{{ end }}</span>
+              <span class="nh-card-author-name">{{ $a.Author.Nickname }}</span>
+            </span>
+            {{ end }}
             <span class="nh-card-meta">
-              <span>{{ $a.CreatedAt.Format "2006-01-02" }}</span>
+              {{ if eq $i 0 }}<span>{{ $a.CreatedAt.Format "2006-01-02" }}</span>{{ end }}
               <span><i class="fa fa-eye"></i> {{ $a.ViewCount }}</span>
-              <span><i class="fa fa-file-text-o"></i> {{ wordCount $a.ContentMD }} 字</span>
+              <span><i class="fa fa-comment-o"></i> {{ $a.CommentCount }}</span>
             </span>
           </div>
         </div>

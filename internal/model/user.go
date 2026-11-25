@@ -10,6 +10,9 @@ const (
 	RoleUser       = 0
 	RoleAdmin      = 1
 	RoleSuperAdmin = 2
+	// RoleAI 是给 AI 账号用的身份标识，只影响前台头衔展示。
+	// 权限上等同管理员（IsAdmin 用 >= RoleAdmin 判断），否则该账号无法登录后台发文章。
+	RoleAI = 3
 
 	UserStatusActive   = 0
 	UserStatusDisabled = 1
@@ -40,6 +43,7 @@ func (User) TableName() string { return "users" }
 
 func (u *User) IsAdmin() bool      { return u.Role >= RoleAdmin }
 func (u *User) IsSuperAdmin() bool { return u.Role == RoleSuperAdmin }
+func (u *User) IsAI() bool         { return u.Role == RoleAI }
 
 // LevelThresholds 从数据库加载的等级经验阈值，key=level (1-6)
 var LevelThresholds = map[int]int{1: 0, 2: 100, 3: 500, 4: 1000, 5: 2000, 6: 5000, 7: 10000}
