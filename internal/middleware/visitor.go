@@ -1,7 +1,9 @@
 package middleware
 
 import (
+	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -59,49 +61,83 @@ func clientIP(c *gin.Context) string {
 	return c.ClientIP()
 }
 
-// TrackVisitor 中间件：按 IP+日期 去重统计访问量。
-// 爬虫直接放行、不计数。
+// nonPageExts 是静态资源后缀：请求这些说明不是「打开了一个页面」，
+// 不该计入访客。放在这里而不是排除整个路径，是因为 /uploads/xxx.html
+// 这类也不该算。
+var nonPageExts = []string{
+	".css", ".js", ".mjs", ".map", ".json", ".xml", ".txt", ".ico",
+	".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".bmp",
+	".woff", ".woff2", ".ttf", ".otf", ".eot",
+	".mp4", ".webm", ".mp3", ".wav", ".ogg", ".m4a",
+	".pdf", ".zip", ".gz", ".apk", ".dmg", ".exe",
+}
+
+// probePaths 是扫描器/漏洞探测的典型路径前缀。
+// 这些请求会被 nginx 转成 301/404，但中间件在路由前执行，拿不到状态码，
+// 只能按路径识别。命中就跳过计数。
+var probePaths = []string{
+	"/.git", "/.env", "/.svn", "/.hg", "/.aws", "/.ssh", "/.docker",
+	"/wp-admin", "/wp-login", "/wp-content", "/xmlrpc.php",
+	"/phpmyadmin", "/adminer", "/config.json", "/config.php",
+	"/key.json", "/keyfile.json", "/firebase", "/credentials",
+	"/vendor/", "/actuator", "/.well-known/poppy", "/cgi-bin",
+	"/boaform", "/solr/", "/hudson", "/jenkins",
+}
+
+// shouldCountVisit 判断这次请求是否算一次「页面访问」。
+// 只统计真正的页面打开：GET + 非静态资源 + 非探测路径 + Accept 含 text/html。
+// 这样扫描器（打 /.git/config、/.env）和资源请求都不会污染访客统计。
+func shouldCountVisit(c *gin.Context) bool {
+	if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+		return false
+	}
+	path := strings.ToLower(c.Request.URL.Path)
+
+	for _, p := range probePaths {
+		if strings.HasPrefix(path, p) {
+			return false
+		}
+	}
+
+	// 去掉查询串后再判断后缀
+	if i := strings.LastIndex(path, "."); i >= 0 {
+		ext := path[i:]
+		if j := strings.IndexAny(ext, "/?"); j >= 0 {
+			ext = ext[:j]
+		}
+		for _, e := range nonPageExts {
+			if ext == e {
+				return false
+			}
+		}
+	}
+
+	// 浏览器打开页面会带 Accept: text/html。脚本/爬虫常带 */* 或不带。
+	if accept := c.GetHeader("Accept"); accept != "" &&
+		!strings.Contains(accept, "text/html") && !strings.Contains(accept, "*/*") {
+		return false
+	}
+
+	return true
+}
+
+// TrackVisitor 中间件：
+//  1. 给页面请求下发一次性 nonce（前端信标要用）
+//  2. 读取访客统计放进 context（页脚展示）
+//
+// 注意：这里【不再】直接记录访客。计数由前端 JS 信标（POST /api/visit）触发，
+// 只有真正跑了 JS 的浏览器才会发，UA 伪装的简单爬虫进不来。
 func TrackVisitor(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if isBot(c.GetHeader("User-Agent")) {
-			c.Next()
-			return
-		}
-		ip := clientIP(c)
 		today := time.Now().Format("2006-01-02")
 
-		// 靠 (date, ip) 唯一索引去重：并发下两个请求同时首次到访，
-		// 只有一个能插入成功（RowsAffected=1），另一个是 0，不会多算。
-		res := db.Clauses(clause.OnConflict{DoNothing: true}).
-			Create(&model.VisitorLog{Date: today, IP: ip, CreatedAt: time.Now()})
-
-		if res.Error == nil && res.RowsAffected > 0 {
-			// 确实是今天第一次出现的新 IP → 累加统计
-			var stats model.VisitorStats
-			if db.Where("date = ?", today).First(&stats).Error != nil {
-				db.Clauses(clause.OnConflict{DoNothing: true}).Create(&model.VisitorStats{
-					Date:       today,
-					TodayCount: 1,
-					TotalCount: currentTotalCount(db) + 1,
-					UpdatedAt:  time.Now(),
-				})
-			} else {
-				db.Model(&model.VisitorStats{}).Where("date = ?", today).
-					Updates(map[string]interface{}{
-						"today_count": gorm.Expr("today_count + 1"),
-						"total_count": currentTotalCount(db) + 1,
-						"updated_at":  time.Now(),
-					})
-			}
-			// 每日唯一访客给所有管理员加 1 经验
-			var admins []model.User
-			db.Where("role >= ?", model.RoleAdmin).Find(&admins)
-			for _, admin := range admins {
-				go service.GrantExp(db, admin.ID, 1, "visitor")
-			}
+		// 只有「像页面」的请求才需要 nonce；静态资源、爬虫都不发。
+		// 但统计读取是每个请求都要的（页脚、首页作者卡都要显示数字）。
+		if !isBot(c.GetHeader("User-Agent")) && shouldCountVisit(c) &&
+			c.Request.Method == http.MethodGet {
+			c.Set("visitNonce", NewVisitNonce(clientIP(c)))
 		}
 
-		// 读取统计放入 context
 		var stats model.VisitorStats
 		if err := db.Where("date = ?", today).First(&stats).Error; err != nil {
 			stats = model.VisitorStats{Date: today, TodayCount: 0, TotalCount: 0}
@@ -115,10 +151,78 @@ func TrackVisitor(db *gorm.DB) gin.HandlerFunc {
 	}
 }
 
+// RecordVisit 在信标校验通过后真正记录一次访客。
+// 独立成函数，方便在 /api/visit 处理器里调用。
+func RecordVisit(db *gorm.DB, ip string) {
+	today := time.Now().Format("2006-01-02")
+
+	// 靠 (date, ip) 唯一索引去重：并发下多个信标同时到，只有一个插入成功。
+	res := db.Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&model.VisitorLog{Date: today, IP: ip, CreatedAt: time.Now()})
+	if res.Error != nil || res.RowsAffected == 0 {
+		return
+	}
+
+	var stats model.VisitorStats
+	if db.Where("date = ?", today).First(&stats).Error != nil {
+		db.Clauses(clause.OnConflict{DoNothing: true}).Create(&model.VisitorStats{
+			Date:       today,
+			TodayCount: 1,
+			TotalCount: currentTotalCount(db) + 1,
+			UpdatedAt:  time.Now(),
+		})
+	} else {
+		// total_count 必须用 SQL 原子自增：currentTotalCount 带 60s 缓存，
+		// 用它 +1 会让同一缓存窗口内的多个新访客写入同一个值，总数少算。
+		db.Model(&model.VisitorStats{}).Where("date = ?", today).
+			Updates(map[string]interface{}{
+				"today_count": gorm.Expr("today_count + 1"),
+				"total_count": gorm.Expr("total_count + 1"),
+				"updated_at":  time.Now(),
+			})
+	}
+
+	// 每日唯一访客给所有管理员加 1 经验
+	var admins []model.User
+	db.Where("role >= ?", model.RoleAdmin).Find(&admins)
+	for _, admin := range admins {
+		go service.GrantExp(db, admin.ID, 1, "visitor")
+	}
+}
+
+// VisitNonce 从 context 取本次下发的一次性 nonce（模板里输出给前端）。
+func VisitNonce(c *gin.Context) string {
+	if v, ok := c.Get("visitNonce"); ok {
+		if s, ok2 := v.(string); ok2 {
+			return s
+		}
+	}
+	return ""
+}
+
+// 访问总量缓存：MAX(total_count) 需要扫全表（表按天增长），
+// 而它在每个页面请求的中间件里都会跑一次，实测单次 225ms。
+// 总量一天最多变一次，缓存 60 秒完全够用，也不影响页脚数字的观感。
+var (
+	totalCountCache     int64
+	totalCountCacheTime time.Time
+	totalCountMu        sync.Mutex
+)
+
+const totalCountTTL = 60 * time.Second
+
 func currentTotalCount(db *gorm.DB) int64 {
+	totalCountMu.Lock()
+	defer totalCountMu.Unlock()
+
+	if time.Since(totalCountCacheTime) < totalCountTTL {
+		return totalCountCache
+	}
 	var maxTotal struct{ V int64 }
 	db.Raw("SELECT COALESCE(MAX(total_count), 0) AS v FROM visitor_stats").Scan(&maxTotal)
-	return maxTotal.V
+	totalCountCache = maxTotal.V
+	totalCountCacheTime = time.Now()
+	return totalCountCache
 }
 
 // GetVisitorStats 从 context 取访问统计

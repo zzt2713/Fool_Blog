@@ -207,6 +207,33 @@ func (h *Handler) favoriteCounts(lists ...[]model.Article) map[uint]int {
 	return counts
 }
 
+// shouldCountView 判断这次文章访问是否计入浏览量。
+//
+// 三个条件：
+//  1. 已登录用户是作者本人或管理员 → 不计（自己看自己不算读者）
+//  2. 访客标识：登录用户按 user:<ID>，未登录按 ip:<真实IP>
+//  3. 5 分钟窗口内同一访客同一文章只计一次（见 view_limiter.go）
+func (h *Handler) shouldCountView(c *gin.Context, article model.Article) bool {
+	visitor := ""
+	if u := middleware.CurrentUser(c); u != nil {
+		if u.ID == article.AuthorID || u.IsAdmin() {
+			return false
+		}
+		visitor = "user:" + strconv.FormatUint(uint64(u.ID), 10)
+	} else {
+		// nginx 已按 Cloudflare 真实 IP 还原，这里拿到的就是访客 IP
+		ip := strings.TrimSpace(c.GetHeader("CF-Connecting-IP"))
+		if ip == "" {
+			ip = c.ClientIP()
+		}
+		if ip == "" {
+			return false
+		}
+		visitor = "ip:" + ip
+	}
+	return h.viewLimiter.Allow(article.ID, visitor)
+}
+
 // ArticleDetail 文章详情
 func (h *Handler) ArticleDetail() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -228,9 +255,13 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 			article.ContentHTML = service.FixImageURLs(rendered)
 			h.contentCache.Set(article.ID, article.ContentMD, article.ContentHTML)
 		}
-		// 浏览量 +1（原子递增）
-		h.DB.Model(&model.Article{}).Where("id = ?", article.ID).UpdateColumn("view_count", gorm.Expr("view_count + 1"))
-		article.ViewCount++
+		// 浏览量 +1：同一访客 5 分钟内对同一篇文章只计一次，
+		// 避免刷新页面、来回切换重复计数。管理员和作者本人不计数。
+		if h.shouldCountView(c, article) {
+			h.DB.Model(&model.Article{}).Where("id = ?", article.ID).
+				UpdateColumn("view_count", gorm.Expr("view_count + 1"))
+			article.ViewCount++
+		}
 
 		toc := service.ExtractTOC(article.ContentHTML)
 
@@ -276,15 +307,24 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 				rootComments = append(rootComments, cm)
 			}
 		}
+		// 只展示两层：根评论 + 一层回复。
+		// 更深的回复（回复了某条回复）压平到第二层，保留各自的 ParentID，
+		// 这样「回复 @某某」仍然显示实际被回复的人。
 		var flatList []CommentItem
 		var flatten func(list []model.Comment, depth int)
 		flatten = func(list []model.Comment, depth int) {
 			for _, cm := range list {
 				flatList = append(flatList, CommentItem{Comment: cm, Depth: depth})
+				// depth>=1 时子回复不再增加缩进，按同层展开
 				flatten(childrenMap[cm.ID], depth+1)
 			}
 		}
 		flatten(rootComments, 0)
+		for i := range flatList {
+			if flatList[i].Depth > 1 {
+				flatList[i].Depth = 1
+			}
+		}
 
 		var liked bool
 		var subscribed bool
@@ -429,10 +469,13 @@ func (h *Handler) TagList() gin.HandlerFunc {
 			Count int64
 		}
 		var _tcList []_tagCount
+		// 显式过滤软删除：这里用的是裸表名 + 字符串 JOIN，GORM 不会自动给
+		// join 进来的 articles 表附加 deleted_at 条件，回收站里的文章会被算进计数，
+		// 导致 /tags 的数字比 /tag/:id 页面多。
 		h.DB.Table("article_tags").
 			Select("tag_id, COUNT(*) AS count").
 			Joins("JOIN articles ON articles.id = article_tags.article_id").
-			Where("articles.status = ?", model.ArticleStatusPublished).
+			Where("articles.status = ? AND articles.deleted_at IS NULL", model.ArticleStatusPublished).
 			Group("tag_id").
 			Find(&_tcList)
 		tagCounts := make(map[uint]int64)
@@ -624,10 +667,11 @@ func (h *Handler) Archive() gin.HandlerFunc {
 			Count int64
 		}
 		var _tcList []_tagCount
+		// 裸表名 + 字符串 JOIN 时 GORM 不会给 articles 附加软删除条件，必须显式过滤
 		qArcTag := service.ExcludeAI(h.DB.Table("article_tags").
 			Select("tag_id, COUNT(*) AS count").
 			Joins("JOIN articles ON articles.id = article_tags.article_id").
-			Where("articles.status = ?", model.ArticleStatusPublished))
+			Where("articles.status = ? AND articles.deleted_at IS NULL", model.ArticleStatusPublished))
 		qArcTag.Group("tag_id").Find(&_tcList)
 		tagCounts := make(map[uint]int64)
 		for _, t := range _tcList {
@@ -734,6 +778,9 @@ func (h *Handler) About() gin.HandlerFunc {
 				"AboutArticle": aboutArticle,
 				"AuthorUser":   authorUser,
 				"Favorited":    favorited,
+				// 关于页正文复用文章详情的正文样式（.art-body），
+				// 否则会落到 app.css 里那套橙色的 .markdown-body 规则
+				"ArticleNewCSS": true,
 			}))
 	}
 }
@@ -816,10 +863,15 @@ func (h *Handler) PostComment() gin.HandlerFunc {
 			respond(400, gin.H{"error": "评论内容违规：" + reason})
 			return
 		}
+		// parent_id 存「实际被回复的那条评论」，这样「回复 @某某」能显示对人。
+		// 层级（最多两层）在渲染时压平，不在落库时改写。
 		var parentID uint
 		if pid := c.PostForm("parent_id"); pid != "" {
 			if id, err := strconv.Atoi(pid); err == nil && id > 0 {
-				parentID = uint(id)
+				var p model.Comment
+				if err := h.DB.Select("id", "article_id").First(&p, id).Error; err == nil && p.ArticleID == a.ID {
+					parentID = p.ID
+				}
 			}
 		}
 		cm := &model.Comment{
@@ -846,7 +898,14 @@ func (h *Handler) PostComment() gin.HandlerFunc {
 		} else {
 			go service.Notify(h.DB, a.AuthorID, u.ID, model.NotifyCommentReceived, a.ID, cm.ID)
 		}
-		respond(200, gin.H{"ok": true, "msg": "评论发表成功"})
+		// 回传真实 ID 和最终 parent_id：前端据此渲染新评论行，
+		// 保证「刚发的回复能立刻再被回复」且层级与服务端一致。
+		respond(200, gin.H{
+			"ok":        true,
+			"msg":       "评论发表成功",
+			"id":        cm.ID,
+			"parent_id": cm.ParentID,
+		})
 	}
 }
 
@@ -969,6 +1028,8 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 	vs := middleware.GetVisitorStats(c)
 	data["TodayVisitors"] = vs.TodayCount
 	data["TotalVisitors"] = vs.TotalCount
+	// 页面级一次性 nonce：前端信标带回来用，防止直接 POST 刷访客数
+	data["VisitNonce"] = middleware.VisitNonce(c)
 	// 文章总浏览数（缓存 1 分钟）
 	var totalArticleViews int64
 	if v, ok := h.viewsCache.Get(); ok {

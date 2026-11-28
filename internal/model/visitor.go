@@ -7,7 +7,9 @@ type VisitorStats struct {
 	ID         uint      `gorm:"primaryKey" json:"id"`
 	Date       string    `gorm:"size:10;uniqueIndex" json:"date"`
 	TodayCount int64     `json:"today_count"`
-	TotalCount int64     `json:"total_count"`
+	// 索引是给 SELECT MAX(total_count) 用的：没索引时全表扫描，
+	// middleware 每请求都会算一次（已加 60s 缓存，索引作为双保险）。
+	TotalCount int64     `gorm:"index" json:"total_count"`
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 

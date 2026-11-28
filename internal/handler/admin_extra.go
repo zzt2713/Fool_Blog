@@ -210,12 +210,22 @@ func (h *Handler) AdminStats() gin.HandlerFunc {
 			Date  string
 			Count int64
 		}
+		// 30 天趋势：原来每天一条 SQL（固定 30 次往返），合并成一次范围查询
+		startDate := time.Now().AddDate(0, 0, -29).Format("2006-01-02")
+		var vrows []struct {
+			Date       string
+			TodayCount int64
+		}
+		h.DB.Table("visitor_stats").Select("date, today_count").
+			Where("date >= ?", startDate).Scan(&vrows)
+		byDate := make(map[string]int64, len(vrows))
+		for _, r := range vrows {
+			byDate[r.Date] = r.TodayCount
+		}
 		var visitorTrend []dayCount
 		for i := 29; i >= 0; i-- {
 			d := time.Now().AddDate(0, 0, -i).Format("2006-01-02")
-			var row struct{ TodayCount int64 }
-			h.DB.Table("visitor_stats").Select("today_count").Where("date = ?", d).Scan(&row)
-			visitorTrend = append(visitorTrend, dayCount{Date: d, Count: row.TodayCount})
+			visitorTrend = append(visitorTrend, dayCount{Date: d, Count: byDate[d]})
 		}
 
 		// 文章阅读排行 Top 10
@@ -281,16 +291,26 @@ func (h *Handler) AdminVisitors() gin.HandlerFunc {
 		q.Order("id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&logs)
 
 		// 每日独立访客数（近 14 天，用于顶部小图）
+		// 原来循环里每天一次 COUNT，固定 14 次往返；合并成一次 GROUP BY。
 		type dayCount struct {
 			Date  string
 			Count int64
 		}
+		start := time.Now().AddDate(0, 0, -13).Format("2006-01-02")
+		var rows []dayCount
+		h.DB.Model(&model.VisitorLog{}).
+			Select("date, COUNT(*) AS count").
+			Where("date >= ?", start).
+			Group("date").
+			Find(&rows)
+		byDate := make(map[string]int64, len(rows))
+		for _, r := range rows {
+			byDate[r.Date] = r.Count
+		}
 		var trend []dayCount
 		for i := 13; i >= 0; i-- {
 			d := time.Now().AddDate(0, 0, -i).Format("2006-01-02")
-			var cnt int64
-			h.DB.Model(&model.VisitorLog{}).Where("date = ?", d).Count(&cnt)
-			trend = append(trend, dayCount{Date: d, Count: cnt})
+			trend = append(trend, dayCount{Date: d, Count: byDate[d]})
 		}
 
 		// 总独立访客（所有历史 IP 去重）
@@ -308,6 +328,7 @@ func (h *Handler) AdminVisitors() gin.HandlerFunc {
 			"Logs":    logs,
 			"Total":   total,
 			"Page":    page,
+			"PageSize": pageSize,
 			"HasNext": int64(page*pageSize) < total,
 			"HasPrev": page > 1,
 			"Date":    date,
