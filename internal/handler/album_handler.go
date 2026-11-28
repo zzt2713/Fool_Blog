@@ -235,13 +235,27 @@ func scanAlbum(dir string) ([]albumYear, int) {
 		}
 		rel = filepath.ToSlash(rel)
 
+		// 目录只给年月（YYYY/MM），具体到日要靠文件名或 mtime。
+		// 不能把日硬编码成 -01：上传图是 UUID 命名、不带日期，
+		// 那样同月所有图片都会显示成同一天（曾出现整月都显示 2026-11-01）。
 		date := ""
+		var dirYear, dirMonth string
 		if m := albumDirDateRe.FindStringSubmatch(rel); m != nil {
-			date = m[1] + "-" + m[2] + "-01"
-		} else if m := albumFileDateRe.FindStringSubmatch(d.Name()); m != nil {
+			dirYear, dirMonth = m[1], m[2]
+		}
+		if m := albumFileDateRe.FindStringSubmatch(d.Name()); m != nil {
 			date = m[1] + "-" + m[2] + "-" + m[3]
 		} else if info, ierr := d.Info(); ierr == nil {
-			date = info.ModTime().Format("2006-01-02")
+			mt := info.ModTime()
+			// mtime 与目录年月冲突时以文件为准（文件可能后来被重新处理过），
+			// 但目录存在且年月一致时直接用，避免跨时区/复制导致的偏移。
+			if dirYear != "" && mt.Format("2006") != dirYear {
+				date = dirYear + "-" + dirMonth + "-01"
+			} else {
+				date = mt.Format("2006-01-02")
+			}
+		} else if dirYear != "" {
+			date = dirYear + "-" + dirMonth + "-01"
 		} else {
 			date = time.Now().Format("2006-01-02")
 		}

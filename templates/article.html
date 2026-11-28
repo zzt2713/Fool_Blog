@@ -1,6 +1,6 @@
 {{ define "article" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=16">
+<link rel="stylesheet" href="/static/np.css?v=20">
 {{/* 本页样式表由 partials.html 的 head 引入（/static/article.css）。
      放在 head 里是为了让导航一出现就是最终形态：样式如果排到 <header> 之后再出现，
      浏览器会先按默认样式把导航和 128×128 的 logo 原图画出来，直连本页时就是先闪一个大 logo。 */}}
@@ -26,6 +26,10 @@
   </div>
 </header>
 <main class="container content art-host">
+{{/* 标记本页为文章详情：article.css 的壁纸/背景规则靠这个类限定作用域。
+     不用 CSS 的 body:has(.art-page)：:has() 是父选择器，每次样式重算都要
+     扫描整棵 DOM，文章页节点多，切暗黑模式时明显卡顿（曾实测出现掉帧）。 */}}
+<script>document.body.classList.add('art-page-on');</script>
 
 {{ $cover := .Article.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
 <div class="np art-page"{{ if $cover }} style="--art-cover: url('{{ $cover }}')"{{ end }}>
@@ -57,6 +61,8 @@
         </span>
         <a href="/user/{{ .Article.Author.ID }}">{{ .Article.Author.Nickname }}</a>
         {{ if .Article.Author.IsAI }}<span class="np-role np-role-ai art-role-ai"><b>AI</b> 管理员</span>
+        {{ else if .Article.Author.IsSuperAdmin }}<span class="np-role np-role-super art-role">超级管理员</span>
+        {{ else if .Article.Author.IsAdmin }}<span class="np-role art-role">网站管理员</span>
         {{ else }}<span class="np-level np-level-{{ .Article.Author.Level }}">Lv.{{ .Article.Author.Level }}</span>{{ end }}
         <span class="sep">·</span>
         {{ end }}
@@ -155,6 +161,9 @@
             <div class="art-author-top">
               <b class="art-author-name">{{ .Article.Author.Nickname }}</b>
               <span class="art-author-lv art-author-lv-{{ .Article.Author.Level }}{{ if .Article.Author.IsAI }} is-ai{{ end }}">Lv.{{ .Article.Author.Level }}</span>
+              {{ if .Article.Author.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>
+              {{ else if .Article.Author.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>
+              {{ else if .Article.Author.IsAdmin }}<span class="np-role">网站管理员</span>{{ end }}
             </div>
             {{ if .Article.Author.Bio }}<p class="bio">{{ .Article.Author.Bio }}</p>{{ end }}
           </div>
@@ -258,7 +267,7 @@
               <span class="level-badge level-badge-{{ if $c.Comment.User }}{{ $c.Comment.User.Level }}{{ else }}1{{ end }}">Lv.{{ if $c.Comment.User }}{{ $c.Comment.User.Level }}{{ else }}1{{ end }} {{ with $c.Comment.User }}{{ levelTitle .Level }}{{ else }}{{ levelTitle 1 }}{{ end }}</span>
               {{ if and $c.Comment.User $.Article.Author }}{{ if eq $c.Comment.User.ID $.Article.Author.ID }}<span class="cmt-pill cmt-pill-au">作者</span>{{ end }}{{ end }}
               {{ if and (eq $.SortOrder "hot") (eq $i 0) }}<span class="cmt-pill cmt-pill-hot"><i class="fa fa-fire"></i> 热门</span>{{ end }}
-              {{ if and $c.Comment.User $c.Comment.User.IsSuperAdmin }}<span class="comment-badge comment-badge-super">超级管理员</span>{{ else if and $c.Comment.User $c.Comment.User.IsAdmin }}<span class="comment-badge comment-badge-admin">网站管理员</span>{{ end }}
+              {{ if and $c.Comment.User $c.Comment.User.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>{{ else if and $c.Comment.User $c.Comment.User.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>{{ else if and $c.Comment.User $c.Comment.User.IsAdmin }}<span class="np-role">网站管理员</span>{{ end }}
               <span class="muted">{{ formatTime $c.Comment.CreatedAt }}</span>
               <span class="cmt-floor">#{{ $i }}</span>
               {{ if $.CurrentUser }}<button class="ghost-op reply-btn" onclick="showReplyForm({{ $c.Comment.ID }})"><i class="fa fa-reply"></i> 回复</button>{{ end }}
@@ -435,18 +444,44 @@ enhanceCodeBlocks(document);
     }
   }
 
-  function onScroll(){
-    if(clicking) return;
-    var scrollY=window.scrollY+120;
-    var cur=ids[0];
+  // 缓存标题节点和它们的文档偏移：原来每次滚动都对每个标题调
+  // getBoundingClientRect()，那是强制同步布局，标题多时一帧要读几十次。
+  // 偏移只在内容变化（图片加载、字体替换）时才需要重算。
+  var tocIDs=[], tocTops=[];
+  function measureTOC(){
+    tocIDs=[]; tocTops=[];
     for(var i=0;i<ids.length;i++){
       var el=document.getElementById(ids[i]);
-      if(el&&el.getBoundingClientRect().top+window.scrollY<=scrollY) cur=ids[i];
+      if(!el) continue;
+      tocIDs.push(ids[i]);
+      tocTops.push(el.getBoundingClientRect().top+window.scrollY);
+    }
+  }
+  measureTOC();
+  // 正文图片加载完成后高度会变，偏移要重测（只重测一次，避免每张图都触发）
+  if(document.readyState!=='complete'){
+    window.addEventListener('load',measureTOC,{once:true});
+  }
+
+  function updateActive(){
+    if(clicking) return;
+    var scrollY=window.scrollY+120;
+    var cur=tocIDs[0]||ids[0];
+    for(var i=0;i<tocTops.length;i++){
+      if(tocTops[i]<=scrollY) cur=tocIDs[i];
     }
     setActive(cur);
   }
+
+  // rAF 节流：滚动事件可能一帧触发多次，合并成每帧最多算一次
+  var tocTick=false;
+  function onScroll(){
+    if(tocTick) return;
+    tocTick=true;
+    requestAnimationFrame(function(){ tocTick=false; updateActive(); });
+  }
   window.addEventListener('scroll',onScroll,{passive:true});
-  onScroll();
+  updateActive();
 
   // JS 控制滚动，不依赖浏览器 hash 跳转（中文 ID 兼容）
   //
@@ -611,8 +646,12 @@ function toggleSub(btn){
 })();
 
 function submitComment(form){
+  // 防重入：按钮 disabled 只管住点击路径，Enter 键直接调用本函数绕过了它。
+  // 用表单上的标记兜住所有入口，否则连按两次 Enter 会发两条一样的评论。
+  if(form.dataset.submitting==='1')return;
   var ta=form.querySelector('textarea[name="content"]');
   if(!ta||!ta.value.trim()){showToast('请输入评论内容','warning');if(ta)ta.focus();return;}
+  form.dataset.submitting='1';
   var fd=new FormData(form);
   var submitBtn=form.querySelector('button[type="submit"]');
   if(submitBtn){submitBtn.disabled=true;submitBtn.textContent='发送中…';}
@@ -627,49 +666,76 @@ function submitComment(form){
         var userAvatar=section?section.getAttribute('data-user-avatar'):'';
         var userLevel=section?section.getAttribute('data-user-level'):'1';
         var content=ta.value.trim();
-        var parentId=fd.get('parent_id')||'';
+        // 用服务端返回的最终 parent_id（后端可能已上溯到根评论），
+        // 避免前端自己判断层级时和后端不一致。
+        var parentId=d.parent_id?String(d.parent_id):'';
+        var realId=d.id?'c-'+d.id:'new-'+Date.now();
+        var realNumId=d.id?String(d.id):'';
         var tempDiv=document.createElement('div');
         tempDiv.textContent=content;
         var safeContent=tempDiv.innerHTML;
         var now=new Date();
         var timeStr=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')+' '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
-        var avatarHtml=userAvatar
-          ?'<img src="'+userAvatar+'" alt="">'
-          :userNickname.charAt(0);
-        // 与服务端渲染的评论行结构保持一致（楼层号刷新后出现）
+        // 昵称/头像来自 data-* 属性，getAttribute 会还原原始字符，
+        // 直接拼进 innerHTML 等于绕过 Go 模板转义（昵称可被设成 <img onerror=...>）。
+        // 这里统一做实体转义，再拼 HTML。
+        function esc(s){
+          return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+            return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+          });
+        }
+        var safeNick=esc(userNickname);
+        var safeAvatar=esc(userAvatar);
+        var safeLevel=esc(userLevel);
+        var avatarHtml=safeAvatar
+          ?'<img src="'+safeAvatar+'" alt="">'
+          :safeNick.charAt(0);
+        // 与服务端渲染的评论行结构保持一致（楼层号刷新后出现）。
+        // 新插入的回复也带「回复」按钮和回复表单，否则要刷新才能再回复。
+        var newId=realId;
         var html='<li class="comment-item comment-item-enter'+(parentId?' is-reply':'')+'">'
           +'<div class="comment-avatar"><div class="avatar-wrap"><a class="avatar-link">'+avatarHtml+'</a></div></div>'
           +'<div class="comment-content">'
           +'<div class="comment-head">'
-          +'<strong>'+userNickname+'</strong>'
-          +'<span class="level-badge level-badge-'+userLevel+'">Lv.'+userLevel+'</span>'
+          +'<strong>'+safeNick+'</strong>'
+          +'<span class="level-badge level-badge-'+safeLevel+'">Lv.'+safeLevel+'</span>'
           +'<span class="muted">'+timeStr+'</span>'
-          +(parentId?'<button class="ghost-op reply-btn" style="display:none"></button>':'')
+          +'<button class="ghost-op reply-btn" onclick="showReplyForm(\''+newId+'\')"><i class="fa fa-reply"></i> 回复</button>'
           +'</div>'
           +'<div class="comment-body">'+safeContent+'</div>'
           +'<div class="comment-actions">'
           +'<span class="muted" style="font-size:12px">刷新后可点赞</span>'
-          +'</div></div></li>';
+          +'</div>'
+          +'<form class="reply-form" id="reply-form-'+newId+'" action="'+form.action+'" method="post" style="display:none">'
+          +'<input type="hidden" name="parent_id" value="'+(realNumId||parentId)+'">'
+          +'<textarea name="content" placeholder="回复…"></textarea>'
+          +'<div class="reply-form-actions">'
+          +'<button type="submit">回复</button>'
+          +'<button type="button" onclick="hideReplyForm(\''+newId+'\')">取消</button>'
+          +'</div></form>'
+          +'</div></li>';
+
         var list=document.querySelector('.comment-list');
+        var tmp=document.createElement('ul');
+        tmp.innerHTML=html;
+        var newItem=tmp.firstChild;
+
         if(parentId){
-          var parentItem=document.querySelector('.comment-item');
-          var insertTarget=list;
+          // 找到被回复的那条评论，插到它后面（同一层）。
+          // 两层结构下，回复只挂在根评论的兄弟位置；找不到就退回列表顶部。
+          var insertAfter=null;
           var allItems=list.querySelectorAll('.comment-item');
           for(var i=0;i<allItems.length;i++){
-            if(allItems[i].querySelector('#reply-form-'+parentId)){
-              insertTarget=allItems[i].parentElement===list?allItems[i]:list;
-              break;
-            }
+            var f=allItems[i].querySelector('#reply-form-'+parentId);
+            if(f){ insertAfter=allItems[i]; break; }
           }
-          var tmp=document.createElement('ul');
-          tmp.innerHTML=html;
-          var newItem=tmp.firstChild;
-          insertTarget.parentNode.insertBefore(newItem,insertTarget.nextSibling);
+          if(insertAfter){
+            insertAfter.parentNode.insertBefore(newItem,insertAfter.nextSibling);
+          }else{
+            list.insertBefore(newItem,list.firstChild);
+          }
         }else{
-          var tmp2=document.createElement('ul');
-          tmp2.innerHTML=html;
-          var newItem2=tmp2.firstChild;
-          list.insertBefore(newItem2,list.firstChild);
+          list.insertBefore(newItem,list.firstChild);
         }
         var h2=document.querySelector('#comments h2');
         if(h2){
@@ -684,10 +750,12 @@ function submitComment(form){
       }else{
         showToast('评论发表失败','error');
       }
+      form.dataset.submitting='';
       if(submitBtn){submitBtn.disabled=false;submitBtn.textContent=form.closest('.reply-form')?'回复':'发表评论';}
     })
     .catch(function(){
       showToast('网络错误，请重试','error');
+      form.dataset.submitting='';
       if(submitBtn){submitBtn.disabled=false;submitBtn.textContent=form.closest('.reply-form')?'回复':'发表评论';}
     });
 }
@@ -707,10 +775,6 @@ function hideReplyForm(id){
   var form=document.getElementById('reply-form-'+id);
   if(form){form.style.display='none';form.querySelector('textarea').value='';}
 }
-
-// 暂时关闭回复功能
-document.querySelectorAll('.reply-btn').forEach(function(btn){btn.style.display='none';});
-document.querySelectorAll('.reply-form').forEach(function(f){f.style.display='none';});
 
 // AI 点评展开/收起
 function toggleAIReview(){
@@ -980,25 +1044,39 @@ function trackShare(){
   });
 })();
 
-// 阅读进度条
+// 阅读进度条 + 返回顶部按钮：合并成一个 rAF 节流的滚动处理器。
+// 原来两个监听各自每帧跑多次，且都直接读 scrollY / scrollHeight（后者触发布局）。
+// docHeight 只在窗口尺寸变化时才需要重算，这里缓存起来。
 (function(){
   var bar=document.getElementById('progress-bar');
-  if(!bar)return;
-  window.addEventListener('scroll',function(){
-    var scrollTop=window.scrollY;
-    var docHeight=document.documentElement.scrollHeight-window.innerHeight;
-    var pct=docHeight>0?(scrollTop/docHeight*100):0;
-    bar.style.width=pct+'%';
-  },{passive:true});
-})();
-
-// 浮动按钮：滚动超过 300px 显示返回顶部
-(function(){
   var btn=document.getElementById('btn-top');
-  if(!btn)return;
-  function toggle(){btn.style.display=window.scrollY>300?'flex':'none';}
-  toggle();
-  window.addEventListener('scroll',toggle,{passive:true});
+  if(!bar&&!btn)return;
+  var docHeight=0;
+  function measure(){docHeight=document.documentElement.scrollHeight-window.innerHeight;}
+  measure();
+  window.addEventListener('resize',measure,{passive:true});
+  // 图片懒加载会改变文档高度，加载完后重测一次
+  window.addEventListener('load',measure,{once:true});
+
+  var ticking=false;
+  function update(){
+    ticking=false;
+    var y=window.scrollY;
+    if(bar){
+      bar.style.width=(docHeight>0?Math.min(100,y/docHeight*100):0)+'%';
+    }
+    if(btn){
+      var show=y>300?'flex':'none';
+      if(btn.style.display!==show)btn.style.display=show;
+    }
+  }
+  function onScroll(){
+    if(ticking)return;
+    ticking=true;
+    requestAnimationFrame(update);
+  }
+  window.addEventListener('scroll',onScroll,{passive:true});
+  update();
 })();
 
 // 图片点击放大预览：已从 app.js 全局加载，此处不再重复定义

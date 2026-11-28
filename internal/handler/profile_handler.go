@@ -398,7 +398,10 @@ func (h *Handler) RandomAvatar() gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 401, "msg": "未登录"})
 			return
 		}
-		resp, err := http.Get("https://www.loliapi.com/acg/pp/")
+		// 必须设超时 + 限制响应大小：上游挂起会长期占住 goroutine，
+		// 上游返回超大文件会把磁盘写满（目标目录是 uploads/avatar）。
+		client := &http.Client{Timeout: 15 * time.Second}
+		resp, err := client.Get("https://www.loliapi.com/acg/pp/")
 		if err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 500, "msg": "获取随机头像失败"})
 			return
@@ -431,7 +434,9 @@ func (h *Handler) RandomAvatar() gin.HandlerFunc {
 		}
 		defer out.Close()
 
-		if _, err := io.Copy(out, resp.Body); err != nil {
+		// 头像上限 5MB：正常图片远小于此，超出直接中断，防止写满磁盘
+		const maxAvatarBytes = 5 << 20
+		if _, err := io.Copy(out, io.LimitReader(resp.Body, maxAvatarBytes)); err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 500, "msg": "写入文件失败"})
 			return
 		}

@@ -18,6 +18,7 @@ type Handler struct {
 	viewsCache    *timeCache
 	yVisitorCache *timeCache
 	contentCache  *renderedCache
+	viewLimiter   *viewLimiter
 }
 
 type timeCache struct {
@@ -54,6 +55,7 @@ func New(db *gorm.DB, cfg *config.Config) *Handler {
 		viewsCache:    newTimeCache(1 * time.Minute),
 		yVisitorCache: newTimeCache(1 * time.Minute),
 		contentCache:  newRenderedCache(),
+		viewLimiter:   newViewLimiter(),
 	}
 }
 

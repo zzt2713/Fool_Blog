@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 
 	"fool_blog_go/internal/ai"
 	"fool_blog_go/internal/config"
@@ -168,7 +167,8 @@ func (h *Handler) AdminArticleCreate() gin.HandlerFunc {
 		} else {
 			article.DisplayTime = article.CreatedAt
 		}
-		if err := h.DB.Create(article).Error; err != nil {
+		// 新文章分配随机 ID（不按 73、74… 顺序递增），旧文章不受影响
+		if err := createArticleWithRandomID(h.DB, article); err != nil {
 			c.String(http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -609,8 +609,9 @@ func (h *Handler) ReadArticle() gin.HandlerFunc {
 		// 始终记录阅读历史（不受 EXP 限制）
 		h.DB.Create(&model.ReadRecord{UserID: u.ID, ArticleID: article.ID, ReadAt: time.Now()})
 
-		// 浏览量 +1（原子递增）
-		h.DB.Model(&model.Article{}).Where("id = ?", article.ID).UpdateColumn("view_count", gorm.Expr("view_count + 1"))
+		// 注意：这里不再给 view_count +1。
+		// 浏览量统一由文章详情页（ArticleDetail）按 5 分钟窗口计数；
+		// 原先这里也 +1，导致打开一篇文章会加 2 次。
 
 		if count > 0 {
 			c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "今日已阅读过该文章"})

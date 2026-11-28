@@ -1,6 +1,6 @@
 {{ define "guestbook" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=16">
+<link rel="stylesheet" href="/static/np.css?v=20">
 {{ template "nav" . }}
 
 <div class="np">
@@ -43,14 +43,16 @@
       {{ range .Messages }}
       <div class="np-msg">
         <div class="np-msg-head">
-          <span class="np-avatar"{{ if .User.AvatarFrame }} style="--avatar-frame: url('/static/avatar_frames/{{ .User.AvatarFrame }}');"{{ end }}>
+          {{/* .User 可能为 nil（留言者账号被删），必须先判空再取 AvatarFrame，
+               否则模板执行中断、整个留言板 500。 */}}
+          <span class="np-avatar"{{ if and .User .User.AvatarFrame }} style="--avatar-frame: url('/static/avatar_frames/{{ .User.AvatarFrame }}');"{{ end }}>
             {{ if .User }}<a href="/user/{{ .User.ID }}" class="avatar-link" title="查看 {{ .Nickname }} 的主页">{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}{{ firstChar .Nickname }}{{ end }}</a>
             {{ else }}{{ firstChar .Nickname }}{{ end }}
           </span>
           <span class="np-msg-name">{{ .Nickname }}</span>
           {{ if .User }}
           <span class="np-level np-level-{{ .User.Level }}">Lv.{{ .User.Level }} {{ levelTitle .User.Level }}</span>
-          {{ if .User.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>{{ else if .User.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>{{ else if .User.IsAdmin }}<span class="np-role">管理员</span>{{ end }}
+          {{ if .User.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>{{ else if .User.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>{{ else if .User.IsAdmin }}<span class="np-role">网站管理员</span>{{ end }}
           {{ end }}
           <span class="np-msg-time">{{ formatTime .CreatedAt }}</span>
         </div>

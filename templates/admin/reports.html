@@ -12,7 +12,9 @@
   {{ range .Reports }}
     <tr>
       <td class="muted">#{{ .ID }}</td>
-      <td>{{ if .Comment.Article }}<a href="/article/{{ if .Comment.Article.Slug }}{{ .Comment.Article.Slug }}{{ else }}{{ .Comment.Article.ID }}{{ end }}"> {{ .Comment.Article.Title }}</a>{{ else }}文章已删除{{ end }}</td>
+      {{/* .Comment 可能为 nil（评论被硬删除，举报记录还在），
+             必须先判空再访问 .Comment.Article，否则整页 500。 */}}
+      <td>{{ if and .Comment .Comment.Article }}<a href="/article/{{ if .Comment.Article.Slug }}{{ .Comment.Article.Slug }}{{ else }}{{ .Comment.Article.ID }}{{ end }}"> {{ .Comment.Article.Title }}</a>{{ else }}文章已删除{{ end }}</td>
       <td>{{ if .Comment }}<span class="muted">{{ .Comment.Content }}</span>{{ end }}</td>
       <td>{{ if .Comment.User }}{{ .Comment.User.Nickname }}{{ else }}用户已删除{{ end }}</td>
       <td class="muted">{{ .Reason }}</td>
