@@ -15,64 +15,6 @@ import (
 	"net/http"
 )
 
-// APIQQLogin QQ 一键登录（移动端：SDK 已完成 OAuth，直接传 openid）
-func (h *Handler) APIQQLogin() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		var req struct {
-			QQOpenID string `json:"qq_openid"`
-			QQToken  string `json:"qq_token"`
-			Nickname string `json:"nickname"`
-			Avatar   string `json:"avatar"`
-		}
-		if err := c.ShouldBindJSON(&req); err != nil {
-			c.JSON(200, gin.H{"code": 1, "msg": "参数格式错误"})
-			return
-		}
-		if req.QQOpenID == "" {
-			c.JSON(200, gin.H{"code": 1, "msg": "缺少 QQ OpenID"})
-			return
-		}
-
-		u, err := service.FindOrCreateByQQ(h.DB, req.QQOpenID, req.Nickname, req.Avatar)
-		if err != nil {
-			c.JSON(200, gin.H{"code": 1, "msg": "QQ 登录失败: " + err.Error()})
-			return
-		}
-
-		// 每日登录经验
-		now := time.Now()
-		if u.LastLoginAt == nil || u.LastLoginAt.Format("2006-01-02") != now.Format("2006-01-02") {
-			go service.GrantExp(h.DB, u.ID, 1, "login")
-			h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("last_login_at", now)
-		}
-
-		s := sessions.Default(c)
-		s.Set(middleware.SessionUserID, u.ID)
-		_ = s.Save()
-
-		levelTitle := service.GetLevelTitle(h.DB, u.Level)
-		nextExp := model.NextLevelExp(u.Level)
-		c.JSON(200, gin.H{"code": 0, "msg": "ok", "data": gin.H{
-			"user": gin.H{
-				"id":                  u.ID,
-				"username":            u.Username,
-				"nickname":            u.Nickname,
-				"email":               u.Email,
-				"avatar":              u.Avatar,
-				"avatar_frame":        u.AvatarFrame,
-				"bio":                 u.Bio,
-				"role":                u.Role,
-				"level":               u.Level,
-				"exp":                 u.Exp,
-				"level_title":         levelTitle,
-				"next_exp":            nextExp,
-				"consecutive_check_in": u.ConsecutiveCheckIn,
-				"created_at":          u.CreatedAt,
-			},
-		}})
-	}
-}
-
 // APILogin 账号登录
 func (h *Handler) APILogin() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -343,10 +285,11 @@ func (h *Handler) APITags() gin.HandlerFunc {
 			Count int64
 		}
 		var tcList []tagCount
+		// 裸表名 + 字符串 JOIN 时 GORM 不会给 articles 附加软删除条件，必须显式过滤
 		h.DB.Table("article_tags").
 			Select("tag_id, COUNT(*) AS count").
 			Joins("JOIN articles ON articles.id = article_tags.article_id").
-			Where("articles.status = ? AND articles.pin_hidden = ?", model.ArticleStatusPublished, false).
+			Where("articles.status = ? AND articles.pin_hidden = ? AND articles.deleted_at IS NULL", model.ArticleStatusPublished, false).
 			Group("tag_id").
 			Find(&tcList)
 		tagCounts := make(map[uint]int64)
@@ -926,11 +869,15 @@ func (h *Handler) APIUserArticles() gin.HandlerFunc {
 		pageSize := 10
 		offset := (page - 1) * pageSize
 
+		// 只暴露已发布文章：这是公开接口，不过滤状态会把作者的草稿、
+		// 定时待发布文章一并列出来（标题/摘要/封面全泄露）。
 		var total int64
-		h.DB.Model(&model.Article{}).Where("author_id = ?", id).Count(&total)
+		h.DB.Model(&model.Article{}).
+			Where("author_id = ? AND status = ?", id, model.ArticleStatusPublished).
+			Count(&total)
 
 		var articles []model.Article
-		h.DB.Where("author_id = ?", id).
+		h.DB.Where("author_id = ? AND status = ?", id, model.ArticleStatusPublished).
 			Order("created_at DESC").
 			Offset(offset).Limit(pageSize).
 			Preload("Author").Preload("Tags").

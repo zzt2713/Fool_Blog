@@ -8,23 +8,31 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// 这些结构体用 sync.Map 存指针。sync.Map 只保护 map 本身，
+// 取出来的指针字段若直接 ++ / 赋值，多个 goroutine 会并发读写同一块内存
+// （数据竞争，限流计数会丢，限流被绕过）。因此每个结构体自带互斥锁，
+// 所有字段读写都必须在锁内进行。
 type loginAttempt struct {
+	mu          sync.Mutex
 	count       int
 	firstAt     time.Time
 	lockedUntil time.Time
 }
 
 type ipSendRecord struct {
+	mu      sync.Mutex
 	count   int
 	resetAt time.Time
 }
 
 type globalSendRecord struct {
+	mu      sync.Mutex
 	count   int
 	resetAt time.Time
 }
 
 type dailyEmailRecord struct {
+	mu    sync.Mutex
 	date  string
 	count int
 }
@@ -61,8 +69,13 @@ func LoginRateLimit() gin.HandlerFunc {
 		val, ok := loginAttempts.Load(ip)
 		if ok {
 			attempt := val.(*loginAttempt)
-			if time.Now().Before(attempt.lockedUntil) {
-				remaining := int(time.Until(attempt.lockedUntil).Seconds())
+			attempt.mu.Lock()
+			locked := time.Now().Before(attempt.lockedUntil)
+			remaining := int(time.Until(attempt.lockedUntil).Seconds())
+			expired := time.Since(attempt.firstAt) > windowDuration
+			attempt.mu.Unlock()
+
+			if locked {
 				c.HTML(http.StatusTooManyRequests, "login", gin.H{
 					"Title": "登录",
 					"Error": "登录尝试过多，请 " + formatSeconds(remaining) + " 后再试",
@@ -70,7 +83,7 @@ func LoginRateLimit() gin.HandlerFunc {
 				c.Abort()
 				return
 			}
-			if time.Since(attempt.firstAt) > windowDuration {
+			if expired {
 				loginAttempts.Store(ip, &loginAttempt{count: 0, firstAt: time.Now()})
 			}
 		}
@@ -86,8 +99,12 @@ func RecordLoginFail(ip string) {
 		return
 	}
 	attempt := val.(*loginAttempt)
+	attempt.mu.Lock()
+	defer attempt.mu.Unlock()
 	if time.Since(attempt.firstAt) > windowDuration {
-		loginAttempts.Store(ip, &loginAttempt{count: 1, firstAt: time.Now()})
+		attempt.count = 1
+		attempt.firstAt = time.Now()
+		attempt.lockedUntil = time.Time{}
 		return
 	}
 	attempt.count++
@@ -118,10 +135,12 @@ func SendEmailRateLimit(email, ip string) int {
 	ipVal, _ := ipSendCounts.Load(ip)
 	if ipVal != nil {
 		rec := ipVal.(*ipSendRecord)
-		if now.Before(rec.resetAt) {
-			if rec.count >= ipMaxPerWindow {
-				return int(rec.resetAt.Sub(now).Seconds()) + 1
-			}
+		rec.mu.Lock()
+		blocked := now.Before(rec.resetAt) && rec.count >= ipMaxPerWindow
+		wait := int(rec.resetAt.Sub(now).Seconds()) + 1
+		rec.mu.Unlock()
+		if blocked {
+			return wait
 		}
 	}
 
@@ -129,8 +148,12 @@ func SendEmailRateLimit(email, ip string) int {
 	gVal, _ := globalSend.Load("global")
 	if gVal != nil {
 		gRec := gVal.(*globalSendRecord)
-		if now.Before(gRec.resetAt) && gRec.count >= globalMaxPerWindow {
-			return int(gRec.resetAt.Sub(now).Seconds()) + 1
+		gRec.mu.Lock()
+		blocked := now.Before(gRec.resetAt) && gRec.count >= globalMaxPerWindow
+		wait := int(gRec.resetAt.Sub(now).Seconds()) + 1
+		gRec.mu.Unlock()
+		if blocked {
+			return wait
 		}
 	}
 
@@ -139,7 +162,10 @@ func SendEmailRateLimit(email, ip string) int {
 	dVal, _ := emailDaily.Load(email)
 	if dVal != nil {
 		dRec := dVal.(*dailyEmailRecord)
-		if dRec.date == today && dRec.count >= emailDailyMax {
+		dRec.mu.Lock()
+		over := dRec.date == today && dRec.count >= emailDailyMax
+		dRec.mu.Unlock()
+		if over {
 			return 3600 // 返回 1 小时，实际提示"今日已达上限"
 		}
 	}
@@ -160,12 +186,14 @@ func RecordEmailSendWithLimit(email, ip string) {
 		ipSendCounts.Store(ip, &ipSendRecord{count: 1, resetAt: now.Add(ipWindowDuration)})
 	} else {
 		rec := ipVal.(*ipSendRecord)
+		rec.mu.Lock()
 		if now.After(rec.resetAt) {
 			rec.count = 1
 			rec.resetAt = now.Add(ipWindowDuration)
 		} else {
 			rec.count++
 		}
+		rec.mu.Unlock()
 	}
 
 	// 全局计数
@@ -174,12 +202,14 @@ func RecordEmailSendWithLimit(email, ip string) {
 		globalSend.Store("global", &globalSendRecord{count: 1, resetAt: now.Add(globalWindowDuration)})
 	} else {
 		gRec := gVal.(*globalSendRecord)
+		gRec.mu.Lock()
 		if now.After(gRec.resetAt) {
 			gRec.count = 1
 			gRec.resetAt = now.Add(globalWindowDuration)
 		} else {
 			gRec.count++
 		}
+		gRec.mu.Unlock()
 	}
 
 	// 每天每邮箱计数
@@ -189,17 +219,20 @@ func RecordEmailSendWithLimit(email, ip string) {
 		emailDaily.Store(email, &dailyEmailRecord{date: today, count: 1})
 	} else {
 		dRec := dVal.(*dailyEmailRecord)
+		dRec.mu.Lock()
 		if dRec.date != today {
 			dRec.date = today
 			dRec.count = 1
 		} else {
 			dRec.count++
 		}
+		dRec.mu.Unlock()
 	}
 }
 
 // AI 点评接口：同一 IP 10 分钟内最多 10 次，防止遍历文章 ID 刷 AI 额度
 type aiRequestRecord struct {
+	mu      sync.Mutex
 	count   int
 	resetAt time.Time
 }
@@ -217,15 +250,21 @@ func AIRateLimit() gin.HandlerFunc {
 			return
 		}
 		rec := val.(*aiRequestRecord)
+		rec.mu.Lock()
+		blocked := false
 		if now.After(rec.resetAt) {
 			rec.count = 1
 			rec.resetAt = now.Add(10 * time.Minute)
 		} else if rec.count >= 10 {
+			blocked = true
+		} else {
+			rec.count++
+		}
+		rec.mu.Unlock()
+		if blocked {
 			c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "msg": "请求过于频繁，请稍后再试"})
 			c.Abort()
 			return
-		} else {
-			rec.count++
 		}
 		c.Next()
 	}

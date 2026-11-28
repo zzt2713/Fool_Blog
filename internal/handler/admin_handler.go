@@ -191,7 +191,7 @@ func (h *Handler) AdminCommentDelete() gin.HandlerFunc {
 		if err := h.DB.First(&cm, id).Error; err == nil {
 			h.DB.Delete(&cm)
 			h.DB.Model(&model.Article{}).Where("id = ?", cm.ArticleID).
-				UpdateColumn("comment_count", gorm.Expr("MAX(comment_count - 1, 0)"))
+				UpdateColumn("comment_count", gorm.Expr("GREATEST(comment_count - 1, 0)"))
 		}
 		h.logOp(c, "comment", "delete", "comment", id, "删除评论")
 		c.Redirect(http.StatusFound, backURL(c, "/admin/comments"))
@@ -215,7 +215,7 @@ func (h *Handler) AdminCommentBatch() gin.HandlerFunc {
 			for _, cm := range comments {
 				h.DB.Delete(&model.Comment{}, cm.ID)
 				h.DB.Model(&model.Article{}).Where("id = ?", cm.ArticleID).
-					UpdateColumn("comment_count", gorm.Expr("MAX(comment_count - 1, 0)"))
+					UpdateColumn("comment_count", gorm.Expr("GREATEST(comment_count - 1, 0)"))
 			}
 			h.logOp(c, "comment", "batch_delete", "comment", strings.Join(ids, ","),
 				fmt.Sprintf("批量删除 %d 条评论", len(comments)))
@@ -435,8 +435,16 @@ func (h *Handler) AdminUserDelete() gin.HandlerFunc {
 			c.String(http.StatusForbidden, "无权删除该用户")
 			return
 		}
-		h.DB.Where("user_id = ?", id).Delete(&model.Comment{})
-		h.DB.Delete(&model.User{}, id)
+		// 两步操作互不相关，各自用独立条件；顺带检查错误，
+		// 原来忽略 err 时会「页面跳回列表但用户没删掉」而毫无提示。
+		if err := h.DB.Where("user_id = ?", id).Delete(&model.Comment{}).Error; err != nil {
+			log.Printf("[AdminUserDelete] 删除用户评论失败 user=%s: %v", id, err)
+		}
+		if err := h.DB.Delete(&model.User{}, id).Error; err != nil {
+			log.Printf("[AdminUserDelete] 删除用户失败 user=%s: %v", id, err)
+			c.String(http.StatusInternalServerError, "删除用户失败")
+			return
+		}
 		h.logOp(c, "user", "delete", "user", id, "删除用户")
 		c.Redirect(http.StatusFound, "/admin/users")
 	}

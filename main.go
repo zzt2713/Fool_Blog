@@ -414,6 +414,8 @@ func main() {
 	r.GET("/api/wallpaper", h.WallpaperProxy())
 	r.GET("/about", h.About())
 	r.GET("/guestbook", h.Guestbook())
+	// 样式清单：独立静态页，不走模板与 Markdown 渲染
+	r.GET("/styles", func(c *gin.Context) { c.File("static/styles.html") })
 	r.GET("/user/:id", h.UserProfile())
 	r.GET("/user/:id/contributions", h.ContributionCalendar())
 	r.POST("/guestbook", middleware.AuthRequired(), h.Guestbook())
@@ -535,7 +537,6 @@ func main() {
 	api := r.Group("/api")
 	{
 		api.POST("/login", h.APILogin())
-		api.POST("/qq-login", h.APIQQLogin())
 		api.POST("/register", h.APIRegister())
 		api.GET("/version", h.APIVersion())
 		api.GET("/articles", h.APIArticles())
@@ -563,6 +564,7 @@ func main() {
 		api.GET("/notifications/unread-count", middleware.AuthRequired(), h.APIUnreadCount())
 		api.POST("/notifications/read", middleware.AuthRequired(), h.APIMarkNotificationsRead())
 		api.GET("/articles/search", h.APISearchArticles())
+		api.POST("/visit", h.APIVisit())
 		api.GET("/articles/:slug/related", h.APIRelatedArticles())
 		api.POST("/article/:id/read", middleware.AuthRequired(), h.ReadArticle())
 		api.POST("/article/:id/share", middleware.AuthRequired(), h.ShareArticle())

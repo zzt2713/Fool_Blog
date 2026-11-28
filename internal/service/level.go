@@ -14,20 +14,30 @@ func GrantExp(db *gorm.DB, userID uint, amount int, source string, articleID ...
 	if amount <= 0 {
 		return
 	}
-	var u model.User
-	if err := db.First(&u, userID).Error; err != nil {
+	// 原来是「读出来 → 内存加 → 写回」，并发时后写覆盖先写会丢经验。
+	// 改成一条 SQL 原子自增 exp，再在事务里按新值算等级。
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.User{}).Where("id = ?", userID).
+			UpdateColumn("exp", gorm.Expr("exp + ?", amount)).Error; err != nil {
+			return err
+		}
+		var u model.User
+		if err := tx.Select("id", "username", "exp", "level").First(&u, userID).Error; err != nil {
+			return err
+		}
+		newLevel := model.CalcLevel(u.Exp)
+		if newLevel > u.Level {
+			if err := tx.Model(&model.User{}).Where("id = ?", userID).
+				UpdateColumn("level", newLevel).Error; err != nil {
+				return err
+			}
+			log.Printf("[Level] 用户 %s 升级到 Lv.%d (exp=%d)", u.Username, newLevel, u.Exp)
+		}
+		return nil
+	})
+	if err != nil {
 		return
 	}
-	u.Exp += amount
-	newLevel := model.CalcLevel(u.Exp)
-	if newLevel > u.Level {
-		u.Level = newLevel
-		log.Printf("[Level] 用户 %s 升级到 Lv.%d (exp=%d)", u.Username, newLevel, u.Exp)
-	}
-	db.Model(&model.User{}).Where("id = ?", userID).Updates(map[string]any{
-		"exp":   u.Exp,
-		"level": u.Level,
-	})
 	// 记录经验日志
 	aid := uint(0)
 	if len(articleID) > 0 {
