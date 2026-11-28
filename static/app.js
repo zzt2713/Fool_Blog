@@ -672,24 +672,111 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   // 图片点击放大预览（事件委托，所有页面生效）
+  // 支持：左右切换（按钮 / ←→ 键）、点击图片或滚轮缩放、拖拽平移
   (function(){
     var lb=document.createElement('div');
     lb.className='img-lightbox';
-    lb.innerHTML='<button class="img-lightbox-close">&times;</button><img class="img-lightbox-img">';
+    lb.innerHTML=
+      '<button class="img-lightbox-close">&times;</button>'
+      +'<button class="img-lightbox-prev" type="button" aria-label="上一张">&#8249;</button>'
+      +'<button class="img-lightbox-next" type="button" aria-label="下一张">&#8250;</button>'
+      +'<img class="img-lightbox-img">'
+      +'<div class="img-lightbox-bar"><span class="img-lightbox-cnt"></span><span class="img-lightbox-tip">点击图片缩放 · ← → 切换</span></div>';
     document.body.appendChild(lb);
+
     var lbImg=lb.querySelector('.img-lightbox-img');
-    function closeLb(){lb.classList.remove('show');lbImg.src='';}
-    lb.addEventListener('click',function(e){if(e.target===lb)closeLb();});
+    var cntEl=lb.querySelector('.img-lightbox-cnt');
+    var gallery=[];      // 当前页面所有可放大的图片
+    var cur=0;
+    var scale=1;         // 当前缩放倍数
+    var tx=0, ty=0;      // 平移偏移
+    var dragging=false, dragX=0, dragY=0, startX=0, startY=0;
+
+    function applyTransform(){
+      lbImg.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';
+      lb.classList.toggle('is-zoomed', scale>1);
+    }
+    function resetView(){ scale=1; tx=0; ty=0; applyTransform(); }
+
+    function show(i){
+      if(!gallery.length) return;
+      cur=(i+gallery.length)%gallery.length;
+      lbImg.src=gallery[cur].src;
+      lbImg.alt=gallery[cur].alt||'';
+      cntEl.textContent=(cur+1)+' / '+gallery.length;
+      resetView();
+      // 只有一张时隐藏左右按钮
+      lb.classList.toggle('single', gallery.length<2);
+    }
+    function openFrom(img){
+      gallery=Array.prototype.slice.call(document.querySelectorAll('.markdown-body img'));
+      var idx=gallery.indexOf(img);
+      if(idx<0){ gallery=[img]; idx=0; }
+      show(idx);
+      lb.classList.add('show');
+    }
+    function closeLb(){
+      lb.classList.remove('show','is-zoomed','single');
+      lbImg.src='';
+      resetView();
+    }
+
+    // 点击图片：放大 / 还原（1x ↔ 2x）
+    lbImg.addEventListener('click',function(e){
+      e.stopPropagation();
+      if(scale>1){ resetView(); }
+      else { scale=2; tx=0; ty=0; applyTransform(); }
+    });
+    // 滚轮缩放
+    lb.addEventListener('wheel',function(e){
+      if(!lb.classList.contains('show')) return;
+      e.preventDefault();
+      var next=scale*(e.deltaY<0?1.12:0.89);
+      scale=Math.min(4,Math.max(1,next));
+      if(scale===1){ tx=0; ty=0; }
+      applyTransform();
+    },{passive:false});
+    // 拖拽平移（仅在放大状态）
+    lbImg.addEventListener('mousedown',function(e){
+      if(scale<=1) return;
+      e.preventDefault();
+      dragging=true; startX=e.clientX-tx; startY=e.clientY-ty;
+      lbImg.classList.add('is-dragging');
+    });
+    window.addEventListener('mousemove',function(e){
+      if(!dragging) return;
+      tx=e.clientX-startX; ty=e.clientY-startY;
+      applyTransform();
+    });
+    window.addEventListener('mouseup',function(){
+      dragging=false; lbImg.classList.remove('is-dragging');
+    });
+
+    function next(){ show(cur+1); }
+    function prev(){ show(cur-1); }
+
     lb.querySelector('.img-lightbox-close').addEventListener('click',closeLb);
-    document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLb();});
+    lb.querySelector('.img-lightbox-prev').addEventListener('click',function(e){e.stopPropagation();prev();});
+    lb.querySelector('.img-lightbox-next').addEventListener('click',function(e){e.stopPropagation();next();});
+    // 点遮罩关闭（点图片本身不关）
+    lb.addEventListener('click',function(e){ if(e.target===lb) closeLb(); });
+
+    document.addEventListener('keydown',function(e){
+      if(!lb.classList.contains('show')) return;
+      if(e.key==='Escape') closeLb();
+      else if(e.key==='ArrowLeft') prev();
+      else if(e.key==='ArrowRight') next();
+    });
+
+    // 事件捕获阶段拦截正文图片点击
     document.body.addEventListener('click',function(e){
       var img=e.target;
       if(img.tagName!=='IMG')return;
       if(!img.closest('.markdown-body'))return;
+      if(lb.contains(img))return;   // 灯箱内图片由上面的 lbImg 处理
       e.preventDefault();
       e.stopPropagation();
-      lbImg.src=img.src;
-      lb.classList.add('show');
+      openFrom(img);
     },true);
   })();
 

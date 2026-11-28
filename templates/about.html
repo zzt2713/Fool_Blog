@@ -1,6 +1,6 @@
 {{ define "about" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=16">
+<link rel="stylesheet" href="/static/np.css?v=20">
 {{ template "nav" . }}
 
 <div class="np">
@@ -58,7 +58,7 @@
         {{ range .AboutArticle.Tags }}<a class="np-tag" href="/tag/{{ .ID }}">{{ .Name }}</a>{{ end }}
       </div>
       {{ end }}
-      <div class="markdown-body">{{ safehtml .AboutArticle.ContentHTML }}</div>
+      <div class="markdown-body art-body">{{ safehtml .AboutArticle.ContentHTML }}</div>
       <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--border)">
         <button id="fav-btn" class="np-btn np-btn-sm {{ if .Favorited }}is-on{{ end }}" onclick="toggleFav(this)"
                 data-url="/article/{{ .AboutArticle.ID }}/favorite" data-favorited="{{ .Favorited }}">

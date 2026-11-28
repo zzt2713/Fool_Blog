@@ -207,12 +207,13 @@ html.dark {
   object-fit: cover;
   display: grid;
   place-items: center;
-  background: var(--primary);
+  background: linear-gradient(135deg, #9aa1ae, #6f7683);
   color: #fff;
   font-size: 11px;
   font-weight: 600;
   flex: 0 0 auto;
 }
+html.dark .gnav .avatar-fallback { background: linear-gradient(135deg, #5f6673, #454b57); }
 
 /* 未登录 */
 .gnav .nav-auth-link {

@@ -1,6 +1,6 @@
 {{ define "profile" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=16">
+<link rel="stylesheet" href="/static/np.css?v=20">
 {{ template "nav" . }}
 
 <style>
@@ -138,7 +138,7 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
               <span class="np-level np-level-{{ .Me.Level }}">Lv.{{ .Me.Level }}</span>
               <span class="me-level-title">{{ .LevelTitle }}</span>
               {{ if .Me.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>
-              {{ else if .Me.IsAdmin }}<span class="np-role{{ if .Me.IsSuperAdmin }} np-role-super{{ end }}">{{ if .Me.IsSuperAdmin }}超级管理员{{ else }}管理员{{ end }}</span>{{ end }}
+              {{ else if .Me.IsAdmin }}<span class="np-role{{ if .Me.IsSuperAdmin }} np-role-super{{ end }}">{{ if .Me.IsSuperAdmin }}超级管理员{{ else }}网站管理员{{ end }}</span>{{ end }}
             </div>
             <div class="me-bar"><div class="me-bar-fill" style="width:{{ .ExpPercent }}%"></div></div>
             <div class="me-bar-meta">

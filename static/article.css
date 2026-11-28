@@ -41,19 +41,25 @@
    直接废掉右栏 .art-side 的 position:sticky（卡片划过去不固定）；
    clip 同样裁掉溢出但不创建滚动容器，sticky 正常工作 */
 html, body { overflow-x: clip; }
-/* 文章页暂时关闭壁纸背景，避免大图干扰阅读（仅本页生效，不影响其他页面） */
-body.has-wallpaper::before, body.has-wallpaper::after { content: none; }
+/* 文章页关闭壁纸背景，避免大图干扰阅读。
+   作用域靠 body.art-page-on（模板内联脚本加的类）。
+   ⚠ 不要用 body:has(.art-page)：:has() 是父选择器，每次样式重算都要扫全树，
+   文章页 DOM 大，切明暗模式时会明显掉帧。 */
+body.art-page-on.has-wallpaper::before,
+body.art-page-on.has-wallpaper::after { content: none; }
 /* 文章页背景：与封面协调的柔和渐变（取自预览配色），固定不随滚动。
    选择器带 body.has-wallpaper[data-wallpaper] 是为了反制壁纸系统
    同为 !important 的 background:none（特异性 0,2,2），否则渐变会被清掉 */
-html body, html body.has-wallpaper[data-wallpaper] {
+html body.art-page-on,
+html body.art-page-on.has-wallpaper[data-wallpaper] {
   background: #ffffff fixed !important;
 }
-html.dark body, html.dark body.has-wallpaper[data-wallpaper] {
+html.dark body.art-page-on,
+html.dark body.art-page-on.has-wallpaper[data-wallpaper] {
   background: #0d0f16 fixed !important;
 }
-/* 关掉背景色选择器给 body 叠加的遮罩层（仅本页） */
-body::after { content: none !important; }
+/* 关掉背景色选择器给 body 叠加的遮罩层（仅文章页） */
+body.art-page-on::after { content: none !important; }
 /* 环境色底：封面图大幅模糊铺满视口——亮色提亮成柔和浅调、暗色压暗成深调，
    每篇文章的背景色自动来自自己的封面；无封面时上面的固定渐变兜底 */
 .art-ambient {
@@ -75,8 +81,8 @@ html.dark .art-ambient { filter: blur(90px) saturate(1.2) brightness(.52); }
 html.dark .art-ambient::after { content: none; }
 /* 有封面（存在环境层）时清掉 body 的固定背景：
    负 z-index 层绘制在 body 背景之下，不清掉会把取色底整个盖住 */
-body.art-ambient-on,
-html body.art-ambient-on.has-wallpaper[data-wallpaper] { background: none !important; }
+body.art-page-on.art-ambient-on,
+html body.art-page-on.art-ambient-on.has-wallpaper[data-wallpaper] { background: none !important; }
 
 /* ---------- Hero：全屏铺满 + 标题叠图，无封面退化品牌渐变 ---------- */
 .art-hero {
@@ -178,25 +184,30 @@ html.dark .art-hero::after {
 .art-hero-ava {
   width: 32px; height: 32px; border-radius: 50%; overflow: hidden;
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--primary); color: #fff; font-size: var(--art-fs-sm); font-weight: 600;
+  background: linear-gradient(135deg, #9aa1ae, #6f7683); color: #fff; font-size: var(--art-fs-sm); font-weight: 600;
   border: 2px solid rgba(255,255,255,.75);
 }
 .art-hero-ava img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .art-hero-meta .np-level {
   background: rgba(255,255,255,.2); border-radius: var(--art-r-pill); padding: 1px 9px; font-size: var(--art-fs-xs);
 }
-/* AI 管理员徽章（文章页专用蓝色系）：浅蓝底 + 蓝字 + 前缀圆点 + 「AI」加粗。
-   其余页面沿用 np.css 的紫色 .np-role-ai。 */
-.art-hero-meta .np-role.art-role-ai {
-  border-radius: var(--art-r-pill);
-  padding: 2px 10px;
-  font-size: var(--art-fs-xs);
-  background: rgba(var(--primary-rgb), .16);
-  color: var(--primary);
-}
+/* Hero 里的身份徽章：结构、尺寸与 np.css 的 .np-role 完全一致，
+   只把配色换成适合深色叠图的亮色版（半透明同色底 + 亮色同色字 + 同色圆点）。 */
+.art-hero-meta .np-role { padding: 2px 10px; font-size: var(--art-fs-xs); }
+/* AI 管理员：蓝色系（项目规则，文章页不用站点通用紫） */
+.art-hero-meta .np-role.art-role-ai { background: rgba(var(--primary-rgb), .16); color: var(--primary); }
 .art-hero-meta .np-role.art-role-ai::before {
-  background: var(--primary);
-  box-shadow: 0 0 0 3px rgba(var(--primary-rgb), .2);
+  background: var(--primary); box-shadow: 0 0 0 3px rgba(var(--primary-rgb), .2);
+}
+/* 网站管理员：琥珀 */
+.art-hero-meta .np-role.art-role { background: rgba(245, 158, 11, .2); color: #fbbf24; }
+.art-hero-meta .np-role.art-role::before {
+  background: #fbbf24; box-shadow: 0 0 0 3px rgba(251, 191, 36, .2);
+}
+/* 超级管理员：红 */
+.art-hero-meta .np-role.art-role.np-role-super { background: rgba(239, 68, 68, .22); color: #fca5a5; }
+.art-hero-meta .np-role.art-role.np-role-super::before {
+  background: #fca5a5; box-shadow: 0 0 0 3px rgba(252, 165, 165, .2);
 }
 
 /* ---------- 文章页专属导航：固定吸顶，透明叠图、无底框 ----------
@@ -338,6 +349,17 @@ html.dark .art-ai {
 .markdown-body.art-body li {
   line-height: 1.7;
 }
+/* 正文文字用文本选择光标。
+   app.css 给 body 挂了自定义默认指针（!important），不加这条的话
+   鼠标停在正文上仍是默认箭头，看不出这段可以选中复制。
+   图片保持 zoom-in、链接保持 pointer，不受影响。 */
+.markdown-body.art-body,
+.markdown-body.art-body p,
+.markdown-body.art-body li,
+.markdown-body.art-body blockquote,
+.markdown-body.art-body td,
+.markdown-body.art-body th { cursor: url("/static/cursor-text.cur"), text !important; }
+
 .markdown-body.art-body p { margin: .6em 0; }
 .markdown-body.art-body > p:first-child { margin-top: 0; }
 .markdown-body.art-body h3 { margin: 1.2em 0 1em; line-height: 1.45; }
@@ -345,8 +367,7 @@ html.dark .art-ai {
 .markdown-body.art-body > h2:first-child,
 .markdown-body.art-body > h3:first-child { margin-top: 0; }
 
-/* ---- 标题配色：品牌蓝 + 独立计数作用域 ---- */
-.markdown-body.art-body { counter-reset: art-h2; }
+/* ---- 标题配色：品牌蓝 ---- */
 .markdown-body.art-body h2 {
   font-size: clamp(21px, 2.2vw, 27px);
   font-weight: 780;
@@ -355,14 +376,20 @@ html.dark .art-ai {
   margin: 1.2em 0 1em;
   border-bottom: 2px solid rgba(var(--primary-rgb), .45);
   padding-bottom: .34em;
-  counter-increment: art-h2;
 }
+/* h2 编号沿用 app.css 的计数器，只把颜色从橙红 #ef7060 改成品牌蓝。
+   用 .markdown-body.art-body 前缀提高特异性压过 app.css 的 .markdown-body。
+   counter-reset 放在正文容器上，保证每篇文章都从 1 开始。 */
+.markdown-body.art-body { counter-reset: h2-counter; }
+.markdown-body.art-body h2 { counter-increment: h2-counter; }
 .markdown-body.art-body h2::before {
-  content: counter(art-h2) ". ";
+  content: counter(h2-counter) ". ";
   color: var(--primary);
   font-weight: 800;
-  margin-right: 6px;
+  margin-right: 8px;
+  font-variant-numeric: tabular-nums;
 }
+html.dark .markdown-body.art-body h2::before { color: var(--primary); }
 .markdown-body.art-body h3 {
   font-size: 1.2rem;
   font-weight: 700;
@@ -370,7 +397,6 @@ html.dark .art-ai {
 }
 .markdown-body.art-body h4 { font-size: 1.1rem; color: var(--text); }
 html.dark .markdown-body.art-body h2 { border-bottom-color: rgba(var(--primary-rgb), .5); }
-html.dark .markdown-body.art-body h2::before { color: var(--primary); }
 .markdown-body.art-body ul,
 .markdown-body.art-body ol { margin: 8px 0; padding-left: 25px; }
 .markdown-body.art-body li { margin: 0; }
@@ -617,6 +643,7 @@ p.np-note.art-toc-empty { padding: 4px 0; font-size: var(--art-fs-sm); }
 .art-toc .toc-l2 a { font-size: var(--art-fs-sm); }
 .art-toc .toc-l3 a { font-size: var(--art-fs-sm); padding-left: 16px; }
 .art-toc .toc-l4 a { font-size: var(--art-fs-sm); padding-left: 30px; }
+/* 目录里的 10 位哈希编号：等宽数字、弱化颜色，避免抢标题 */
 html.dark .art-toc li a:hover { background: rgba(var(--primary-rgb), .12); }
 
 /* ---------- 信息栏卡片 ---------- */
@@ -650,7 +677,7 @@ html.dark .art-side .article-toc {
 .art-author .art-meta-ava {
   display: inline-flex; align-items: center; justify-content: center;
   width: 64px; height: 64px; border-radius: 50%; overflow: hidden;
-  background: var(--primary); color: #fff; font-size: 24px; font-weight: 600;
+  background: linear-gradient(135deg, #9aa1ae, #6f7683); color: #fff; font-size: 24px; font-weight: 600;
 }
 .art-author .art-meta-ava img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .art-author-tx { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
@@ -821,7 +848,7 @@ html.dark .art-main-bar { background: rgba(255, 255, 255, .025); }
 .art-comments .comment-item:last-child { border-bottom: none; }
 .art-comments .comment-avatar {
   width: 38px; height: 38px; flex: 0 0 auto;
-  background: rgba(var(--primary-rgb), .12); color: var(--primary);
+  background: linear-gradient(135deg, #9aa1ae, #6f7683); color: #fff;
 }
 .art-comments .comment-content { flex: 1; min-width: 0; }
 .art-comments .comment-head {

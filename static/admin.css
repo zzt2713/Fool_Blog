@@ -575,6 +575,8 @@ ul { list-style: none; padding: 0; margin: 0; }
 }
 
 /* ===== Table ===== */
+/* 表格放不下时横向滚动，而不是把「操作」列挤成竖排单字 */
+.table-scroll { overflow-x: auto; }
 .data-table {
   width: 100%;
   border-collapse: collapse;
@@ -618,7 +620,14 @@ html.dark .data-table tr:hover td { background: #262626; }
   display: flex;
   gap: 8px;
   align-items: center;
+  /* 操作列被挤窄时「预览 / 通知 / 导出 / 删除」会各自折成两行，
+     这里禁止换行；表格整体放不下时由外层横向滚动承担。 */
+  white-space: nowrap;
+  flex-wrap: nowrap;
 }
+.data-table .actions > * { flex-shrink: 0; }
+.data-table .actions a,
+.data-table .actions button { white-space: nowrap; }
 .data-table .actions form { margin: 0; }
 .data-table strong { font-weight: 600; }
 
@@ -633,6 +642,9 @@ html.dark .data-table tr:hover td { background: #262626; }
   border-radius: var(--radius-sm);
   line-height: 20px;
   border: 1px solid;
+  /* 表格列被挤窄时「已发布」会折成两行，这里禁止换行并保持自身宽度 */
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .badge.ok { background: var(--success-bg); color: var(--success); border-color: var(--success-border); }
 .badge.warn { background: var(--warning-bg); color: var(--warning); border-color: var(--warning-border); }

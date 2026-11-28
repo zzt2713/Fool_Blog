@@ -285,7 +285,7 @@ html.dark .np {
    D2 竖排大卡：图标在上，标题 + 描述竖排，块面大、点击区域宽。 */
 .np-entries {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 .np-entry {
@@ -317,8 +317,13 @@ html.dark .np {
   color: #7c3aed;
 }
 html.dark .np-entry-ic-ai { background: rgba(139, 92, 246, .22); color: #c4b5fd; }
+/* 样式清单入口：琥珀色，与「全部文章」蓝、「AI 专区」紫区分 */
+.np-entry-ic-style { background: rgba(245, 158, 11, .12); color: #b45309; }
+html.dark .np-entry-ic-style { background: rgba(245, 158, 11, .2); color: #fbbf24; }
+.np-entry-style:hover { border-color: rgba(245, 158, 11, .5); }
 .np-entry-t { display: block; font-size: 16px; font-weight: 650; color: var(--text); }
 .np-entry-d { display: block; margin-top: 3px; font-size: 12.5px; color: var(--text-secondary); line-height: 1.55; }
+@media (max-width: 900px) { .np-entries { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .np-entries { grid-template-columns: 1fr; } }
 
 .np-chip-count {
@@ -357,35 +362,35 @@ html.dark .np-level-4 { background: rgba(52,211,153,.18); color: #6ee7b7; }
 html.dark .np-level-5 { background: rgba(251,146,60,.18); color: #fdba74; }
 html.dark .np-level-6 { background: rgba(248,113,113,.18); color: #fca5a5; }
 html.dark .np-level-7 { background: rgba(167,139,250,.2); color: #c4b5fd; }
+/* 身份头衔（网站管理员 / 超级管理员 / AI 管理员）统一徽章：
+   结构完全一致 —— 浅色底 + 同色「身份色」文字 + 前缀小圆点，只有身份色不同。
+   三者尺寸、圆角、字重、间距共用，改一个改全部，不要再单独覆盖其中一种。 */
 .np-role {
-  display: inline-block; font-size: 11.5px; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11.5px; font-weight: 700; letter-spacing: .01em;
   padding: 2px 8px; border-radius: 999px;
+  white-space: nowrap;
   background: rgba(245, 158, 11, .14); color: #b45309;
 }
 html.dark .np-role { background: rgba(245, 158, 11, .18); color: #fbbf24; }
-.np-role-super { background: rgba(239, 68, 68, .14); color: #dc2626; }
-html.dark .np-role-super { background: rgba(239, 68, 68, .2); color: #fca5a5; }
-/* AI 管理员：浅紫底 + 紫字 + 前缀小圆点 + 「AI」加粗
-   与预览 ai-badge-styles.html 的 C1+B2 完全一致 */
-.np-role-ai {
-  display: inline-flex; align-items: center; gap: 5px;
-  background: rgba(139, 92, 246, .14); color: #7c3aed;
-  font-weight: 700; letter-spacing: .01em;
-  white-space: nowrap;
-}
-html.dark .np-role-ai {
-  background: rgba(139, 92, 246, .22); color: #c4b5fd;
-}
-.np-role-ai::before {
+.np-role::before {
   content: ''; width: 5px; height: 5px; border-radius: 50%;
-  background: #8b5cf6; opacity: 1;
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, .18);
+  background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, .18);
   flex: 0 0 auto;
 }
-html.dark .np-role-ai::before {
-  background: #c4b5fd;
-  box-shadow: 0 0 0 3px rgba(196, 181, 253, .2);
+html.dark .np-role::before {
+  background: #fbbf24; box-shadow: 0 0 0 3px rgba(251, 191, 36, .2);
 }
+/* 超级管理员：红色 */
+.np-role-super { background: rgba(239, 68, 68, .14); color: #dc2626; }
+html.dark .np-role-super { background: rgba(239, 68, 68, .2); color: #fca5a5; }
+.np-role-super::before { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .18); }
+html.dark .np-role-super::before { background: #fca5a5; box-shadow: 0 0 0 3px rgba(252, 165, 165, .2); }
+/* AI 管理员：紫色 */
+.np-role-ai { background: rgba(139, 92, 246, .14); color: #7c3aed; }
+html.dark .np-role-ai { background: rgba(139, 92, 246, .22); color: #c4b5fd; }
+.np-role-ai::before { background: #8b5cf6; box-shadow: 0 0 0 3px rgba(139, 92, 246, .18); }
+html.dark .np-role-ai::before { background: #c4b5fd; box-shadow: 0 0 0 3px rgba(196, 181, 253, .2); }
 .np-role-ai b { font-weight: 800; letter-spacing: .04em; }
 
 /* ---------- 文章行（新版列表） ---------- */
@@ -588,9 +593,10 @@ html.dark .np-alert { background: rgba(239, 68, 68, .16); color: #fca5a5; }
 .np-avatar {
   width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
   display: grid; place-items: center; overflow: visible;
-  background: rgba(var(--primary-rgb), .12); color: var(--primary);
+  background: linear-gradient(135deg, #9aa1ae, #6f7683); color: #fff;
   font-weight: 700; font-size: 14px; position: relative;
 }
+html.dark .np-avatar { background: linear-gradient(135deg, #5f6673, #454b57); }
 .np-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .np-avatar-lg { width: 74px; height: 74px; font-size: 28px; }
 
@@ -747,10 +753,24 @@ mark {
 .np-hero-ava {
   display: grid; place-items: center; position: relative;
   width: 74px; height: 74px; border-radius: 50%;
-  background: rgba(var(--primary-rgb), .12); color: var(--primary);
+  background: linear-gradient(135deg, #9aa1ae, #6f7683); color: #fff;
   font-size: 28px; font-weight: 700; overflow: visible;
 }
+html.dark .np-hero-ava { background: linear-gradient(135deg, #5f6673, #454b57); }
 .np-hero-ava img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+/* 头像框：模板只设了 --avatar-frame 变量，这里补上绘制层。
+   规则与 app.css 的 .avatar-wrap::after 保持一致（inset 百分比随头像缩放）。 */
+.np-avatar::after,
+.np-hero-ava::after {
+  content: '';
+  position: absolute; inset: -16%;
+  background-image: var(--avatar-frame, none);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  pointer-events: none;
+  z-index: 1;
+}
 
 /* ---------- 底部：页脚固定在视口底部 ----------
    与 app.css 的 body flex 配合：正文撑满剩余高度，footer 贴底；

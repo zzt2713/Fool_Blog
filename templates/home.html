@@ -1,6 +1,6 @@
 {{ define "home" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/home.css?v=121">
+<link rel="stylesheet" href="/static/home.css?v=122">
 {{ template "nav" . }}
 
 <div class="nh-wrap">
@@ -112,6 +112,9 @@
 
   {{/* 精选文章：七卡 bento（置顶优先，不足补最新） */}}
   <section class="nh-sec">
+    <div class="nh-ai-head">
+      <div class="nh-ai-title">最新文章</div>
+    </div>
     {{ if .Featured5 }}
     <div class="nh-feat-grid">
       {{ range .Featured5 }}

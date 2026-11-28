@@ -1,6 +1,11 @@
 package middleware
 
-import "testing"
+import (
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+)
 
 func TestIsBot(t *testing.T) {
 	cases := []struct {
@@ -25,4 +30,42 @@ func TestIsBot(t *testing.T) {
 			t.Errorf("isBot(%q) = %v, want %v", c.ua, got, c.want)
 		}
 	}
+}
+
+func TestShouldCountVisit(t *testing.T) {
+	cases := []struct {
+		method, path, accept string
+		want                 bool
+	}{
+		{"GET", "/", "text/html,application/xhtml+xml", true},
+		{"GET", "/article/42", "text/html", true},
+		{"GET", "/archive", "*/*", true},
+		{"HEAD", "/", "", true},
+		{"GET", "/.git/config", "text/html", false},
+		{"GET", "/.env", "text/html", false},
+		{"GET", "/wp-login.php", "text/html", false},
+		{"GET", "/keyfile.json", "text/html", false},
+		{"GET", "/static/app.css", "text/css,*/*;q=0.1", false},
+		{"GET", "/uploads/a.webp", "image/webp,*/*", false},
+		{"GET", "/sitemap.xml", "*/*", false},
+		{"POST", "/article/42/like", "text/html", false},
+		{"GET", "/api/articles", "application/json", false},
+	}
+	for _, c := range cases {
+		got := shouldCountVisit(newTestContext(c.method, c.path, c.accept))
+		if got != c.want {
+			t.Errorf("shouldCountVisit(%s %s accept=%q) = %v, want %v",
+				c.method, c.path, c.accept, got, c.want)
+		}
+	}
+}
+
+func newTestContext(method, path, accept string) *gin.Context {
+	req := httptest.NewRequest(method, path, nil)
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = req
+	return c
 }
