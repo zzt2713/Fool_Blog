@@ -79,9 +79,12 @@ func SendVerifyCode(emailAddr, scene string) (string, error) {
 	msg := []byte(fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n%s",
 		cfg.Email.From, emailAddr, subject, htmlBody))
 
-	// 465 端口用 SSL 直连
+	// 465 端口用 SSL 直连。
+	// 必须校验服务端证书：跳过校验时，中间人可以截获邮箱账号密码明文。
+	// QQ/163 等主流服务商的证书链由公共 CA 签发，系统根证书池足以验证。
 	tlsConn, err := tls.Dial("tcp", addr, &tls.Config{
-		InsecureSkipVerify: true,
+		ServerName: cfg.Email.Host,
+		MinVersion: tls.VersionTLS12,
 	})
 	if err != nil {
 		return "", fmt.Errorf("SSL连接失败: %v", err)
@@ -143,7 +146,11 @@ func SendArticleNotify(toEmail, siteName, title, summary, link string) error {
 	msg := []byte(fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n%s",
 		cfg.Email.From, toEmail, subject, htmlBody))
 
-	tlsConn, err := tls.Dial("tcp", addr, &tls.Config{InsecureSkipVerify: true})
+	// 同上：不校验证书等于把邮箱凭据暴露给任意中间人
+	tlsConn, err := tls.Dial("tcp", addr, &tls.Config{
+		ServerName: cfg.Email.Host,
+		MinVersion: tls.VersionTLS12,
+	})
 	if err != nil {
 		return err
 	}

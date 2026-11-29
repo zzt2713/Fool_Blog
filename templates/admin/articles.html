@@ -82,7 +82,11 @@
       <td>
         <div class="actions">
           {{ if $.Trash }}
-          <a href="/admin/articles/{{ .ID }}/restore" onclick="return confirm('恢复该文章？')"><i class="fa fa-undo"></i> 恢复</a>
+          {{/* 用 POST 而不是 GET：恢复是写操作，GET 会被 SameSite=Lax 放行的
+               顶级导航触发（管理员打开恶意页面时一张 <img> 就能恢复文章）。 */}}
+          <form method="post" action="/admin/articles/{{ .ID }}/restore" style="display:inline" onsubmit="return confirm('恢复该文章？')">
+            <button type="submit" class="link-btn"><i class="fa fa-undo"></i> 恢复</button>
+          </form>
           {{ else }}
           <a href="/admin/articles/{{ .ID }}/preview" target="_blank"><i class="fa fa-external-link"></i> 预览</a>
           {{ if and (eq .Status 1) $.CurrentUser.IsSuperAdmin }}<button type="button" class="link-btn" onclick="notifyArticle('/admin/articles/{{ .ID }}/notify', this)" title="通知订阅者"><i class="fa fa-bell-o"></i> 通知</button>{{ end }}

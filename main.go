@@ -453,7 +453,7 @@ func main() {
 	r.GET("/login", h.LoginPage())
 	r.POST("/login", middleware.LoginRateLimit(), h.LoginSubmit())
 	r.GET("/register", h.RegisterPage())
-	r.POST("/register", h.RegisterSubmit())
+	r.POST("/register", middleware.RegisterRateLimit(), h.RegisterSubmit())
 	r.POST("/register/send-code", h.SendVerifyCode())
 	r.POST("/logout", h.Logout())
 
@@ -494,7 +494,7 @@ func main() {
 		admin.GET("/articles/:id/edit", h.AdminArticleEdit())
 		admin.POST("/articles/:id", h.AdminArticleUpdate())
 		admin.POST("/articles/:id/delete", h.AdminArticleDelete())
-		admin.GET("/articles/:id/restore", h.AdminArticleRestore())
+		admin.POST("/articles/:id/restore", h.AdminArticleRestore())
 		admin.POST("/articles/:id/notify", h.AdminArticleNotify())
 		admin.POST("/articles/:id/pin", h.AdminArticlePin())
 		admin.POST("/articles/import", h.AdminArticleImport())
@@ -556,7 +556,7 @@ func main() {
 	api := r.Group("/api")
 	{
 		api.POST("/login", h.APILogin())
-		api.POST("/register", h.APIRegister())
+		api.POST("/register", middleware.RegisterRateLimit(), h.APIRegister())
 		api.GET("/version", h.APIVersion())
 		api.GET("/articles", h.APIArticles())
 		api.GET("/archive/articles", h.ArchiveArticles())

@@ -189,13 +189,26 @@ func (h *Handler) AdminCommentDelete() gin.HandlerFunc {
 		id := c.Param("id")
 		var cm model.Comment
 		if err := h.DB.First(&cm, id).Error; err == nil {
-			h.DB.Delete(&cm)
-			h.DB.Model(&model.Article{}).Where("id = ?", cm.ArticleID).
-				UpdateColumn("comment_count", gorm.Expr("GREATEST(comment_count - 1, 0)"))
+			h.deleteCommentTree(&cm)
 		}
 		h.logOp(c, "comment", "delete", "comment", id, "删除评论")
 		c.Redirect(http.StatusFound, backURL(c, "/admin/comments"))
 	}
+}
+
+// deleteCommentTree 删除一条评论，并把它的直接子回复提升为根评论。
+//
+// 为什么不是连坐删除：回复往往也是对文章有价值的讨论，删父评论不该顺带清空。
+// 但也不能什么都不做——渲染时只从 ParentID=0 展开，父评论一删，
+// 子评论就变成永远显示不出来的孤儿（标题评论数却还算着它）。
+func (h *Handler) deleteCommentTree(cm *model.Comment) {
+	h.DB.Delete(cm)
+	// 子回复提升为根评论
+	h.DB.Model(&model.Comment{}).Where("parent_id = ?", cm.ID).
+		UpdateColumn("parent_id", 0)
+	// 只减掉被删的这一条；子评论还在，计数里本来就算着它们
+	h.DB.Model(&model.Article{}).Where("id = ?", cm.ArticleID).
+		UpdateColumn("comment_count", gorm.Expr("GREATEST(comment_count - 1, 0)"))
 }
 
 // AdminCommentBatch 批量操作评论（delete / approve）
@@ -209,13 +222,11 @@ func (h *Handler) AdminCommentBatch() gin.HandlerFunc {
 		}
 		switch action {
 		case "delete":
-			// 逐个删，保证文章评论数同步递减
+			// 逐个删，保证文章评论数同步递减、子回复正确提升为根评论
 			var comments []model.Comment
 			h.DB.Where("id IN ?", ids).Find(&comments)
-			for _, cm := range comments {
-				h.DB.Delete(&model.Comment{}, cm.ID)
-				h.DB.Model(&model.Article{}).Where("id = ?", cm.ArticleID).
-					UpdateColumn("comment_count", gorm.Expr("GREATEST(comment_count - 1, 0)"))
+			for i := range comments {
+				h.deleteCommentTree(&comments[i])
 			}
 			h.logOp(c, "comment", "batch_delete", "comment", strings.Join(ids, ","),
 				fmt.Sprintf("批量删除 %d 条评论", len(comments)))

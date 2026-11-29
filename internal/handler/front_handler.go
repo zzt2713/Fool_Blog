@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -124,8 +125,13 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 		// 排序与主列表一致：置顶在前，其次按发布时间倒序。
 		const aiZoneLimit = 5
 		var aiArticles []model.Article
+		// 置顶过期口径必须与主列表一致：不过滤的话，已过期的置顶会在 AI 专区
+		// 继续排在最前面、模板照旧挂「置顶」徽标，而主列表已经不显示了。
+		// 只对置顶项判过期，非置顶文章不受影响（pin_expire_at 可能留有余值）。
 		qAI := service.OnlyAI(h.DB.Preload("Author").Preload("Tags").
 			Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false))
+		qAI = qAI.Where("(is_top = ? OR pin_expire_at IS NULL OR pin_expire_at > ?)",
+			model.ArticleNotTop, time.Now())
 		qAI.Order("is_top DESC, published_at DESC, created_at DESC").Limit(aiZoneLimit).Find(&aiArticles)
 
 		var tags []model.Tag
@@ -302,6 +308,14 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 		var rootComments []model.Comment
 		for _, cm := range comments {
 			if cm.ParentID > 0 {
+				// 兜底：父评论可能已被删除、被隐藏或未过审，不在本次结果集里。
+				// 此时若仍挂到 childrenMap，flatten 从根展开时永远走不到它，
+				// 评论就变成「计数里有、列表里没有」的孤儿（线上曾出现 #73）。
+				if _, ok := nodeMap[cm.ParentID]; !ok {
+					cm.ParentID = 0
+					rootComments = append(rootComments, cm)
+					continue
+				}
 				childrenMap[cm.ParentID] = append(childrenMap[cm.ParentID], cm)
 			} else {
 				rootComments = append(rootComments, cm)
@@ -1354,15 +1368,29 @@ func (h *Handler) AdminFetchImage() gin.HandlerFunc {
 			return
 		}
 		host := strings.ToLower(u.Hostname())
-		if host == "localhost" || strings.HasPrefix(host, "127.") || strings.HasPrefix(host, "10.") ||
-			strings.HasPrefix(host, "192.168.") || strings.HasPrefix(host, "169.254.") || strings.HasPrefix(host, "0.") {
+		if host == "localhost" {
 			c.String(http.StatusBadRequest, "forbidden host")
 			return
 		}
-		if strings.HasPrefix(host, "172.") {
-			if p2, err := strconv.Atoi(strings.Split(host, ".")[1]); err == nil && p2 >= 16 && p2 <= 31 {
+		// 只对字面量 IP 直接判定；域名交给下面解析后再判。
+		if ip := net.ParseIP(host); ip != nil {
+			if isPrivateIP(ip) {
 				c.String(http.StatusBadRequest, "forbidden host")
 				return
+			}
+		} else {
+			// 域名：解析成真实 IP 再判一次，防 DNS 重绑定
+			// （公网域名解析结果指向 127.0.0.1 / 内网段）。
+			addrs, lerr := net.LookupIP(host)
+			if lerr != nil || len(addrs) == 0 {
+				c.String(http.StatusBadRequest, "cannot resolve host")
+				return
+			}
+			for _, ip := range addrs {
+				if isPrivateIP(ip) {
+					c.String(http.StatusBadRequest, "forbidden host")
+					return
+				}
 			}
 		}
 		client := &http.Client{Timeout: 15 * time.Second}
@@ -1461,4 +1489,27 @@ func (h *Handler) postsList(title, basePath string, aiOnly bool) gin.HandlerFunc
 			"DefaultCover": site.DefaultCover,
 		}))
 	}
+}
+
+// isPrivateIP 判断 IP 是否属于内网 / 保留地址段。
+// 覆盖 IPv4 私有段、回环、链路本地、组播、未分配段，以及 IPv6 的回环、ULA、链路本地。
+// 只做字符串前缀匹配会漏掉 IPv6 和 IPv4-mapped IPv6（::ffff:127.0.0.1），
+// 这里统一用 net.IP 的语义判断。
+func isPrivateIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	// IPv4-mapped IPv6（::ffff:a.b.c.d）要按 IPv4 判，否则 4in6 形式能绕过
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return true
+	}
+	// 云厂商元数据服务常用地址，单独拦一道
+	if ip.Equal(net.ParseIP("169.254.169.254")) {
+		return true
+	}
+	return false
 }

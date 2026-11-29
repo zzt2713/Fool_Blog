@@ -144,8 +144,28 @@ func init() {
 // 明确要求「不能换行」），渲染后只有一个 <p>，页面上就看不到分段。
 // 这里在交给 Markdown 之前，把「**xxx**：」开头的模块拆成独立段落，
 // 保证无论模型怎么输出，最终都是三段。
+// mdSafe 是给 AI 生成内容用的渲染器：不开 html.WithUnsafe()。
+// AI 点评来自 LLM 输出，内容不经过人工审核就会上页面；
+// 用带 Unsafe 的渲染器意味着提示词注入能让模型输出的 <script>/<img onerror>
+// 原样进入页面，形成存储型 XSS。这里把所有原始 HTML 转义成文本，只保留 Markdown 语法。
+var mdSafe = goldmark.New(
+	goldmark.WithExtensions(
+		extension.GFM,
+		extension.Table,
+		extension.Strikethrough,
+		extension.Linkify,
+	),
+	goldmark.WithParserOptions(parser.WithAutoHeadingID()),
+)
+
+// RenderAIReview 把 AI 点评渲染成 HTML。
+// 注意：这里刻意不用 RenderMarkdown —— 那个开了 raw HTML 直通。
 func RenderAIReview(src string) (string, error) {
-	return RenderMarkdown(splitAIReviewSections(src))
+	var buf bytes.Buffer
+	if err := mdSafe.Convert([]byte(splitAIReviewSections(src)), &buf); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
 }
 
 // splitAIReviewSections 在每个「**标题**：」前插入空行（首个除外）。

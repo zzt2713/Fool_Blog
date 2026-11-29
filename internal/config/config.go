@@ -26,8 +26,10 @@ type DatabaseConfig struct {
 }
 
 type SecurityConfig struct {
-	SessionKey   string `yaml:"session_key"`
-	PasswordSalt string `yaml:"password_salt"`
+	SessionKey string `yaml:"session_key"`
+	// 已废弃：早期设计里用来给密码加盐，现在密码走 bcrypt（哈希自带随机盐），
+	// 全仓库没有任何代码读这个字段。保留注释是为了让旧 config.yaml 里的
+	// password_salt 能继续被忽略而不报错；新配置不要再写它。
 	// CookieSecure 控制会话 Cookie 是否只走 HTTPS。
 	// 生产站（有证书）应保持 true；本地 http 调试时设 false，否则登录态无法保存。
 	CookieSecure *bool `yaml:"cookie_secure"`

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -406,6 +407,23 @@ func GuestbookRateLimit() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if ok, _ := guestbookLimiter.Allow(rateKey(c)); !ok {
 			c.Redirect(http.StatusFound, "/guestbook?error=rate")
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+// RegisterRateLimit 注册提交限流：同一 IP 每小时最多 10 次。
+// 发验证码已有三层限流，注册本身没有：批量尝试不同邮箱/用户名时可以
+// 反复打这套接口（每次要一个有效验证码，成本高但并非不可行），补一道低成本挡板。
+var registerLimiter = newSimpleRateLimiter(10, time.Hour)
+
+func RegisterRateLimit() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if ok, wait := registerLimiter.Allow("reg:" + c.ClientIP()); !ok {
+			msg := url.QueryEscape("操作过于频繁，请 " + formatSeconds(wait) + "后再试")
+			c.Redirect(http.StatusFound, "/register?error="+msg)
 			c.Abort()
 			return
 		}
