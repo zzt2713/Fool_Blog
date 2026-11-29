@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -45,10 +46,16 @@ func main() {
 	}
 	model.LoadLevelThresholds(db)
 
+	// 关闭 gin 的调试输出：默认 debug 模式会给每条路由打 [GIN-debug] 日志，
+	// 线上每分钟几百条，journal 一周就能涨到 GB 级，也影响路由匹配性能。
+	gin.SetMode(gin.ReleaseMode)
+
 	r := gin.New()
 	// 只信任本机 nginx。gin 默认信任任意代理，客户端只要自带一个 X-Forwarded-For
 	// 就能伪造 ClientIP，把登录限制、AI 点评限流、发信限流和访客去重全部绕过去。
 	_ = r.SetTrustedProxies([]string{"127.0.0.1", "::1"})
+	// 安全响应头放最外层：静态资源、API、页面全部要带
+	r.Use(middleware.SecurityHeaders())
 	r.Use(gin.Recovery(),
 		// 图片/字体/视频本身已经是压缩格式，再过一遍 gzip 只会变大（webp 实测反而多十几字节）并白烧 CPU
 		gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedExtensions([]string{
@@ -91,6 +98,18 @@ func main() {
 	r.SetFuncMap(template.FuncMap{
 		"safehtml":   func(s string) template.HTML { return template.HTML(s) },
 		"safeurl":    func(s string) template.URL { return template.URL(s) },
+		// jsonStr 给 <script type="application/ld+json"> 里的字符串用：
+		// 模板默认会把 " 转成 &#34;，在 JSON 里等于语法错误，这里改成 JSON 转义。
+		// 返回值包成 template.JS 避免二次 HTML 转义。
+		"jsonStr": func(s string) template.JS {
+			b, err := json.Marshal(s)
+			if err != nil {
+				return template.JS(`""`)
+			}
+			// 防止内容里的 </script> 提前闭合脚本块
+			out := strings.ReplaceAll(string(b), "</", "<\\/")
+			return template.JS(out)
+		},
 		"hasPrefix":  func(s, prefix string) bool { return strings.HasPrefix(s, prefix) },
 		// thumbURL 把封面地址转成缩略图地址（同目录同名 + _thumb.webp）。
 		// 非 /uploads 开头的（外链、默认封面）原样返回，避免拼出不存在的路径。
@@ -418,10 +437,10 @@ func main() {
 	r.GET("/styles", func(c *gin.Context) { c.File("static/styles.html") })
 	r.GET("/user/:id", h.UserProfile())
 	r.GET("/user/:id/contributions", h.ContributionCalendar())
-	r.POST("/guestbook", middleware.AuthRequired(), h.Guestbook())
+	r.POST("/guestbook", middleware.AuthRequired(), middleware.GuestbookRateLimit(), h.Guestbook())
 	r.POST("/article/:id/like", h.LikeArticle())
 	r.POST("/article/:id/favorite", middleware.AuthRequired(), h.FavoriteArticle())
-	r.POST("/article/:id/comment", middleware.AuthRequired(), h.PostComment())
+	r.POST("/article/:id/comment", middleware.AuthRequired(), middleware.CommentRateLimit(), h.PostComment())
 	r.POST("/comment/:comment_id/like", middleware.AuthRequired(), h.LikeComment())
 	r.POST("/comment/:comment_id/report", middleware.AuthRequired(), h.ReportComment())
 	r.GET("/api/ai-review/:id", middleware.AIRateLimit(), h.AIReview())
@@ -453,8 +472,8 @@ func main() {
 	{
 		me.GET("", h.ProfilePage())
 		me.POST("", h.ProfileUpdate())
-		me.POST("/avatar", h.UploadAvatar())
-		me.POST("/avatar/random", h.RandomAvatar())
+		me.POST("/avatar", middleware.UploadRateLimit(), h.UploadAvatar())
+		me.POST("/avatar/random", middleware.UploadRateLimit(), h.RandomAvatar())
 		me.POST("/avatar/frame", h.SetAvatarFrame())
 		me.GET("/avatar/frames", h.ListAvatarFrames())
 		me.GET("/checkin/calendar", h.CheckInCalendar())
@@ -546,13 +565,13 @@ func main() {
 		api.GET("/tags", h.APITags())
 		api.GET("/tags/:id", h.APITagArticles())
 		api.GET("/guestbook", h.APIGuestbook())
-		api.POST("/guestbook", middleware.AuthRequired(), h.APIGuestbook())
+		api.POST("/guestbook", middleware.AuthRequired(), middleware.GuestbookRateLimit(), h.APIGuestbook())
 		api.GET("/me", middleware.AuthRequired(), h.APIMe())
 		api.POST("/logout", h.APILogout())
 		api.POST("/checkin", middleware.AuthRequired(), h.APICheckIn())
 		api.POST("/article/:id/like", h.APIArticleLike())
 		api.POST("/article/:id/favorite", middleware.AuthRequired(), h.APIArticleFavorite())
-		api.POST("/article/:id/comment", middleware.AuthRequired(), h.APIArticleComment())
+		api.POST("/article/:id/comment", middleware.AuthRequired(), middleware.CommentRateLimit(), h.APIArticleComment())
 		api.POST("/user/update", middleware.AuthRequired(), h.APIUserUpdate())
 		api.POST("/comment/:comment_id/like", middleware.AuthRequired(), h.APICommentLike())
 		api.GET("/user/:id/favorites", h.APIUserFavorites())

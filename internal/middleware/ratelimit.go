@@ -309,3 +309,106 @@ func CheckIPCooldown(ip string) int {
 
 // RecordIPSend 记录一次 IP 发送请求（由 RecordEmailSendWithLimit 替代）
 func RecordIPSend(ip string) {}
+
+// ---------- 通用频率限制 ----------
+// 上传、评论、留言这类写接口原来完全不限流：登录用户能反复上传撑爆磁盘，
+// 或秒发上百条评论（每条还要过一次 AI 审核，白烧外部额度）。
+// 这里用一个按 key 计数的滑动窗口做统一限流，key 优先用登录用户 ID（同一账号换 IP 也拦得住），
+// 未登录时退回 IP。
+
+type simpleRateRecord struct {
+	mu      sync.Mutex
+	count   int
+	resetAt time.Time
+}
+
+type simpleRateLimiter struct {
+	records sync.Map // key -> *simpleRateRecord
+	limit   int
+	window  time.Duration
+}
+
+func newSimpleRateLimiter(limit int, window time.Duration) *simpleRateLimiter {
+	return &simpleRateLimiter{limit: limit, window: window}
+}
+
+// Allow 返回是否放行；被拒时同时返回还需等待的秒数。
+func (l *simpleRateLimiter) Allow(key string) (bool, int) {
+	now := time.Now()
+	val, loaded := l.records.LoadOrStore(key, &simpleRateRecord{count: 1, resetAt: now.Add(l.window)})
+	if !loaded {
+		return true, 0
+	}
+	rec := val.(*simpleRateRecord)
+	rec.mu.Lock()
+	if now.After(rec.resetAt) {
+		rec.count = 1
+		rec.resetAt = now.Add(l.window)
+		rec.mu.Unlock()
+		return true, 0
+	}
+	rec.count++
+	over := rec.count > l.limit
+	left := int(rec.resetAt.Sub(now).Seconds()) + 1
+	rec.mu.Unlock()
+	if over {
+		return false, left
+	}
+	return true, 0
+}
+
+// rateKey 登录用户按 ID、未登录按 IP，避免同一账号换 IP 绕过限制。
+func rateKey(c *gin.Context) string {
+	if u := CurrentUser(c); u != nil {
+		return "u:" + itoa(int(u.ID))
+	}
+	return "ip:" + c.ClientIP()
+}
+
+// 各写接口的额度：数值是「窗口内允许的次数」。
+var (
+	uploadLimiter  = newSimpleRateLimiter(10, time.Minute)  // 上传：10 次/分钟
+	commentLimiter = newSimpleRateLimiter(5, time.Minute)   // 评论：5 条/分钟
+	guestbookLimiter = newSimpleRateLimiter(3, time.Minute) // 留言：3 条/分钟
+)
+
+// UploadRateLimit 上传接口限流（需登录，按用户 ID）
+func UploadRateLimit() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if ok, wait := uploadLimiter.Allow(rateKey(c)); !ok {
+			c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "msg": "上传过于频繁，请 " + formatSeconds(wait) + "后再试"})
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+// CommentRateLimit 评论限流
+func CommentRateLimit() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if ok, wait := commentLimiter.Allow(rateKey(c)); !ok {
+			// 评论接口两种调用方：AJAX 要 JSON，表单提交要跳转提示页
+			if c.GetHeader("Accept") == "application/json" || c.GetHeader("X-Requested-With") == "XMLHttpRequest" {
+				c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "msg": "评论过于频繁，请 " + formatSeconds(wait) + "后再试"})
+			} else {
+				c.Redirect(http.StatusFound, "/article/"+c.Param("id")+"?comment_error=rate")
+			}
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+// GuestbookRateLimit 留言板限流
+func GuestbookRateLimit() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if ok, _ := guestbookLimiter.Allow(rateKey(c)); !ok {
+			c.Redirect(http.StatusFound, "/guestbook?error=rate")
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}

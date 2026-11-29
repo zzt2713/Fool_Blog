@@ -51,9 +51,12 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	sqlDB.SetMaxOpenConns(20)
-	sqlDB.SetMaxIdleConns(10)
+	// 原 20/10 偏紧：突发流量（爬虫、被刷）时请求会在连接池排队，
+	// 前端看到的就是 TTFB 突然变长。提到 40/15，仍低于 MySQL 默认 max_connections=151。
+	sqlDB.SetMaxOpenConns(40)
+	sqlDB.SetMaxIdleConns(15)
 	sqlDB.SetConnMaxLifetime(5 * time.Minute)
+	sqlDB.SetConnMaxIdleTime(2 * time.Minute)
 
 	if err := db.AutoMigrate(
 		&model.User{},
