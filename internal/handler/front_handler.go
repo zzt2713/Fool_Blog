@@ -1044,8 +1044,19 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 
 // notFoundPage 资源不存在时渲染 404 页面
 func (h *Handler) notFoundPage(c *gin.Context) {
+	// 顺带推荐几篇最近的文章：404 页面只给「返回首页」时用户基本直接离开，
+	// 给点可点的内容能把一部分流量留在站内。
+	// Select 里必须带 published_at —— 排序和模板日期都要用它。
+	q := h.DB.Select("id, title, slug, summary, published_at, created_at").
+		Where("status = ?", model.ArticleStatusPublished).
+		Order("published_at DESC").
+		Limit(4)
+	var recommendations []model.Article
+	service.ExcludeAI(q).Find(&recommendations)
+
 	c.HTML(http.StatusNotFound, "404", h.viewData(c, gin.H{
-		"Title": "页面不存在",
+		"Title":           "页面不存在",
+		"Recommendations": recommendations,
 	}))
 }
 
@@ -1267,13 +1278,38 @@ func (h *Handler) resolveWallpaper(site model.SiteSetting) string {
 // WallpaperProxy 解析 uapis 随机壁纸的最终直链返回给前端（上游 302 到具体图片文件）。
 // 图片字节不过本服务器：前端拿到直链后由浏览器直连 CDN 加载（上游资产自带 7 天浏览器缓存），
 // 这里只做重定向解析（上游无 CORS，浏览器自己读不到 Location）
+// wallpaperSources 可选的随机壁纸上游。全部是 302 跳转到图片直链的接口，
+// 浏览器读不到跨域 302 的 Location，所以由服务端代取。
+var wallpaperSources = map[string]func(device string) string{
+	"uapis": func(device string) string {
+		return "https://uapis.cn/api/v1/random/image?category=acg&type=" + device
+	},
+	"loliapi": func(device string) string {
+		if device == "mb" {
+			return "https://www.loliapi.com/acg/pe/"
+		}
+		return "https://www.loliapi.com/acg/pc/"
+	},
+	"alcy": func(device string) string {
+		if device == "mb" {
+			return "https://t.alcy.cc/mp"
+		}
+		return "https://t.alcy.cc/pc"
+	},
+}
+
 func (h *Handler) WallpaperProxy() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		device := c.Query("device")
 		if device != "mb" {
 			device = "pc"
 		}
-		upstream := "https://uapis.cn/api/v1/random/image?category=acg&type=" + device
+		source := c.Query("source")
+		build, ok := wallpaperSources[source]
+		if !ok {
+			build = wallpaperSources["uapis"] // 未指定 / 非法值一律回落到默认源
+		}
+		upstream := build(device)
 		client := &http.Client{
 			Timeout: 10 * time.Second,
 			// 不跟随重定向，直接读 302 的 Location
@@ -1289,6 +1325,13 @@ func (h *Handler) WallpaperProxy() gin.HandlerFunc {
 		defer resp.Body.Close()
 		c.Header("Cache-Control", "no-store")
 		if loc := resp.Header.Get("Location"); loc != "" && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+			// 部分源（如 t.alcy.cc）返回站内相对路径，前端拿到会当成自家路径 404，
+			// 这里按上游请求地址补成绝对 URL。
+			if strings.HasPrefix(loc, "/") {
+				if base, err := url.Parse(upstream); err == nil {
+					loc = base.Scheme + "://" + base.Host + loc
+				}
+			}
 			c.JSON(200, gin.H{"code": 0, "msg": "ok", "data": gin.H{"url": loc}})
 			return
 		}

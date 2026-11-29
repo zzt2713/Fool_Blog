@@ -4,21 +4,28 @@
 
 {{ if eq .Notified 1 }}<script>showToast('通知已发送', 'success')</script>{{ end }}
 
+{{/* AI 专区 / 我的文章 分栏切换：用 author 参数区分，后端按 articles.is_ai 过滤。
+     回收站模式（trash=1）不显示分栏 —— 回收站里两类文章一起看更有意义。 */}}
+{{ if and .HasAIAuthor (not .Trash) }}
+{{ $qs := "" }}
+{{ if .Q }}{{ $qs = printf "&q=%s" .Q }}{{ end }}
+{{ if .Status }}{{ $qs = printf "%s&status=%s" $qs .Status }}{{ end }}
+<div class="art-tabs">
+  <a class="art-tab{{ if eq .AuthorFilter "user" }} on{{ end }}" href="/admin/articles?author=user{{ $qs }}"><i class="fa fa-user"></i> 我的文章</a>
+  <a class="art-tab{{ if eq .AuthorFilter "ai" }} on{{ end }}" href="/admin/articles?author=ai{{ $qs }}"><i class="fa fa-magic"></i> AI 专区</a>
+  <a class="art-tab{{ if eq .AuthorFilter "" }} on{{ end }}" href="/admin/articles{{ if $qs }}?{{ $qs }}{{ end }}"><i class="fa fa-list"></i> 全部</a>
+</div>
+{{ end }}
+
 <div class="toolbar">
   <form method="get" class="inline-form">
+    {{ if .AuthorFilter }}<input type="hidden" name="author" value="{{ .AuthorFilter }}">{{ end }}
     <input name="q" value="{{ .Q }}" placeholder="搜索标题 / 摘要">
     <select name="status">
       <option value="">全部状态</option>
       <option value="0" {{ if eq .Status "0" }}selected{{ end }}>草稿</option>
       <option value="1" {{ if eq .Status "1" }}selected{{ end }}>已发布</option>
     </select>
-    {{ if .HasAIAuthor }}
-    <select name="author">
-      <option value="" {{ if eq .AuthorFilter "" }}selected{{ end }}>全部来源</option>
-      <option value="user" {{ if eq .AuthorFilter "user" }}selected{{ end }}>用户发布</option>
-      <option value="ai" {{ if eq .AuthorFilter "ai" }}selected{{ end }}>AI 发布</option>
-    </select>
-    {{ end }}
     <select name="sort">
       <option value="new" {{ if eq .Sort "new" }}selected{{ end }}>最新创建</option>
       <option value="old" {{ if eq .Sort "old" }}selected{{ end }}>最早创建</option>
