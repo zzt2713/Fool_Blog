@@ -26,7 +26,7 @@
     {{ $href := printf "/article/%v" .ID }}{{ if .Slug }}{{ $href = printf "/article/%s" .Slug }}{{ end }}
     <a class="pcard{{ if not $cover }} plain{{ end }}" href="{{ $href }}">
       {{ if $cover }}
-      <img src="{{ thumbURL $cover }}" alt="" loading="lazy"{{ if .CoverPos }} style="object-position:{{ .CoverPos }}"{{ end }}>
+      <img src="{{ thumbURL $cover }}" alt="{{ .Title }}" loading="lazy"{{ if .CoverPos }} style="object-position:{{ .CoverPos }}"{{ end }}>
       {{ end }}
       <div class="pcard-bd">
         <div class="pcard-badges">

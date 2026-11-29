@@ -41,7 +41,13 @@
       <div class="al-grid">
         {{ range .Images }}
         <a class="al-item" href="{{ .Src }}" data-src="{{ .Src }}" data-name="{{ .Name }}" data-date="{{ .Date }}">
-          <img loading="lazy" decoding="async" src="{{ .Thumb }}" alt="{{ .Name }}"{{ if .W }} width="{{ .W }}" height="{{ .H }}"{{ end }}>
+          {{/* srcset 两档：手机列宽约 180px，320 档够 2x 屏；桌面上取 640。
+               浏览器按 sizes 声明的实际显示宽度自己挑，不支持的浏览器回退到 src。 */}}
+          <img loading="lazy" decoding="async"
+               src="{{ .Thumb }}?w=640"
+               srcset="{{ .Thumb }}?w=320 320w, {{ .Thumb }}?w=640 640w"
+               sizes="(max-width: 640px) 45vw, (max-width: 900px) 22vw, 16vw"
+               alt="{{ .Name }}"{{ if .W }} width="{{ .W }}" height="{{ .H }}"{{ end }}>
           <span class="al-cap">{{ .Date }}</span>
         </a>
         {{ end }}

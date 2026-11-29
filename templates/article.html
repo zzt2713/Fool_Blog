@@ -83,7 +83,8 @@
       <nav class="article-toc art-toc np-panel" id="article-toc">
         <div class="art-toc-hd">
           <b>目录</b>
-          {{ if .TOC }}<span class="art-toc-cnt"><em id="toc-cur">1</em> / {{ len .TOC }}</span>{{ end }}
+          {{/* 阅读进度百分比：由下方 rAF 节流的滚动处理器更新，和顶部进度条同源 */}}
+          <span class="art-toc-prog" id="toc-prog" aria-label="阅读进度">0%</span>
         </div>
         {{ if .TOC }}<div class="art-toc-line"><i id="toc-progress"></i></div>{{ end }}
         {{ if .TOC }}
@@ -417,7 +418,6 @@ enhanceCodeBlocks(document);
 
   var clicking=false;
   var progressEl=document.getElementById('toc-progress');
-  var curEl=document.getElementById('toc-cur');
 
   function setActive(id){
     var activeEl=null, activeIdx=0;
@@ -426,8 +426,6 @@ enhanceCodeBlocks(document);
       a.parentElement.classList.toggle('active', isActive);
       if(isActive){ activeEl=a.parentElement; activeIdx=i; }
     });
-    // 标题右侧的「当前节 / 总节数」
-    if(curEl) curEl.textContent=String(activeIdx+1);
     // 顶部进度线
     if(progressEl&&ids.length>1){
       var pct=(activeIdx/(ids.length-1))*100;
@@ -1050,7 +1048,14 @@ function trackShare(){
 (function(){
   var bar=document.getElementById('progress-bar');
   var btn=document.getElementById('btn-top');
-  if(!bar&&!btn)return;
+  var progEl=document.getElementById('toc-prog');
+  if(!bar&&!btn&&!progEl)return;
+
+  // 顶部进度条 + 百分比都按「正文」算，不是整页。
+  // 整页滚动会受 Hero 封面、作者卡、评论区、相关文章影响：文章读完时
+  // 进度可能才 40%，数字和「读到哪」完全对不上。
+  var bodyEl=document.querySelector('.markdown-body.art-body');
+
   var docHeight=0;
   function measure(){docHeight=document.documentElement.scrollHeight-window.innerHeight;}
   measure();
@@ -1058,10 +1063,23 @@ function trackShare(){
   // 图片懒加载会改变文档高度，加载完后重测一次
   window.addEventListener('load',measure,{once:true});
 
+  // 正文区：起点是正文顶部滚到视口顶部，终点是正文底部滚到视口底部
+  var bodyTop=0, bodyRange=0;
+  function measureBody(){
+    if(!bodyEl)return;
+    var rect=bodyEl.getBoundingClientRect();
+    bodyTop=rect.top+window.scrollY;
+    // 可滚动的正文长度 = 正文高度 - 视口高度（正文比视口短时记 0）
+    bodyRange=bodyEl.offsetHeight-window.innerHeight;
+  }
+
   var ticking=false;
+  var lastPct=-1;
   function update(){
     ticking=false;
     var y=window.scrollY;
+
+    // 顶部彩虹条仍是整页进度，方便阅读页整体定位
     if(bar){
       bar.style.width=(docHeight>0?Math.min(100,y/docHeight*100):0)+'%';
     }
@@ -1069,6 +1087,22 @@ function trackShare(){
       var show=y>300?'flex':'none';
       if(btn.style.display!==show)btn.style.display=show;
     }
+    if(!progEl)return;
+
+    var pct;
+    if(bodyEl&&bodyRange>0){
+      pct=((y-bodyTop)/bodyRange)*100;
+    }else if(bodyEl){
+      // 正文比视口还短：进入正文区就算 100%，否则永远停在 0
+      pct=y>=bodyTop?100:0;
+    }else{
+      pct=docHeight>0?Math.min(100,y/docHeight*100):0;
+    }
+    pct=Math.max(0,Math.min(100,pct));
+
+    // 取整后只有变化才写 DOM，避免每帧触发文本重排
+    var ip=Math.round(pct);
+    if(ip!==lastPct){ lastPct=ip; progEl.textContent=ip+'%'; }
   }
   function onScroll(){
     if(ticking)return;
@@ -1076,6 +1110,10 @@ function trackShare(){
     requestAnimationFrame(update);
   }
   window.addEventListener('scroll',onScroll,{passive:true});
+  // 首次和图片加载完后都要重算正文范围（图片撑开会改变 offsetHeight）
+  measureBody();
+  window.addEventListener('resize',measureBody,{passive:true});
+  window.addEventListener('load',measureBody,{once:true});
   update();
 })();
 

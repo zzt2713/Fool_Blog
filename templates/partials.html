@@ -28,16 +28,43 @@
 {{ else }}
   {{ if .Site.SiteSubtitle }}<meta name="twitter:description" content="{{ .Site.SiteSubtitle }}">{{ end }}
 {{ end }}
+{{/* 结构化数据：让搜索结果能显示作者、日期、封面等富摘要。
+     字符串一律走 jsonStr（JSON 转义 + 防 </script>），不能直接用 {{ }} -
+     模板默认会把 " 转成 &#34;，在 JSON 里就是语法错误。 */}}
+{{ if .Article }}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": {{ jsonStr .Article.Title }},
+  "description": {{ if .Article.Summary }}{{ jsonStr .Article.Summary }}{{ else }}{{ jsonStr .Site.SiteSubtitle }}{{ end }},
+  "url": {{ jsonStr (printf "%s%s" $host .RequestURI) }},
+  {{ $ldCover := .Article.Cover }}{{ if and (not $ldCover) .Site.DefaultCover }}{{ $ldCover = .Site.DefaultCover }}{{ end }}
+  {{ if $ldCover }}"image": {{ if or (hasPrefix $ldCover "http://") (hasPrefix $ldCover "https://") }}{{ jsonStr $ldCover }}{{ else }}{{ jsonStr (printf "%s%s" $host $ldCover) }}{{ end }},{{ end }}
+  {{ if .Article.PublishedAt }}"datePublished": "{{ .Article.PublishedAt.Format "2006-01-02T15:04:05Z07:00" }}",{{ end }}
+  "dateModified": "{{ .Article.UpdatedAt.Format "2006-01-02T15:04:05Z07:00" }}",
+  {{ if .Article.Author }}"author": {
+    "@type": "Person",
+    "name": {{ jsonStr .Article.Author.Nickname }},
+    "url": {{ jsonStr (printf "%s/user/%d" $host .Article.Author.ID) }}
+  },{{ end }}
+  "publisher": {
+    "@type": "Organization",
+    "name": {{ jsonStr .Site.SiteName }},
+    "url": {{ jsonStr $host }}
+  }
+}
+</script>
+{{ end }}
 <link rel="icon" type="image/png" href="/static/favicon.png">
 <link rel="stylesheet" href="/static/fa/css/font-awesome.min.css?v=4.7.0">
 <link rel="stylesheet" href="/static/app.css?v=95">
-<link rel="stylesheet" href="/static/ui-reset.css?v=29">
-<link rel="stylesheet" href="/static/navtop.css?v=22">
-<link rel="stylesheet" href="/static/chroma-light.css">
-<link rel="stylesheet" href="/static/chroma-dark.css">
+<link rel="stylesheet" href="/static/ui-reset.css?v=31">
+<link rel="stylesheet" href="/static/navtop.css?v=27">
+<link rel="stylesheet" href="/static/chroma.css?v=1">
 {{/* 文章详情（新版）的样式表。必须写在 head 里：排在 body 里的样式块之后解析时，
      浏览器会先按默认样式把导航和 128×128 的 logo 原图画出来，再跳成正常布局。 */}}
-{{ if .ArticleNewCSS }}<link rel="stylesheet" href="/static/article.css?v=31">{{ end }}
+{{ if .ArticleNewCSS }}<link rel="stylesheet" href="/static/article.css?v=33">{{ end }}
 <script>
 function showToast(msg, type) {
   var svgCheck = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l5 5 9-10"/></svg>';
@@ -189,6 +216,44 @@ function applyWallpaper(url){
 </head>
 <body>
 <div id="progress-bar"></div>
+{{/* 页面切换加载条：TTFB 有 1~2 秒，期间浏览器停在旧页面没有任何反馈。
+     点击站内链接立刻出条，新页面 DOMContentLoaded 后淡出。
+     纯 CSS 动画 + 内联脚本，不依赖 app.js（那是 defer 加载，来不及）。 */}}
+<div id="page-loadbar" aria-hidden="true"></div>
+<script>
+(function(){
+  var bar=document.getElementById('page-loadbar');
+  if(!bar)return;
+  // 站内跳转才显示；外链、锚点、新窗口、下载都不算
+  function isInternalNav(a){
+    if(!a||!a.href)return false;
+    if(a.target&&a.target!=='_self')return false;
+    if(a.hasAttribute('download'))return false;
+    if(a.getAttribute('href')&&a.getAttribute('href').charAt(0)==='#')return false;
+    try{
+      var u=new URL(a.href,location.href);
+      if(u.origin!==location.origin)return false;
+      if(u.pathname===location.pathname&&u.search===location.search)return false;
+      return true;
+    }catch(e){return false;}
+  }
+  document.addEventListener('click',function(e){
+    var a=e.target.closest&&e.target.closest('a');
+    if(!a)return;
+    if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button!==0)return;
+    if(!isInternalNav(a))return;
+    bar.classList.add('on');
+  },true);
+  // 表单提交（搜索、登录、评论）同样要反馈
+  document.addEventListener('submit',function(e){
+    if(e.target&&e.target.method&&e.target.method.toLowerCase()==='get'){
+      bar.classList.add('on');
+    }
+  },true);
+  // 从往返缓存恢复时（浏览器后退）要清掉，否则条一直挂着
+  window.addEventListener('pageshow',function(){bar.classList.remove('on');});
+})();
+</script>
 {{ end }}
 
 {{ define "nav" }}
@@ -272,8 +337,21 @@ function applyWallpaper(url){
         {{/* 壁纸按钮 + 悬停浮层：可直接粘贴图片链接设为壁纸 */}}
         <div class="wp-menu">
           <button class="icon-btn" id="wpRefresh" title="换一张壁纸"><i class="fa fa-picture-o"></i></button>
-          <div class="wp-pop" role="dialog" aria-label="从链接设置壁纸">
-            <div class="wp-pop-hd">从链接设置壁纸</div>
+          <div class="wp-pop" role="dialog" aria-label="壁纸设置">
+            {{/* 随机源选择：选完直接换一张，并记住选择 */}}
+            <div class="wp-pop-hd">随机壁纸源</div>
+            <div class="wp-src-list" id="wpSrcList">
+              <button type="button" class="wp-src" data-src="uapis">
+                <span class="wp-src-name">uapis 动漫</span><span class="wp-src-tag">默认</span>
+              </button>
+              <button type="button" class="wp-src" data-src="loliapi">
+                <span class="wp-src-name">LoliAPI 二次元</span>
+              </button>
+              <button type="button" class="wp-src" data-src="alcy">
+                <span class="wp-src-name">Alcy 随机图</span>
+              </button>
+            </div>
+            <div class="wp-pop-hd" style="margin-top:12px">从链接设置壁纸</div>
             <div class="wp-pop-row">
               <input type="text" id="wpUrlInput" placeholder="https://example.com/bg.jpg" spellcheck="false" autocomplete="off">
               <button type="button" id="wpUrlApply">应用</button>
@@ -367,7 +445,7 @@ function applyWallpaper(url){
   </div>
 </footer>
 */}}
-<script src="/static/app.js?v=45" defer></script>
+<script src="/static/app.js?v=46" defer></script>
 </body>
 </html>
 {{ end }}

@@ -117,10 +117,62 @@ body::after {
   background-clip: padding-box;
 }
 
+/* ---------- 键盘焦点可见性 ----------
+   全站只有零散的 focus-visible 特例，导航、卡片、分页等大多没有焦点框，
+   键盘 Tab 时完全看不出光标在哪。
+   这里给所有可交互元素一个统一兜底；用 :where() 包住选择器列表把特异性降到 0，
+   各组件自己的 focus 样式仍然能覆盖它。鼠标点击不会触发 :focus-visible，不干扰视觉。 */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+/* 导航为通栏吸顶，焦点框往外扩会顶到容器边缘，改成内缩 */
+:where(.gnav-links > a, .gnav a.icon-btn, .gnav .user-chip):focus-visible {
+  outline-offset: -1px;
+}
+
 #progress-bar {
   height: 2px;
   background: linear-gradient(90deg, var(--primary), #38bdf8, #22c55e);
   box-shadow: 0 0 14px rgba(var(--primary-rgb), .55);
+}
+
+/* ---------- 明暗切换过渡 ----------
+   body 已经有 background/color 的 0.3s 过渡，但卡片、面板、导航这类
+   容器各自用 background 变量，切换主题时是突变的，和 body 的渐变对不上。
+   这里给它们补上同一条过渡曲线，整页一起柔和切换。
+   transition 只作用在 background/border/color，不碰 transform，不影响滚动性能。 */
+:where(.np-panel, .nh-card, .article-item, .gnav-wrap, .gnav, .card,
+       .comment-item, .data-table, .toolbar, .panel, .art-main-card,
+       .art-author, .toc-demo, .al-month, .np-row, .nh-ai-card) {
+  transition: background-color .3s ease, border-color .3s ease, color .3s ease;
+}
+
+/* ---------- 页面切换加载条 ----------
+   点站内链接后立刻出现，从 0 涨到 80% 后停住等新页面（真实进度拿不到，
+   涨满再跳会显得假）；新页面渲染时随旧文档一起消失，天然完成。
+   z-index 高于导航（导航 120），低于 toast。 */
+#page-loadbar {
+  position: fixed; top: 0; left: 0; z-index: 9998;
+  height: 2px; width: 0;
+  background: linear-gradient(90deg, var(--primary), #38bdf8);
+  box-shadow: 0 0 10px rgba(var(--primary-rgb), .5);
+  opacity: 0; pointer-events: none;
+  transition: opacity .12s ease;
+}
+#page-loadbar.on {
+  opacity: 1;
+  animation: pageLoadbarGrow 2.4s cubic-bezier(.15,.85,.35,1) forwards;
+}
+@keyframes pageLoadbarGrow {
+  0%   { width: 0; }
+  18%  { width: 42%; }
+  55%  { width: 68%; }
+  100% { width: 82%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #page-loadbar.on { animation-duration: .01s; }
 }
 
 .container {

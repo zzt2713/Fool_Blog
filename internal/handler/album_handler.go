@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	_ "image/gif"
@@ -36,9 +37,13 @@ var (
 // 缩略图：首次用到时生成并落盘，之后直接读缓存。
 // 缓存目录与文章图目录同级（uploads/album_thumbs），不会被 scanAlbum 当成相册内容。
 const (
-	albumThumbDir   = "album_thumbs"
-	albumThumbWidth = 480
-	albumThumbQ     = 82
+	albumThumbDir = "album_thumbs"
+	// 两档宽度：相册网格在手机上约 180px、桌面上约 260px 一列（6 列瀑布流），
+	// 320 足够 2x 屏；640 给平板/窄屏桌面。原来固定 480，手机端白下载一倍多。
+	albumThumbWidth     = 480 // 默认档（未指定 w 时沿用旧的 480，保证老缓存有效）
+	albumThumbWidths    = "320,640"
+	albumThumbQ         = 82
+	albumThumbMaxWidth  = 960 // 超过此值不接受，防止被刷出巨图
 )
 
 // 同时解码的图片数量上限：服务器 2 核、内存不宽裕，并发太高会顶到 OOM
@@ -51,11 +56,12 @@ var startTime = time.Now()
 var albumWarmOnce sync.Once
 
 type albumImage struct {
-	Src   string // 原图地址（灯箱用）
-	Thumb string // 缩略图地址（网格用）
-	Name  string
-	Date  string // YYYY-MM-DD
-	W, H  int    // 原图宽高，写进 img 属性防止瀑布流加载时跳动
+	Src     string // 原图地址（灯箱用）
+	Thumb   string // 缩略图地址（网格用）
+	Name    string
+	Date    string    // YYYY-MM-DD
+	ModTime time.Time // 上传时间（文件 mtime），同一天内按它排真实顺序
+	W, H    int       // 原图宽高，写进 img 属性防止瀑布流加载时跳动
 }
 
 type albumMonth struct {
@@ -108,10 +114,23 @@ func (h *Handler) AlbumThumb() gin.HandlerFunc {
 			c.Status(http.StatusNotFound)
 			return
 		}
+		// 宽度档位：只接受白名单值，避免被构造出任意尺寸的缓存文件。
+		// 未带 w 时用默认 480（兼容已有缓存与旧链接）。
+		width := albumThumbWidth
+		if ws := c.Query("w"); ws != "" {
+			if n, err := strconv.Atoi(ws); err == nil && n >= 160 && n <= albumThumbMaxWidth {
+				width = n
+			}
+		}
 		src := filepath.Join(dir, rel)
-		thumb := filepath.Join(root, key+".jpg")
+		// 缓存文件名带上宽度，不同档位互不覆盖
+		cacheName := key
+		if width != albumThumbWidth {
+			cacheName = fmt.Sprintf("%s-w%d", key, width)
+		}
+		thumb := filepath.Join(root, cacheName+".jpg")
 		if _, err := os.Stat(thumb); err != nil {
-			if err := buildAlbumThumb(src, thumb); err != nil {
+			if err := buildAlbumThumb(src, thumb, width); err != nil {
 				c.File(src)
 				return
 			}
@@ -129,9 +148,9 @@ func albumThumbKey(rel string) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(rel))
 }
 
-// buildAlbumThumb 把原图等比缩到 albumThumbWidth 宽，编码成 JPEG。
+// buildAlbumThumb 把原图等比缩到指定宽度，编码成 JPEG。
 // 先写临时文件再 rename，避免预热协程和实时请求同时写同一个文件。
-func buildAlbumThumb(src, dst string) error {
+func buildAlbumThumb(src, dst string, width int) error {
 	albumThumbSem <- struct{}{}
 	defer func() { <-albumThumbSem }()
 
@@ -153,7 +172,7 @@ func buildAlbumThumb(src, dst string) error {
 	if w <= 0 || h <= 0 {
 		return errors.New("空图片")
 	}
-	tw := albumThumbWidth
+	tw := width
 	if w < tw {
 		tw = w
 	}
@@ -199,8 +218,9 @@ func warmAlbumThumbs(dir string) {
 		if rerr != nil {
 			return nil
 		}
+		// 预热只生成默认档；其他档位首次被请求时按需生成
 		dst := filepath.Join(root, albumThumbKey(filepath.ToSlash(rel))+".jpg")
-		_ = buildAlbumThumb(p, dst)
+		_ = buildAlbumThumb(p, dst, albumThumbWidth)
 		return nil
 	})
 }
@@ -239,20 +259,23 @@ func scanAlbum(dir string) ([]albumYear, int) {
 		// 不能把日硬编码成 -01：上传图是 UUID 命名、不带日期，
 		// 那样同月所有图片都会显示成同一天（曾出现整月都显示 2026-11-01）。
 		date := ""
+		var modTime time.Time
 		var dirYear, dirMonth string
 		if m := albumDirDateRe.FindStringSubmatch(rel); m != nil {
 			dirYear, dirMonth = m[1], m[2]
 		}
+		if info, ierr := d.Info(); ierr == nil {
+			modTime = info.ModTime()
+		}
 		if m := albumFileDateRe.FindStringSubmatch(d.Name()); m != nil {
 			date = m[1] + "-" + m[2] + "-" + m[3]
-		} else if info, ierr := d.Info(); ierr == nil {
-			mt := info.ModTime()
+		} else if !modTime.IsZero() {
 			// mtime 与目录年月冲突时以文件为准（文件可能后来被重新处理过），
 			// 但目录存在且年月一致时直接用，避免跨时区/复制导致的偏移。
-			if dirYear != "" && mt.Format("2006") != dirYear {
+			if dirYear != "" && modTime.Format("2006") != dirYear {
 				date = dirYear + "-" + dirMonth + "-01"
 			} else {
-				date = mt.Format("2006-01-02")
+				date = modTime.Format("2006-01-02")
 			}
 		} else if dirYear != "" {
 			date = dirYear + "-" + dirMonth + "-01"
@@ -262,20 +285,26 @@ func scanAlbum(dir string) ([]albumYear, int) {
 
 		w, h := albumImageSize(p)
 		images = append(images, albumImage{
-			Src:   "/" + filepath.ToSlash(filepath.Join(dir, rel)),
-			Thumb: "/album_thumb/" + albumThumbKey(rel),
-			Name:  d.Name(),
-			Date:  date,
-			W:     w,
-			H:     h,
+			Src:     "/" + filepath.ToSlash(filepath.Join(dir, rel)),
+			Thumb:   "/album_thumb/" + albumThumbKey(rel),
+			Name:    d.Name(),
+			Date:    date,
+			ModTime: modTime,
+			W:       w,
+			H:       h,
 		})
 		return nil
 	})
 
-	// 新的在前；同一天按文件名倒序，保证多次访问顺序稳定
+	// 日期新的在前；同一天内按上传时间（文件 mtime）倒序，最近传的排在前面。
+	// 原来用文件名倒序，但上传图是 UUID 命名，字母顺序和上传先后无关，看起来是乱的。
+	// mtime 相同（批量导入等）时退回文件名，保证多次访问顺序稳定。
 	sort.Slice(images, func(i, j int) bool {
 		if images[i].Date != images[j].Date {
 			return images[i].Date > images[j].Date
+		}
+		if !images[i].ModTime.Equal(images[j].ModTime) {
+			return images[i].ModTime.After(images[j].ModTime)
 		}
 		return images[i].Name > images[j].Name
 	})

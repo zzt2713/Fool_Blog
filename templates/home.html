@@ -121,7 +121,7 @@
       {{ $cover := .Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
       {{ $href := printf "/article/%v" .ID }}{{ if .Slug }}{{ $href = printf "/article/%s" .Slug }}{{ end }}
       <a class="nh-card{{ if not $cover }} plain{{ end }}" href="{{ $href }}">
-        {{ if $cover }}<img src="{{ thumbURL $cover }}" alt="" loading="lazy"{{ if .CoverPos }} style="object-position:{{ .CoverPos }}"{{ end }}>{{ end }}
+        {{ if $cover }}<img src="{{ thumbURL $cover }}" alt="{{ .Title }}" loading="lazy"{{ if .CoverPos }} style="object-position:{{ .CoverPos }}"{{ end }}>{{ end }}
         <div class="nh-card-bd">
           <div class="nh-badges">
             {{ if eq .IsTop 1 }}<span class="nh-bdg top"><i class="fa fa-thumb-tack"></i> 置顶</span>{{ end }}
@@ -168,7 +168,7 @@
       {{ $cover := $a.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
       {{ $href := printf "/article/%v" $a.ID }}{{ if $a.Slug }}{{ $href = printf "/article/%s" $a.Slug }}{{ end }}
       <a class="nh-card{{ if not $cover }} plain{{ end }}{{ if eq $i 0 }} nh-ai-lead{{ end }}" href="{{ $href }}">
-        {{ if $cover }}<img src="{{ thumbURL $cover }}" alt="" loading="lazy"{{ if $a.CoverPos }} style="object-position:{{ $a.CoverPos }}"{{ end }}>{{ end }}
+        {{ if $cover }}<img src="{{ thumbURL $cover }}" alt="{{ $a.Title }}" loading="lazy"{{ if $a.CoverPos }} style="object-position:{{ $a.CoverPos }}"{{ end }}>{{ end }}
         <div class="nh-card-bd">
           <div class="nh-badges">
             {{ if eq $a.IsTop 1 }}<span class="nh-bdg top"><i class="fa fa-thumb-tack"></i> 置顶</span>{{ end }}

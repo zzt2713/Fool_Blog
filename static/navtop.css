@@ -11,16 +11,14 @@
   --gnav-gap: 14px;    /* 浮条与页面顶边的间隙 */
   --gnav-inset: 22px;  /* 浮条左右内缩 */
   /* 导航自己的强调色：悬停与当前页用它，不走全站的 --primary。
-     亮色与暗色现在是同一套冷调蓝灰，只是明度各自适配底色：
-     暗色下用 #9db0c9（浅蓝灰，压得住深底），
-     亮色下同色号会淡到几乎看不见（对白底只有约 2:1 对比度），
-     所以取同一个色相、压暗到 45% 亮度，实际观感是同一个颜色。
-     想换色调只改这两行。 */
-  --gnav-accent: #5b7391;
+     原来亮色下是 #5b7391（蓝灰），和普通文字的 #6b7280 明度太接近，
+     悬停时看不出变色；改成一个明确的蓝色，和文字有足够对比。
+     暗色仍用浅蓝，保证在深底上压得住。 */
+  --gnav-accent: #1d4ed8;
 }
 
 html.dark {
-  --gnav-accent: #9db0c9;
+  --gnav-accent: #7dd3fc;
 }
 
 /* ---------- 外壳：通栏平铺吸顶条（不再做圆角胶囊浮条），
@@ -117,26 +115,37 @@ html.dark {
 
 .gnav-links > a:hover {
   color: var(--gnav-accent);
-  text-decoration: underline;
-  text-underline-offset: 5px;
   background: none;
+  text-decoration: none;
 }
 
-/* 当前页：primary 色 + 短下划线（gnav-accent 在亮色下太接近普通文字，选中态不明显） */
+/* 当前页：primary 色 + 渐变光条（两端淡出）
+   悬浮态与当前页共用 ::after 的几何位置（都在 padding 底部），
+   原来的文字下划线 + 伪元素下划线两套并存，停在当前页上会叠成两条。
+   gnav-accent 在亮色下太接近普通文字，选中态靠实色 + 加粗区分。 */
 .gnav-links > a.active {
   color: var(--primary);
   font-weight: 600;
 }
 
-.gnav-links > a.active::after {
+.gnav-links > a::after {
   content: "";
   position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 2px;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
   height: 2px;
   border-radius: 2px;
-  background: var(--primary);
+  background: linear-gradient(90deg, transparent, currentColor, transparent);
+  opacity: 0;
+  transition: opacity .18s ease;
+}
+.gnav-links > a:hover::after {
+  opacity: .6;
+}
+.gnav-links > a.active::after {
+  background: linear-gradient(90deg, transparent, var(--primary), transparent);
+  opacity: 1;
 }
 
 /* ---------- 右侧：常驻区 + 工具区 ---------- */
@@ -433,33 +442,50 @@ html:not(.dark) body.has-wallpaper .gnav-wrap.at-top .user-chip {
   border-color: rgba(31, 41, 55, .22);
   background: rgba(255, 255, 255, .35);
 }
+/* 壁纸态的强调色要单独给：普通态的 #1d4ed8 深蓝压在深色壁纸上几乎不可见。
+   暗色壁纸走白字，用近白；亮色壁纸有白纱提亮，用比普通态更深的蓝。 */
+html.dark body.has-wallpaper .gnav-wrap.at-top { --gnav-accent: #fff; }
+html:not(.dark) body.has-wallpaper .gnav-wrap.at-top { --gnav-accent: #1e3a8a; }
 /* 叠图态下悬停/当前页也用导航强调色。
    这里原先是写死的 #fff，选择器特异性 (0,4,1) 压过上面普通的
    .gnav-links > a:hover (0,2,0)，结果开着壁纸、停在页面顶部时
    悬停根本不换色——看起来就像没生效。文字阴影由上面那组规则统一给，
    换色后仍然压得住背景照片。 */
-body.has-wallpaper .gnav-wrap.at-top .gnav-links > a:hover {
-  color: var(--gnav-accent);
-  text-decoration: underline;
-  text-underline-offset: 5px;
-  background: none;
-}
-body.has-wallpaper .gnav-wrap.at-top .nav-bell:hover {
+/* 这里必须带 html.dark / html:not(.dark) 前缀：
+   上面的普通态规则是 html:not(.dark) body.has-wallpaper ... (0,5,1)，
+   这条悬浮规则若不补前缀只有 (0,4,1)，会被普通态压回去，悬停不变色。 */
+html.dark body.has-wallpaper .gnav-wrap.at-top .gnav-links > a:hover,
+html:not(.dark) body.has-wallpaper .gnav-wrap.at-top .gnav-links > a:hover {
   color: var(--gnav-accent);
   background: none;
+  /* 不再用文字下划线：与底部渐变光条会叠成两条线，悬浮态统一走 ::after */
+  text-decoration: none;
 }
-body.has-wallpaper .gnav-wrap.at-top .nav-tools .icon-btn:hover {
+html.dark body.has-wallpaper .gnav-wrap.at-top .nav-bell:hover,
+html:not(.dark) body.has-wallpaper .gnav-wrap.at-top .nav-bell:hover {
   color: var(--gnav-accent);
   background: none;
 }
-body.has-wallpaper .gnav-wrap.at-top .gnav-links > a.active { color: var(--gnav-accent); }
-body.has-wallpaper .gnav-wrap.at-top .gnav-links > a.active::after { background: var(--gnav-accent); }
+html.dark body.has-wallpaper .gnav-wrap.at-top .nav-tools .icon-btn:hover,
+html:not(.dark) body.has-wallpaper .gnav-wrap.at-top .nav-tools .icon-btn:hover {
+  color: var(--gnav-accent);
+  background: none;
+}
+html.dark body.has-wallpaper .gnav-wrap.at-top .gnav-links > a.active,
+html:not(.dark) body.has-wallpaper .gnav-wrap.at-top .gnav-links > a.active {
+  color: var(--gnav-accent);
+}
+/* 壁纸态下白字，渐变光条也要跟着用当前文字色（保持两端淡出，别覆盖成纯色块） */
+body.has-wallpaper .gnav-wrap.at-top .gnav-links > a.active::after {
+  background: linear-gradient(90deg, transparent, var(--gnav-accent), transparent);
+}
 
 /* ---------- 壁纸按钮：悬停弹出「从链接设置壁纸」 ---------- */
 .wp-menu { position: relative; display: inline-flex; align-items: center; }
 .wp-pop {
   position: absolute; top: calc(100% + 8px); right: 0;
   width: 288px; padding: 14px;
+  max-height: calc(100vh - 120px); overflow-y: auto;
   background: var(--surface, #fff);
   border: 1px solid var(--card-border, rgba(0,0,0,.08));
   border-radius: 14px;
@@ -479,6 +505,34 @@ body.has-wallpaper .gnav-wrap.at-top .gnav-links > a.active::after { background:
   font-size: 10.5px; font-weight: 700; letter-spacing: .08em;
   text-transform: uppercase; color: var(--text-secondary, #9ca3af);
   margin-bottom: 9px;
+}
+/* 随机壁纸源选择：竖排列表，选中项高亮 */
+.wp-src-list { display: flex; flex-direction: column; gap: 5px; }
+.wp-src {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 8px 11px;
+  border: 1px solid var(--border, #e5e6ee); border-radius: 9px;
+  background: transparent; color: var(--text, #1f2937);
+  font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+.wp-src:hover { border-color: var(--primary, #2563eb); color: var(--primary, #2563eb); }
+.wp-src.on {
+  border-color: var(--primary, #2563eb);
+  background: rgba(var(--primary-rgb, 37, 99, 235), .07);
+  color: var(--primary, #2563eb); font-weight: 600;
+}
+/* 选中项左侧打勾 */
+.wp-src.on::before {
+  content: ""; width: 5px; height: 5px; border-radius: 50%;
+  background: var(--primary, #2563eb); flex: 0 0 auto;
+}
+.wp-src-name { flex: 1; }
+.wp-src-tag {
+  font-size: 10px; font-weight: 600; letter-spacing: .04em;
+  padding: 1px 6px; border-radius: 999px;
+  background: rgba(var(--primary-rgb, 37, 99, 235), .12);
+  color: var(--primary, #2563eb);
 }
 .wp-pop-row { display: flex; gap: 6px; }
 .wp-pop-row input {

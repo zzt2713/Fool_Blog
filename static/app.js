@@ -368,10 +368,14 @@ document.addEventListener('DOMContentLoaded', function() {
   }  // 壁纸功能
   var wpApi = (typeof WALLPAPER_CONFIG !== 'undefined' && WALLPAPER_CONFIG.api) ? WALLPAPER_CONFIG.api : '';
   var wpEnabled = (typeof WALLPAPER_CONFIG !== 'undefined') ? WALLPAPER_CONFIG.enabled : false;
-  // 主源：同源接口解析 uapis 随机图 302 落地的直链（上游无 CORS，浏览器读不到 Location），
-  // 按设备区分电脑（pc）/手机（mb）
-  var wpPrimary = '/api/wallpaper?device=' +
-    (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ? 'mb' : 'pc');
+  // 主源：同源接口解析随机图 302 落地的直链（上游无 CORS，浏览器读不到 Location），
+  // 按设备区分电脑（pc）/手机（mb），按 wallpaperSource 区分上游站点
+  var wpDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ? 'mb' : 'pc';
+  var wpSource = localStorage.getItem('wallpaperSource') || 'uapis';
+  function wpURL() {
+    return '/api/wallpaper?device=' + wpDevice + '&source=' + encodeURIComponent(wpSource);
+  }
+  var wpPrimary = wpURL();
 
   // 判断是否为直接图片链接
   function isDirectImage(url) {
@@ -389,7 +393,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // 主源：接口返回 {data:{url}}，url 是上游 302 落地的壁纸直链（如 uapis.cn/assets/...jpg）。
   // 只存这个直链，浏览器直连 CDN 加载图片（资产自带 7 天浏览器缓存），字节不过本站服务器
   function refreshWallpaper() {
-    return fetch(wpPrimary).then(function(r) {
+    return fetch(wpURL()).then(function(r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     }).then(function(d) {
@@ -431,6 +435,32 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         });
       }
+    }
+  }
+
+  // 壁纸源切换：选中即换一张，并记住选择（localStorage，仅对自己生效）
+  var wpSrcList = document.getElementById('wpSrcList');
+  if (wpSrcList) {
+    var srcBtns = wpSrcList.querySelectorAll('.wp-src');
+    function markSrc() {
+      for (var i = 0; i < srcBtns.length; i++) {
+        srcBtns[i].classList.toggle('on', srcBtns[i].getAttribute('data-src') === wpSource);
+      }
+    }
+    markSrc();
+    for (var si = 0; si < srcBtns.length; si++) {
+      srcBtns[si].addEventListener('click', function() {
+        var next = this.getAttribute('data-src');
+        if (next === wpSource) return;
+        var label = this.querySelector('.wp-src-name').textContent;
+        wpSource = next;
+        localStorage.setItem('wallpaperSource', wpSource);
+        markSrc();
+        if (!wpEnabled) { showToast('壁纸功能已关闭', 'warning'); return; }
+        refreshWallpaper()
+          .then(function() { showToast('已切换到 ' + label, 'success'); })
+          .catch(function() { showToast('壁纸加载失败，请稍后重试', 'error'); });
+      });
     }
   }
 

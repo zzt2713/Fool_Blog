@@ -16,6 +16,23 @@
       <a href="/archive" class="np-btn"><i class="fa fa-archive"></i> 浏览归档</a>
     </div>
   </div>
+
+  {{ if .Recommendations }}
+  <section class="np-sec" style="margin-top:28px">
+    <div class="np-sec-head"><h2>随便看看</h2><span class="np-sec-note">最近的文章</span></div>
+    <div class="np-rows">
+      {{ range .Recommendations }}
+      <article class="np-row">
+        <span class="np-row-date">{{ formatDateOnly .PublishedAt }}</span>
+        <div class="np-row-main">
+          <h3 class="np-row-title"><a href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a></h3>
+          {{ if .Summary }}<p class="np-row-sum">{{ .Summary }}</p>{{ end }}
+        </div>
+      </article>
+      {{ end }}
+    </div>
+  </section>
+  {{ end }}
 </div>
 
 <style>
