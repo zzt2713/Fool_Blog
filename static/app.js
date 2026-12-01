@@ -372,8 +372,12 @@ document.addEventListener('DOMContentLoaded', function() {
   // 按设备区分电脑（pc）/手机（mb），按 wallpaperSource 区分上游站点
   var wpDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ? 'mb' : 'pc';
   var wpSource = localStorage.getItem('wallpaperSource') || 'uapis';
+  // uapis 的子分类；空值表示「按设备自动」（acg + 当前设备）
+  var wpCategory = localStorage.getItem('wallpaperCategory') || '';
   function wpURL() {
-    return '/api/wallpaper?device=' + wpDevice + '&source=' + encodeURIComponent(wpSource);
+    var u = '/api/wallpaper?device=' + wpDevice + '&source=' + encodeURIComponent(wpSource);
+    if (wpCategory) u += '&category=' + encodeURIComponent(wpCategory);
+    return u;
   }
   var wpPrimary = wpURL();
 
@@ -442,11 +446,33 @@ document.addEventListener('DOMContentLoaded', function() {
   var wpSrcList = document.getElementById('wpSrcList');
   if (wpSrcList) {
     var srcBtns = wpSrcList.querySelectorAll('.wp-src');
+    var catList = document.getElementById('wpCatList');
+    var catBtns = catList ? catList.querySelectorAll('.wp-cat') : [];
+
     function markSrc() {
       for (var i = 0; i < srcBtns.length; i++) {
         srcBtns[i].classList.toggle('on', srcBtns[i].getAttribute('data-src') === wpSource);
       }
+      // 只有 uapis 有子分类，选中时才展开
+      if (catList) catList.hidden = (wpSource !== 'uapis');
+      for (var j = 0; j < catBtns.length; j++) {
+        catBtns[j].classList.toggle('on', catBtns[j].getAttribute('data-cat') === wpCategory);
+      }
     }
+
+    // 按当前设备隐藏不可用的分类（acg 的 pc / mb 是两个独立资源池）
+    for (var ci = 0; ci < catBtns.length; ci++) {
+      var dev = catBtns[ci].getAttribute('data-dev');
+      if (dev && dev !== wpDevice) catBtns[ci].hidden = true;
+    }
+
+    function applySource(label) {
+      if (!wpEnabled) { showToast('壁纸功能已关闭', 'warning'); return; }
+      refreshWallpaper()
+        .then(function() { showToast('已切换到 ' + label, 'success'); })
+        .catch(function() { showToast('壁纸加载失败，请稍后重试', 'error'); });
+    }
+
     markSrc();
     for (var si = 0; si < srcBtns.length; si++) {
       srcBtns[si].addEventListener('click', function() {
@@ -456,10 +482,19 @@ document.addEventListener('DOMContentLoaded', function() {
         wpSource = next;
         localStorage.setItem('wallpaperSource', wpSource);
         markSrc();
-        if (!wpEnabled) { showToast('壁纸功能已关闭', 'warning'); return; }
-        refreshWallpaper()
-          .then(function() { showToast('已切换到 ' + label, 'success'); })
-          .catch(function() { showToast('壁纸加载失败，请稍后重试', 'error'); });
+        applySource(label);
+      });
+    }
+
+    // 子分类：点击后立即换图，并记住选择
+    for (var ki = 0; ki < catBtns.length; ki++) {
+      catBtns[ki].addEventListener('click', function() {
+        var next = this.getAttribute('data-cat');
+        if (next === wpCategory) return;
+        wpCategory = next;
+        localStorage.setItem('wallpaperCategory', wpCategory);
+        markSrc();
+        applySource(this.textContent.trim());
       });
     }
   }

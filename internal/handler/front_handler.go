@@ -1008,6 +1008,8 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 		data["UnreadNotifications"] = service.CountUnread(h.DB, cu.ID)
 	}
 	data["Wallpaper"] = h.resolveWallpaper(site)
+	// 壁纸源的子分类列表，供导航弹层渲染「uapis 具体类型」
+	data["WallpaperCategories"] = uapisCategories
 	// 隐私政策和用户协议文章 slug
 	if site.PrivacyArticleID != nil {
 		var article model.Article
@@ -1292,19 +1294,65 @@ func (h *Handler) resolveWallpaper(site model.SiteSetting) string {
 // WallpaperProxy 解析 uapis 随机壁纸的最终直链返回给前端（上游 302 到具体图片文件）。
 // 图片字节不过本服务器：前端拿到直链后由浏览器直连 CDN 加载（上游资产自带 7 天浏览器缓存），
 // 这里只做重定向解析（上游无 CORS，浏览器自己读不到 Location）
+// uapisCategory 是 uapis 支持的子分类。前端展示用 name，后端拼 URL 用 query。
+// 只收录「302 直接落在 uapis 自己域名下」的分类：
+// uapis 有些分类（pc_wallpaper / mobile_wallpaper / landscape / general_anime / ai_drawing）
+// 会再跳一次到第三方站，那些第三方不稳定，实测 pc_wallpaper 和 ai_drawing 直接失败。
+type uapisCategory struct {
+	Key   string `json:"key"`   // 传给后端的值
+	Name  string `json:"name"`  // 前端显示
+	Query string `json:"query"` // 上游 query 串（不含 ?）
+	// PCOnly / MobileOnly 用于设备过滤：acg 分 pc/mb 两个资源池
+	PCOnly     bool `json:"pc_only"`
+	MobileOnly bool `json:"mobile_only"`
+}
+
+var uapisCategories = []uapisCategory{
+	{Key: "acg", Name: "动漫（按设备自动）"},
+	{Key: "acg_pc", Name: "动漫 · 电脑", Query: "category=acg&type=pc", PCOnly: true},
+	{Key: "acg_mb", Name: "动漫 · 手机", Query: "category=acg&type=mb", MobileOnly: true},
+	{Key: "anime", Name: "混合动漫"},
+	{Key: "bq", Name: "表情包 · 随机"},
+	{Key: "bq_xiongmao", Name: "表情包 · 熊猫", Query: "category=bq&type=xiongmao"},
+	{Key: "bq_maomao", Name: "表情包 · 猫猫", Query: "category=bq&type=maomao"},
+	{Key: "bq_ikun", Name: "表情包 · ikun", Query: "category=bq&type=ikun"},
+	{Key: "furry", Name: "福瑞 · 随机"},
+	{Key: "furry_z4k", Name: "福瑞 · z4k", Query: "category=furry&type=z4k"},
+	{Key: "furry_4k", Name: "福瑞 · 4k", Query: "category=furry&type=4k"},
+}
+
+// uapisQuery 按 key 找到对应 query；未知 key 回落到 acg（再按设备补 type）。
+func uapisQuery(key, device string) string {
+	for _, c := range uapisCategories {
+		if c.Key == key {
+			if c.Query != "" {
+				return c.Query
+			}
+			// 不带子类型的分类：acg 需要按设备补 type，其他直接用 category
+			if c.Key == "acg" {
+				return "category=acg&type=" + device
+			}
+			return "category=" + c.Key
+		}
+	}
+	return "category=acg&type=" + device
+}
+
 // wallpaperSources 可选的随机壁纸上游。全部是 302 跳转到图片直链的接口，
 // 浏览器读不到跨域 302 的 Location，所以由服务端代取。
-var wallpaperSources = map[string]func(device string) string{
-	"uapis": func(device string) string {
-		return "https://uapis.cn/api/v1/random/image?category=acg&type=" + device
+// category 参数只对 uapis 生效，其余源忽略。
+var wallpaperSources = map[string]func(device, category string) string{
+	"uapis": func(device, category string) string {
+		return "https://uapis.cn/api/v1/random/image?" + uapisQuery(category, device)
 	},
-	"loliapi": func(device string) string {
+	// loliapi 的 pc/pe 路径本身就是按设备分好的，不用额外参数
+	"loliapi": func(device, _ string) string {
 		if device == "mb" {
 			return "https://www.loliapi.com/acg/pe/"
 		}
 		return "https://www.loliapi.com/acg/pc/"
 	},
-	"alcy": func(device string) string {
+	"alcy": func(device, _ string) string {
 		if device == "mb" {
 			return "https://t.alcy.cc/mp"
 		}
@@ -1319,11 +1367,12 @@ func (h *Handler) WallpaperProxy() gin.HandlerFunc {
 			device = "pc"
 		}
 		source := c.Query("source")
+		category := c.Query("category") // 仅 uapis 用；非法值会被 uapisQuery 回落到 acg
 		build, ok := wallpaperSources[source]
 		if !ok {
 			build = wallpaperSources["uapis"] // 未指定 / 非法值一律回落到默认源
 		}
-		upstream := build(device)
+		upstream := build(device, category)
 		client := &http.Client{
 			Timeout: 10 * time.Second,
 			// 不跟随重定向，直接读 302 的 Location

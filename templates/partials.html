@@ -60,7 +60,7 @@
 <link rel="stylesheet" href="/static/fa/css/font-awesome.min.css?v=4.7.0">
 <link rel="stylesheet" href="/static/app.css?v=95">
 <link rel="stylesheet" href="/static/ui-reset.css?v=31">
-<link rel="stylesheet" href="/static/navtop.css?v=27">
+<link rel="stylesheet" href="/static/navtop.css?v=29">
 <link rel="stylesheet" href="/static/chroma.css?v=1">
 {{/* 文章详情（新版）的样式表。必须写在 head 里：排在 body 里的样式块之后解析时，
      浏览器会先按默认样式把导航和 128×128 的 logo 原图画出来，再跳成正常布局。 */}}
@@ -342,8 +342,18 @@ function applyWallpaper(url){
             <div class="wp-pop-hd">随机壁纸源</div>
             <div class="wp-src-list" id="wpSrcList">
               <button type="button" class="wp-src" data-src="uapis">
-                <span class="wp-src-name">uapis 动漫</span><span class="wp-src-tag">默认</span>
+                <span class="wp-src-name">uapis 随机图</span><span class="wp-src-tag">默认</span>
               </button>
+              {{/* uapis 子分类：选 uapis 后展开，按设备过滤掉不可用的档
+                   （acg 的 pc / mb 是两个独立资源池） */}}
+              <div class="wp-cat-list" id="wpCatList" hidden>
+                {{ range .WallpaperCategories }}
+                <button type="button" class="wp-cat" data-cat="{{ .Key }}"
+                        {{ if .PCOnly }}data-dev="pc"{{ end }}{{ if .MobileOnly }}data-dev="mb"{{ end }}>
+                  {{ .Name }}
+                </button>
+                {{ end }}
+              </div>
               <button type="button" class="wp-src" data-src="loliapi">
                 <span class="wp-src-name">LoliAPI 二次元</span>
               </button>
@@ -445,7 +455,7 @@ function applyWallpaper(url){
   </div>
 </footer>
 */}}
-<script src="/static/app.js?v=46" defer></script>
+<script src="/static/app.js?v=47" defer></script>
 </body>
 </html>
 {{ end }}

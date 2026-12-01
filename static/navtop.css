@@ -534,6 +534,28 @@ body.has-wallpaper .gnav-wrap.at-top .gnav-links > a.active::after {
   background: rgba(var(--primary-rgb, 37, 99, 235), .12);
   color: var(--primary, #2563eb);
 }
+/* uapis 子分类：缩进一级，用更小的胶囊按钮，视觉上从属于上面的源 */
+.wp-cat-list {
+  display: flex; flex-wrap: wrap; gap: 5px;
+  margin: 2px 0 4px 18px; padding-left: 10px;
+  border-left: 1px solid var(--border, #e5e6ee);
+}
+/* 作者样式里的 display:flex 会盖掉 hidden 属性自带的 display:none，
+   必须显式补一条，否则「只在选中 uapis 时展开」不生效 */
+.wp-cat-list[hidden] { display: none; }
+.wp-cat {
+  padding: 4px 9px;
+  border: 1px solid var(--border, #e5e6ee); border-radius: 999px;
+  background: transparent; color: var(--text-secondary, #6b7280);
+  font: inherit; font-size: 11.5px; cursor: pointer;
+  transition: border-color .15s ease, color .15s ease, background-color .15s ease;
+}
+.wp-cat:hover { border-color: var(--primary, #2563eb); color: var(--primary, #2563eb); }
+.wp-cat.on {
+  border-color: var(--primary, #2563eb);
+  background: rgba(var(--primary-rgb, 37, 99, 235), .1);
+  color: var(--primary, #2563eb); font-weight: 600;
+}
 .wp-pop-row { display: flex; gap: 6px; }
 .wp-pop-row input {
   flex: 1; min-width: 0;
