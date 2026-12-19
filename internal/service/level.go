@@ -9,6 +9,45 @@ import (
 	"gorm.io/gorm"
 )
 
+// 经验奖励额度。集中在这里便于调整，不要再散落到各个 handler 里写魔法数字。
+const (
+	ExpLogin        = 3  // 每日登录
+	ExpRegister     = 10 // 注册
+	ExpPublish      = 30 // 发布文章
+	ExpReadArticle  = 5  // 阅读一篇文章
+	ExpComment      = 5  // 发表评论
+	ExpCommentGot   = 10 // 自己的评论被回复
+	ExpGuestbook    = 3  // 留言
+	ExpLikeGiven    = 5  // 点赞别人的文章（发给作者）
+	ExpAuthorReply  = 3  // 作者回复评论（鼓励作者回评）
+	ExpCommentLiked = 3  // 自己的评论被点赞（好评论也值得奖）
+	ExpShare        = 10 // 分享文章
+	ExpFavorited    = 8  // 收藏文章（发给收藏者）
+	ExpFavoriteReceived = 8 // 文章被收藏（发给作者）
+	ExpProfileEdit  = 5  // 完善资料（昵称/简介各一次）
+	ExpCheckinBase  = 8  // 签到基础值（连续天数 × 2 + 8，上限 20）
+	ExpCheckinMax   = 20 // 签到封顶
+
+	// 文章获得标记时奖励作者
+	ExpArticleRecommended = 30 // 被推荐
+	ExpArticlePinned      = 20 // 被置顶
+	ExpArticleHot         = 50 // 进入近 7 天热门榜
+)
+
+// 每日经验上限
+const (
+	DailyReadLimit              = 10 // 每日阅读经验最多 10 篇
+	DailyCommentLimit           = 20 // 每日评论经验最多 20 条
+	DailyLikeGivenLimit         = 5  // 每日前 5 次点赞给作者经验
+	DailyFavoriteLimit          = 3  // 每日收藏经验最多 3 次（收藏者）
+	DailyFavoriteReceivedLimit  = 3  // 每日被收藏给作者经验最多 3 次
+	DailyAuthorReplyLimit       = 5  // 每日作者回复评论给经验最多 5 条
+	DailyCommentLikedLimit      = 5  // 每日评论被点赞给经验最多 5 次
+	DailyShareLimit             = 5  // 每日分享者最多拿 5 次经验
+	DailyShareReceivedLimit     = 10 // 每日文章被分享，作者最多拿 10 次经验
+	HotExpDedupeDays            = 7  // 同一篇文章热门奖励的去重周期
+)
+
 // GrantExp 给用户增加经验值，并自动升级
 func GrantExp(db *gorm.DB, userID uint, amount int, source string, articleID ...uint) {
 	if amount <= 0 {

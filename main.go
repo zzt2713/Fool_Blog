@@ -92,6 +92,8 @@ func main() {
 	// CSRF 防护：与 Cookie 的 SameSite=Lax 互补，校验跨站写请求的来源。
 	// 白名单由配置的站点域名推导，避免硬编码。
 	r.Use(middleware.CSRFGuard(csrfAllowedHosts(cfg)))
+	// 语言解析要在渲染之前：viewData 里取 context 的 lang 生成 T 函数。
+	r.Use(middleware.Lang())
 	r.Use(middleware.LoadCurrentUser(db))
 	r.Use(middleware.TrackVisitor(db))
 
@@ -361,6 +363,30 @@ func main() {
 				return "官方赠送经验"
 			case "visitor":
 				return "每日访问"
+			case "like_given":
+				return "点赞文章"
+			case "comment_liked":
+				return "评论被点赞"
+			case "author_reply":
+				return "回复评论"
+			case "article_recommended":
+				return "文章被推荐"
+			case "article_pinned":
+				return "文章被置顶"
+			case "article_hot":
+				return "文章上热门"
+			case "ach_first_article":
+				return "成就 · 首次发文"
+			case "ach_articles_10":
+				return "成就 · 累计 10 篇"
+			case "ach_articles_50":
+				return "成就 · 累计 50 篇"
+			case "ach_articles_100":
+				return "成就 · 累计 100 篇"
+			case "ach_streak_7":
+				return "成就 · 连续签到 7 天"
+			case "ach_streak_30":
+				return "成就 · 连续签到 30 天"
 			default:
 				return s
 			}
@@ -444,6 +470,9 @@ func main() {
 	r.POST("/comment/:comment_id/like", middleware.AuthRequired(), h.LikeComment())
 	r.POST("/comment/:comment_id/report", middleware.AuthRequired(), h.ReportComment())
 	r.GET("/api/ai-review/:id", middleware.AIRateLimit(), h.AIReview())
+	// 切换语言：写 cookie 后回到来源页。GET 便于直接访问，POST 供 form 提交（走 CSRF 校验）
+	r.GET("/api/language", h.SetLanguage())
+	r.POST("/api/language", h.SetLanguage())
 	r.POST("/subscribe", middleware.AuthRequired(), h.Subscribe())
 	r.POST("/unsubscribe", middleware.AuthRequired(), h.Unsubscribe())
 	r.POST("/article/:id/read", middleware.AuthRequired(), h.ReadArticle())
@@ -623,6 +652,44 @@ func main() {
 				}
 				go h.PublishHooks(&due[i])
 			}
+		}
+	}()
+
+	// 浏览量快照：「近 7 天热门」用 (view_count - view_count_snapshot) 算增量。
+	// 刷新周期必须是 7 天——每天刷的话差值只剩最近 1 天的增量，口径就变了。
+	//
+	// 刷新时间记在 site_settings.last_snapshot_at。启动时只检查、不无条件刷新：
+	// 否则每次部署重启都会把所有文章的增量清零，热门会一直空着。
+	// 每小时检查一次，距上次满 7 天才真正执行。
+	const snapshotInterval = 7 * 24 * time.Hour
+	go func() {
+		tryRefresh := func() {
+			var s model.SiteSetting
+			if err := db.First(&s).Error; err != nil {
+				log.Printf("[定时任务] 读取快照时间失败: %v", err)
+				return
+			}
+			now := time.Now()
+			if s.LastSnapshotAt != nil && now.Sub(*s.LastSnapshotAt) < snapshotInterval {
+				return // 还没到 7 天，跳过
+			}
+			if err := db.Exec("UPDATE articles SET view_count_snapshot = view_count WHERE status = ? AND deleted_at IS NULL",
+				model.ArticleStatusPublished).Error; err != nil {
+				log.Printf("[定时任务] 更新浏览量快照失败: %v", err)
+				return
+			}
+			// 时间戳写入失败不影响已完成的快照更新，但会导致下次提前重刷，
+			// 所以这里单独处理错误并打印。
+			if err := db.Model(&model.SiteSetting{}).Where("id = ?", s.ID).
+				Update("last_snapshot_at", now).Error; err != nil {
+				log.Printf("[定时任务] 写入快照时间失败: %v", err)
+			}
+			log.Printf("[定时任务] 浏览量快照已更新，近 7 天热门从现在起重新累计")
+		}
+		tryRefresh()
+		for {
+			time.Sleep(1 * time.Hour)
+			tryRefresh()
 		}
 	}()
 

@@ -1,27 +1,18 @@
 {{ define "article" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 {{/* 本页样式表由 partials.html 的 head 引入（/static/article.css）。
      放在 head 里是为了让导航一出现就是最终形态：样式如果排到 <header> 之后再出现，
      浏览器会先按默认样式把导航和 128×128 的 logo 原图画出来，直连本页时就是先闪一个大 logo。 */}}
 
 <header class="art-nav" id="art-nav">
   <div class="art-nav-in">
+    <button class="art-menu-btn" id="artMenuBtn" type="button" aria-label="{{ call .T "art.menu" }}">
+      <i class="fa fa-bars"></i><span>MENU</span>
+    </button>
     <a class="art-nav-brand" href="/"><img src="/static/favicon.png" width="26" height="26" alt="">{{ .Site.SiteName }}</a>
     <div class="art-nav-right">
-      {{ if .CurrentUser }}
-      <a href="/me/notifications" class="art-nav-bell" title="通知">
-        <i class="fa fa-bell-o"></i>
-        {{ if .UnreadNotifications }}<span class="art-nav-badge">{{ if gt .UnreadNotifications 99 }}99+{{ else }}{{ .UnreadNotifications }}{{ end }}</span>{{ end }}
-      </a>
-      <a href="/me" class="art-nav-user" title="{{ .CurrentUser.Nickname }} 的主页">
-        {{ if .CurrentUser.Avatar }}<img src="{{ .CurrentUser.Avatar }}" alt="">
-        {{ else }}<span class="ava-txt">{{ firstChar .CurrentUser.Nickname }}</span>{{ end }}
-      </a>
-      {{ else }}
-      <a href="/login?next=/article/{{ .Article.ID }}" class="art-nav-login">登录</a>
-      {{ end }}
-      <button class="art-nav-theme" id="artThemeBtn" type="button" title="切换明暗模式"><i class="fa fa-moon-o"></i></button>
+      <button class="art-nav-theme" id="artThemeBtn" type="button" title="{{ call .T "art.theme" }}"><i class="fa fa-moon-o"></i></button>
     </div>
   </div>
 </header>
@@ -33,45 +24,41 @@
 
 {{ $cover := .Article.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
 <div class="np art-page"{{ if $cover }} style="--art-cover: url('{{ $cover }}')"{{ end }}>
-  {{/* 环境色底：封面大幅模糊铺满视口，亮色提亮/暗色压暗，每篇文章自动取自己封面的色调。
-       有封面时 body 背景清掉（下方 CSS），否则固定渐变会盖住这层（负 z-index 画在 body 背景之下） */}}
-  {{ if $cover }}<div class="art-ambient" aria-hidden="true"></div>
-  <script>document.body.classList.add('art-ambient-on');</script>{{ end }}
   <section class="art-hero{{ if not $cover }} art-hero-plain{{ end }}"{{ if and $cover .Article.CoverPos }} style="--art-cover-pos: {{ .Article.CoverPos }}"{{ end }}>
     <div class="art-hero-in">
-      {{ if .Article.Tags }}
-      <div class="art-hero-kicker">
-        {{ range .Article.Tags }}<a class="hero-tag" href="/tag/{{ .ID }}">#{{ .Name }}</a>{{ end }}
-      </div>
-      {{ end }}
-      <h1 class="art-hero-title">{{ .Article.Title }}{{ if .Article.IsRecommended }}<span class="badge-rec">推荐</span>{{ end }}{{ if isNew .Article.PublishedAt }}<span class="badge-new">NEW！</span>{{ end }}</h1>
+      <h1 class="art-hero-title"><span class="art-hero-typed" data-text="{{ .Article.Title }}">{{ .Article.Title }}</span><span class="art-hero-caret" aria-hidden="true"></span>{{ if .Article.IsRecommended }}<span class="badge-rec">{{ call .T "badge.rec" }}</span>{{ end }}{{ if index .HotIDs .Article.ID }}<span class="badge-hot">{{ call .T "badge.hot" }}</span>{{ end }}{{ if isNew .Article.PublishedAt }}<span class="badge-new">NEW！</span>{{ end }}</h1>
       {{ if .IsAIArticle }}
       <div class="art-ai-notice">
         <span class="art-ai-badge">AI</span>
-        <span>本文由 AI 自动生成，未经人工审核，内容仅供参考。</span>
+        <span>{{ call .T "art.ai_notice" }}</span>
       </div>
       {{ end }}
       <div class="art-hero-meta">
         {{ if .Article.Author }}
         <span class="avatar-wrap"{{ if .Article.Author.AvatarFrame }} style="--avatar-frame: url('/static/avatar_frames/{{ .Article.Author.AvatarFrame }}');"{{ end }}>
-          <a href="/user/{{ .Article.Author.ID }}" class="avatar-link art-hero-ava" title="查看 {{ .Article.Author.Nickname }} 的主页">
+          <a href="/user/{{ .Article.Author.ID }}" class="avatar-link art-hero-ava" title="{{ call .TF "art.profile_home" .Article.Author.Nickname }}">
             {{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}" alt="">
             {{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}
           </a>
         </span>
         <a href="/user/{{ .Article.Author.ID }}">{{ .Article.Author.Nickname }}</a>
-        {{ if .Article.Author.IsAI }}<span class="np-role np-role-ai art-role-ai"><b>AI</b> 管理员</span>
-        {{ else if .Article.Author.IsSuperAdmin }}<span class="np-role np-role-super art-role">超级管理员</span>
-        {{ else if .Article.Author.IsAdmin }}<span class="np-role art-role">网站管理员</span>
-        {{ else }}<span class="np-level np-level-{{ .Article.Author.Level }}">Lv.{{ .Article.Author.Level }}</span>{{ end }}
         <span class="sep">·</span>
         {{ end }}
         <span><i class="fa fa-clock-o"></i> {{ formatTime .Article.CreatedAt }}</span>
         <span class="sep">·</span>
-        <span>{{ wordCount .Article.ContentMD }} 字</span>
-        <span class="sep">·</span>
         <span><i class="fa fa-eye"></i> {{ .Article.ViewCount }}</span>
+        <span class="sep">·</span>
+        <span><i class="fa fa-comment-o"></i> {{ .Article.CommentCount }}</span>
+        <span class="sep">·</span>
+        <span><i class="fa fa-heart-o"></i> {{ .Article.LikeCount }}</span>
+        <span class="sep">·</span>
+        <span>{{ wordCount .Article.ContentMD }} {{ call .T "art.words" }}</span>
       </div>
+      {{ if .Article.Tags }}
+      <div class="art-hero-kicker">
+        {{ range .Article.Tags }}<a class="hero-tag" href="/tag/{{ .ID }}">#{{ .Name }}</a>{{ end }}
+      </div>
+      {{ end }}
     </div>
   </section>
 
@@ -82,11 +69,8 @@
 
       <nav class="article-toc art-toc np-panel" id="article-toc">
         <div class="art-toc-hd">
-          <b>目录</b>
-          {{/* 阅读进度百分比：由下方 rAF 节流的滚动处理器更新，和顶部进度条同源 */}}
-          <span class="art-toc-prog" id="toc-prog" aria-label="阅读进度">0%</span>
+          <b>{{ call .T "art.toc" }}</b>
         </div>
-        {{ if .TOC }}<div class="art-toc-line"><i id="toc-progress"></i></div>{{ end }}
         {{ if .TOC }}
         <div class="art-toc-body">
           <ol>
@@ -96,9 +80,33 @@
           </ol>
         </div>
         {{ else }}
-        <p class="np-note art-toc-empty">暂无目录</p>
+        <p class="np-note art-toc-empty">{{ call .T "art.toc_empty" }}</p>
         {{ end }}
       </nav>
+
+      {{/* B3：右侧栏扩展卡 —— 作者卡 + 相关文章卡（仅宽屏显示，窄屏走底部对应区块） */}}
+      {{ if .Article.Author }}
+      <div class="np-panel art-side-card art-side-author">
+        <div class="art-side-card-hd">{{ call .T "art.author" }}</div>
+        <a class="art-sc-author" href="/user/{{ .Article.Author.ID }}" title="{{ call .TF "art.profile_home" .Article.Author.Nickname }}">
+          <span class="art-sc-ava">
+            {{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}" alt="">
+            {{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}
+          </span>
+          <span class="art-sc-author-tx">
+            <b>{{ .Article.Author.Nickname }}</b>
+            <span>
+              <span class="art-author-lv art-author-lv-{{ .Article.Author.Level }}{{ if .Article.Author.IsAI }} is-ai{{ end }}">Lv.{{ .Article.Author.Level }}</span>
+              {{ if .Article.Author.IsAI }}<span class="np-role np-role-ai"><b>AI</b> {{ call .T "role.ai_admin" }}</span>
+              {{ else if .Article.Author.IsSuperAdmin }}<span class="np-role np-role-super">{{ call .T "role.super" }}</span>
+              {{ else if .Article.Author.IsAdmin }}<span class="np-role">{{ call .T "role.admin" }}</span>{{ end }}
+            </span>
+          </span>
+        </a>
+        {{ if .Article.Author.Bio }}<p class="art-sc-bio">{{ .Article.Author.Bio }}</p>{{ end }}
+        <a class="art-sc-btn" href="/user/{{ .Article.Author.ID }}">{{ call .T "nav.profile" }}</a>
+      </div>
+      {{ end }}
 
     </aside>
 
@@ -111,11 +119,11 @@
         <section class="art-ai" id="ai-review" data-article-id="{{ .Article.ID }}">
           <div class="ai-review-header">
             <i class="fa fa-magic"></i>
-            <span>AI 点评</span>
-            <button class="ai-review-toggle" onclick="toggleAIReview()" type="button"><i class="fa fa-chevron-down"></i> 展开</button>
+            <span>{{ call .T "art.ai_review" }}</span>
+            <button class="ai-review-toggle" onclick="toggleAIReview()" type="button"><i class="fa fa-chevron-down"></i> {{ call .T "art.expand" }}</button>
           </div>
           <div class="ai-review-body" id="ai-review-body" style="display:none">
-            <div class="ai-review-content markdown-body" id="ai-review-content">{{ if .AIReviewHTML }}{{ .AIReviewHTML }}{{ else }}<span class="ai-loading">正在生成 AI 点评…</span>{{ end }}</div>
+            <div class="ai-review-content markdown-body" id="ai-review-content">{{ if .AIReviewHTML }}{{ .AIReviewHTML }}{{ else }}<span class="ai-loading">{{ call .T "art.ai_generating" }}</span>{{ end }}</div>
           </div>
         </section>
 
@@ -123,7 +131,7 @@
           <div class="markdown-body art-body">
             {{ safehtml .Article.ContentHTML }}
             <blockquote>
-              <p>最后更新时间：{{ formatTime .Article.UpdatedAt }}</p>
+              <p>{{ call .TF "art.updated" (formatTime .Article.UpdatedAt) }}</p>
             </blockquote>
           </div>
 
@@ -131,13 +139,13 @@
           <div class="art-pn">
             {{ with .PrevArticle }}
             <a class="art-pn-item" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">
-              <span class="lab"><i class="fa fa-chevron-left"></i> 上一篇</span>
+              <span class="lab"><i class="fa fa-chevron-left"></i> {{ call $.T "art.prev_post" }}</span>
               <span class="t">{{ .Title }}</span>
             </a>
             {{ else }}<span class="art-pn-item placeholder"></span>{{ end }}
             {{ with .NextArticle }}
             <a class="art-pn-item next" href="/article/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">
-              <span class="lab">下一篇 <i class="fa fa-chevron-right"></i></span>
+              <span class="lab">{{ call $.T "art.next_post" }} <i class="fa fa-chevron-right"></i></span>
               <span class="t">{{ .Title }}</span>
             </a>
             {{ end }}
@@ -162,9 +170,9 @@
             <div class="art-author-top">
               <b class="art-author-name">{{ .Article.Author.Nickname }}</b>
               <span class="art-author-lv art-author-lv-{{ .Article.Author.Level }}{{ if .Article.Author.IsAI }} is-ai{{ end }}">Lv.{{ .Article.Author.Level }}</span>
-              {{ if .Article.Author.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>
-              {{ else if .Article.Author.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>
-              {{ else if .Article.Author.IsAdmin }}<span class="np-role">网站管理员</span>{{ end }}
+              {{ if .Article.Author.IsAI }}<span class="np-role np-role-ai"><b>AI</b> {{ call .T "role.ai_admin" }}</span>
+              {{ else if .Article.Author.IsSuperAdmin }}<span class="np-role np-role-super">{{ call .T "role.super" }}</span>
+              {{ else if .Article.Author.IsAdmin }}<span class="np-role">{{ call .T "role.admin" }}</span>{{ end }}
             </div>
             {{ if .Article.Author.Bio }}<p class="bio">{{ .Article.Author.Bio }}</p>{{ end }}
           </div>
@@ -173,16 +181,16 @@
 
         <div class="art-main-bar">
           <div class="art-stat-inline">
-            <span><b>{{ .Article.ViewCount }}</b>浏览</span>
-            <span><b id="like-count-stat">{{ .Article.LikeCount }}</b>点赞</span>
-            <span><b>{{ .Article.CommentCount }}</b>评论</span>
+            <span><b>{{ .Article.ViewCount }}</b>{{ call .T "art.views" }}</span>
+            <span><b id="like-count-stat">{{ .Article.LikeCount }}</b>{{ call .T "art.likes" }}</span>
+            <span><b>{{ .Article.CommentCount }}</b>{{ call .T "art.comments" }}</span>
           </div>
           <div class="art-ops">
             <button id="like-btn" class="art-like-btn" data-url="/article/{{ .Article.ID }}/like" {{ if .Liked }}disabled{{ end }}>
-              {{ if .Liked }}已赞 {{ else }}赞 {{ end }}<span id="like-count">{{ .Article.LikeCount }}</span>
+              {{ if .Liked }}{{ call .T "art.liked" }} {{ else }}{{ call .T "art.like" }} {{ end }}<span id="like-count">{{ .Article.LikeCount }}</span>
             </button>
             <button id="fav-btn" class="art-fav-btn {{ if .Favorited }}favorited{{ end }}" onclick="toggleFav(this)" data-url="/article/{{ .Article.ID }}/favorite" data-favorited="{{ .Favorited }}">
-              <i class="fa {{ if .Favorited }}fa-bookmark{{ else }}fa-bookmark-o{{ end }}"></i> <span>{{ if .Favorited }}已收藏{{ else }}收藏{{ end }}</span>
+              <i class="fa {{ if .Favorited }}fa-bookmark{{ else }}fa-bookmark-o{{ end }}"></i> <span>{{ if .Favorited }}{{ call .T "art.faved" }}{{ else }}{{ call .T "art.fav" }}{{ end }}</span>
             </button>
             <div class="share-buttons art-share">
               <button class="share-btn" data-share="wechat" title="分享到微信"><i class="fa fa-wechat"></i></button>
@@ -193,7 +201,7 @@
             {{ if .CurrentUser }}
             <button id="sub-btn" class="sub-btn {{ if .Subscribed }}subscribed{{ end }}" onclick="toggleSub(this)" data-subscribed="{{ .Subscribed }}">
               <i class="fa {{ if .Subscribed }}fa-bell{{ else }}fa-bell-o{{ end }}"></i>
-              {{ if .Subscribed }}已订阅 · 取消{{ else }}订阅新文章通知{{ end }}
+              {{ if .Subscribed }}{{ call .T "art.subscribed" }}{{ else }}{{ call .T "art.subscribe" }}{{ end }}
             </button>
             {{ end }}
           </div>
@@ -213,7 +221,7 @@
   <div class="qr-modal" id="qr-modal">
     <div class="qr-modal-content">
       <button class="qr-modal-close" onclick="closeQR()">&times;</button>
-      <p class="qr-modal-title">微信扫码分享</p>
+      <p class="qr-modal-title">{{ call .T "art.qr_title" }}</p>
       <div class="qr-modal-img" id="qr-modal-img"></div>
       <p class="qr-modal-url" id="qr-modal-url"></p>
     </div>
@@ -222,16 +230,16 @@
   <section class="np-sec art-comments" id="comments" data-article-id="{{ .Article.ID }}"
     {{ if .CurrentUser }}data-user-id="{{ .CurrentUser.ID }}" data-user-nickname="{{ .CurrentUser.Nickname }}" data-user-avatar="{{ .CurrentUser.Avatar }}" data-user-level="{{ .CurrentUser.Level }}"{{ end }}>
     <div class="art-comments-head">
-      <h2>评论（{{ .CommentCount }}）
+      <h2>{{ call .TF "art.comments_head" .CommentCount }}
         <span class="art-sort">
-          <a href="?sort=new" class="comment-sort {{ if eq .SortOrder "new" }}active{{ end }}">最新</a>
-          <a href="?sort=hot" class="comment-sort {{ if eq .SortOrder "hot" }}active{{ end }}">热门</a>
+          <a href="?sort=new" class="comment-sort {{ if eq .SortOrder "new" }}active{{ end }}">{{ call .T "art.sort_new" }}</a>
+          <a href="?sort=hot" class="comment-sort {{ if eq .SortOrder "hot" }}active{{ end }}">{{ call .T "art.sort_hot" }}</a>
         </span>
       </h2>
     </div>
     <div class="np-panel art-comments-panel">
       {{ if .Article.PinLocked }}
-      <div class="np-body"><p class="np-note">此文章已锁定，暂不支持评论。</p></div>
+      <div class="np-body"><p class="np-note">{{ call .T "art.locked" }}</p></div>
       {{ else if .CurrentUser }}
       <div class="cmt-composer">
         <div class="comment-avatar">
@@ -244,9 +252,9 @@
             <textarea name="content" placeholder="说点什么吧…（Enter 发送，Shift+Enter 换行）" id="comment-input"></textarea>
             <div class="cmt-composer-bar">
               <span class="emoji-picker-wrap"><button type="button" class="emoji-toggle" onclick="toggleEmojiPicker(event)" title="插入表情"><i class="fa fa-smile-o"></i></button><div class="emoji-picker" id="emoji-picker"><div class="emoji-picker-grid"><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😊</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😂</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🤣</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😍</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🥰</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😘</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😜</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😎</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🥳</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😢</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😭</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🥺</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😱</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🤔</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🤗</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😤</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😡</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🤬</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">😈</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">👿</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">👻</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">👽</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">👍</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">👎</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">👊</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">✊</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🤝</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🙏</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💪</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🤞</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">❤️</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🧡</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💛</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💚</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💙</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💜</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💕</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🎉</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🔥</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💡</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🌟</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">⭐</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🎁</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🎊</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💯</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">✅</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">❌</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💤</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💢</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💣</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💥</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">💦</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">☀️</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🌈</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🌙</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🌊</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🍀</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🌸</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">🎈</button><button type="button" class="emoji-picker-btn" onclick="insertEmoji(this)">✨</button></div></div></span>
-              <span class="hint">Enter 发送 · Shift+Enter 换行</span>
+              <span class="hint">{{ call .T "art.comment_hint2" }}</span>
               <span class="sp"></span>
-              <button type="submit" class="cmt-submit"><i class="fa fa-paper-plane-o"></i> 发送评论</button>
+              <button type="submit" class="cmt-submit"><i class="fa fa-paper-plane-o"></i> {{ call .T "art.send_comment" }}</button>
             </div>
           </form>
         </div>
@@ -266,15 +274,15 @@
             <div class="comment-head">
               <strong>{{ if $c.Comment.User }}{{ $c.Comment.User.Nickname }}{{ end }}</strong>
               <span class="level-badge level-badge-{{ if $c.Comment.User }}{{ $c.Comment.User.Level }}{{ else }}1{{ end }}">Lv.{{ if $c.Comment.User }}{{ $c.Comment.User.Level }}{{ else }}1{{ end }} {{ with $c.Comment.User }}{{ levelTitle .Level }}{{ else }}{{ levelTitle 1 }}{{ end }}</span>
-              {{ if and $c.Comment.User $.Article.Author }}{{ if eq $c.Comment.User.ID $.Article.Author.ID }}<span class="cmt-pill cmt-pill-au">作者</span>{{ end }}{{ end }}
-              {{ if and (eq $.SortOrder "hot") (eq $i 0) }}<span class="cmt-pill cmt-pill-hot"><i class="fa fa-fire"></i> 热门</span>{{ end }}
-              {{ if and $c.Comment.User $c.Comment.User.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>{{ else if and $c.Comment.User $c.Comment.User.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>{{ else if and $c.Comment.User $c.Comment.User.IsAdmin }}<span class="np-role">网站管理员</span>{{ end }}
+              {{ if and $c.Comment.User $.Article.Author }}{{ if eq $c.Comment.User.ID $.Article.Author.ID }}<span class="cmt-pill cmt-pill-au">{{ call $.T "role.author" }}</span>{{ end }}{{ end }}
+              {{ if and (eq $.SortOrder "hot") (eq $i 0) }}<span class="cmt-pill cmt-pill-hot"><i class="fa fa-fire"></i> {{ call $.T "role.hot" }}</span>{{ end }}
+              {{ if and $c.Comment.User $c.Comment.User.IsAI }}<span class="np-role np-role-ai"><b>AI</b> {{ call $.T "role.ai_admin" }}</span>{{ else if and $c.Comment.User $c.Comment.User.IsSuperAdmin }}<span class="np-role np-role-super">{{ call $.T "role.super" }}</span>{{ else if and $c.Comment.User $c.Comment.User.IsAdmin }}<span class="np-role">{{ call $.T "role.admin" }}</span>{{ end }}
               <span class="muted">{{ formatTime $c.Comment.CreatedAt }}</span>
               <span class="cmt-floor">#{{ $i }}</span>
-              {{ if $.CurrentUser }}<button class="ghost-op reply-btn" onclick="showReplyForm({{ $c.Comment.ID }})"><i class="fa fa-reply"></i> 回复</button>{{ end }}
+              {{ if $.CurrentUser }}<button class="ghost-op reply-btn" onclick="showReplyForm({{ $c.Comment.ID }})"><i class="fa fa-reply"></i> {{ call $.T "art.reply" }}</button>{{ end }}
             </div>
             {{ if $c.Comment.ParentID }}
-            <span class="reply-at">回复 <b>@{{ if $c.Comment.Parent.User }}{{ $c.Comment.Parent.User.Nickname }}{{ end }}</b></span>
+            <span class="reply-at">{{ call $.T "art.reply_at" }} <b>@{{ if $c.Comment.Parent.User }}{{ $c.Comment.Parent.User.Nickname }}{{ end }}</b></span>
             {{ end }}
             <div class="comment-body">{{ $c.Comment.Content }}</div>
             <div class="comment-actions">
@@ -284,7 +292,7 @@
                 <i class="fa {{ if index $.CommentLiked $c.Comment.ID }}fa-heart{{ else }}fa-heart-o{{ end }}"></i> <span class="comment-like-count">{{ $c.Comment.LikeCount }}</span>
               </button>
               {{ if and $.CurrentUser (ne $.CurrentUser.ID $c.Comment.UserID) }}
-              <button class="ghost-op report comment-report-trigger" onclick="showReportModal({{ $c.Comment.ID }})"><i class="fa fa-flag-o"></i> 举报</button>
+              <button class="ghost-op report comment-report-trigger" onclick="showReportModal({{ $c.Comment.ID }})"><i class="fa fa-flag-o"></i> {{ call $.T "art.report" }}</button>
               {{ end }}
             </div>
             {{ if $.CurrentUser }}
@@ -307,8 +315,8 @@
   {{ if .RelatedArticles }}
   <section class="np-sec art-related">
     <div class="np-sec-head">
-      <h2>相关文章</h2>
-      <span class="np-sec-note">根据标签推荐</span>
+      <h2>{{ call .T "art.related" }}</h2>
+      <span class="np-sec-note">{{ call .T "art.related_note" }}</span>
     </div>
     <div class="np-panel np-body-flush">
       <div class="art-rel-grid">
@@ -330,17 +338,99 @@
   </section>
   {{ end }}
 
+  {{/* A2 侧滑抽屉：玻璃磨砂，点 MENU 打开。用户卡取当前登录用户；未登录显示登录/注册入口。 */}}
+  <div class="art-drawer-mask" id="artDrawerMask"></div>
+  <aside class="art-drawer" id="artDrawer" aria-label="{{ call .T "art.menu" }}">
+    <div class="art-drawer-top">
+      <span>{{ call .T "art.welcome" }}</span>
+      <button class="art-drawer-x" id="artDrawerClose" type="button" aria-label="{{ call .T "art.close" }}"><i class="fa fa-times"></i></button>
+    </div>
+
+    {{ if .CurrentUser }}
+    <div class="art-drawer-user">
+      <div class="art-drawer-ava">
+        {{ if .CurrentUser.Avatar }}<img src="{{ .CurrentUser.Avatar }}" alt="">
+        {{ else }}{{ firstChar .CurrentUser.Nickname }}{{ end }}
+      </div>
+      <div class="art-drawer-info">
+        <b>{{ .CurrentUser.Nickname }}</b>
+        <span class="art-drawer-role">
+          {{ if .CurrentUser.IsAI }}<span class="np-role np-role-ai"><b>AI</b> {{ call .T "role.ai_admin" }}</span>
+          {{ else if .CurrentUser.IsSuperAdmin }}<span class="np-role np-role-super">{{ call .T "role.super" }}</span>
+          {{ else if .CurrentUser.IsAdmin }}<span class="np-role">{{ call .T "role.admin" }}</span>{{ end }}
+          <span class="np-level np-level-{{ .CurrentUser.Level }}">Lv.{{ .CurrentUser.Level }}</span>
+        </span>
+        {{ if .CurrentUser.Bio }}<span class="art-drawer-bio">{{ .CurrentUser.Bio }}</span>{{ end }}
+        <a class="art-drawer-link" href="/user/{{ .CurrentUser.ID }}">{{ call .T "nav.profile" }} <i class="fa fa-angle-right"></i></a>
+      </div>
+    </div>
+    {{ else }}
+    <div class="art-drawer-user">
+      <div class="art-drawer-ava"><i class="fa fa-user"></i></div>
+      <div class="art-drawer-info">
+        <b>{{ call .T "art.menu_login" }}</b>
+        <span class="art-drawer-actions">
+          <a class="art-drawer-btn" href="/login?next=/article/{{ .Article.ID }}">{{ call .T "nav.login" }}</a>
+          <a class="art-drawer-btn primary" href="/register">{{ call .T "nav.register" }}</a>
+        </span>
+      </div>
+    </div>
+    {{ end }}
+
+    <nav class="art-drawer-nav">
+      <a class="art-drawer-item" href="/">
+        <span class="ico-sq"><i class="fa fa-home"></i></span><span>{{ call .T "nav.home" }}</span>
+      </a>
+      <a class="art-drawer-item" href="/archive">
+        <span class="ico-sq"><i class="fa fa-archive"></i></span><span>{{ call .T "nav.archive" }}</span>
+      </a>
+      <a class="art-drawer-item" href="/tags">
+        <span class="ico-sq"><i class="fa fa-tags"></i></span><span>{{ call .T "art.my_tags" }}</span>
+      </a>
+      <a class="art-drawer-item" href="/album">
+        <span class="ico-sq"><i class="fa fa-picture-o"></i></span><span>{{ call .T "nav.album" }}</span>
+      </a>
+      <a class="art-drawer-item" href="/guestbook">
+        <span class="ico-sq"><i class="fa fa-comments-o"></i></span><span>{{ call .T "nav.guestbook" }}</span>
+      </a>
+      <a class="art-drawer-item" href="/about">
+        <span class="ico-sq"><i class="fa fa-info-circle"></i></span><span>{{ call .T "nav.about" }}</span>
+      </a>
+      {{ if .CurrentUser }}
+      <a class="art-drawer-item" href="/me">
+        <span class="ico-sq"><i class="fa fa-user"></i></span><span>{{ call .T "nav.center" }}</span>
+      </a>
+      {{ if .CurrentUser.IsAdmin }}
+      <a class="art-drawer-item" href="/admin">
+        <span class="ico-sq"><i class="fa fa-dashboard"></i></span><span>{{ call .T "art.manage" }}</span>
+      </a>
+      {{ end }}
+      {{ end }}
+    </nav>
+
+    <div class="art-drawer-foot">
+      <a href="/">{{ call .T "nav.home" }}</a>
+      <a href="/guestbook">{{ call .T "art.contact" }}</a>
+      {{ if .CurrentUser }}
+      <a href="/me">{{ call .T "art.manage" }}</a>
+      {{ else }}
+      <a href="/login">{{ call .T "nav.login" }}</a>
+      <a href="/register">{{ call .T "nav.register" }}</a>
+      {{ end }}
+    </div>
+  </aside>
+
   <div id="float-actions">
     {{/* 目录按钮并入浮动组最上方：窄屏（侧栏目录隐藏）才显示，与其余按钮同风格排列 */}}
     {{ if .TOC }}
-    <button id="toc-toggle-btn" title="目录" aria-label="打开目录">
+    <button id="toc-toggle-btn" title="{{ call .T "art.toc" }}" aria-label="{{ call .T "art.toc_btn" }}">
       <i class="fa fa-list-ul"></i>
     </button>
     {{ end }}
-    <button id="btn-top" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="返回顶部">
+    <button id="btn-top" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="{{ call .T "art.back_top" }}">
       <i class="fa fa-arrow-up"></i>
     </button>
-    <button id="btn-home" onclick="location.href='/'" title="返回首页">
+    <button id="btn-home" onclick="location.href='/'" title="{{ call .T "art.back_home" }}">
       <i class="fa fa-home"></i>
     </button>
   </div>
@@ -364,19 +454,23 @@ function enhanceCodeBlocks(root){
     var btn=document.createElement('button');
     btn.type='button';
     btn.className='code-copy-btn';
-    btn.innerHTML='<i class="fa fa-copy"></i> 复制';
+    btn.innerHTML='<i class="fa fa-copy"></i> '+__t('js.copy');
     btn.addEventListener('click',function(e){
       e.preventDefault();
       e.stopPropagation();
       var code=pre.querySelector('code');
       var text=code?code.textContent:pre.textContent;
+      // 去掉末尾换行：<pre><code>…</code></pre> 里 code 的 textContent
+      // 末尾会带一个 \n（HTML 源码换行），复制到编辑器里会多出一个空行。
+      // 只裁末尾，代码内部的换行必须保留。
+      text=text.replace(/\n+$/,'');
       function ok(){
         btn.classList.add('is-copied');
-        btn.innerHTML='<i class="fa fa-check"></i> 已复制';
-        showToast('代码已复制到剪贴板','success');
+        btn.innerHTML='<i class="fa fa-check"></i> '+__t('js.copied');
+        showToast(__t('js.code_copied'),'success');
         setTimeout(function(){
           btn.classList.remove('is-copied');
-          btn.innerHTML='<i class="fa fa-copy"></i> 复制';
+          btn.innerHTML='<i class="fa fa-copy"></i> '+__t('js.copy');
         },1500);
       }
       // 优先用异步剪贴板 API，不可用时回退到 execCommand
@@ -388,8 +482,8 @@ function enhanceCodeBlocks(root){
         ta.select();
         try{
           if(document.execCommand('copy')){ok();}
-          else{showToast('复制失败，请手动复制','error');}
-        }catch(e){showToast('复制失败','error');}
+          else{showToast(__t('js.copy_fail_manual'),'error');}
+        }catch(e){showToast(__t('js.copy_fail'),'error');}
         document.body.removeChild(ta);
       }
       if(navigator.clipboard && navigator.clipboard.writeText){
@@ -431,13 +525,15 @@ enhanceCodeBlocks(document);
       var pct=(activeIdx/(ids.length-1))*100;
       progressEl.style.width=pct.toFixed(1)+'%';
     }
-    // 当前项在目录容器内不可见时，自动滚到可视区域
+    // 当前项在目录容器内不可见时，只滚动目录容器自身。
+    // 不能用 scrollIntoView：它会连带把整个页面滚回去（翻到文章底部时
+    // 目录高亮到最后一项，页面就被拽回上面，表现为「自动弹上来」）。
     if(activeEl){
       var rect=activeEl.getBoundingClientRect();
       var container=toc;
       var cRect=container.getBoundingClientRect();
       if(rect.top<cRect.top||rect.bottom>cRect.bottom){
-        activeEl.scrollIntoView({block:'nearest',behavior:'smooth'});
+        container.scrollTop += rect.top - cRect.top - (cRect.height - rect.height)/2;
       }
     }
   }
@@ -577,7 +673,7 @@ enhanceCodeBlocks(document);
     sheet.innerHTML='';
     var hd=document.createElement('div');
     hd.className='toc-sheet-hd';
-    var t=document.createElement('b'); t.textContent='目录'; hd.appendChild(t);
+    var t=document.createElement('b'); t.textContent=__t('js.toc'); hd.appendChild(t);
     var x=document.createElement('button');
     x.type='button'; x.className='toc-sheet-x'; x.innerHTML='&times;';
     x.addEventListener('click',close);
@@ -615,12 +711,12 @@ function toggleSub(btn){
         btn.setAttribute('data-subscribed',isSub?'false':'true');
         if(isSub){
           btn.className='sub-btn';
-          btn.innerHTML='<i class="fa fa-bell-o"></i> 订阅新文章通知';
-          showToast('已取消订阅','success');
+          btn.innerHTML='<i class="fa fa-bell-o"></i> '+__t('js.subscribe_btn');
+          showToast(__t('js.unsub_ok'),'success');
         }else{
           btn.className='sub-btn subscribed';
-          btn.innerHTML='<i class="fa fa-bell"></i> 已订阅 · 取消';
-          showToast('订阅成功','success');
+          btn.innerHTML='<i class="fa fa-bell"></i> '+__t('js.subscribed_btn');
+          showToast(__t('js.sub_ok'),'success');
         }
       }else if(d.error){
         showToast(d.error,'error');
@@ -648,16 +744,16 @@ function submitComment(form){
   // 用表单上的标记兜住所有入口，否则连按两次 Enter 会发两条一样的评论。
   if(form.dataset.submitting==='1')return;
   var ta=form.querySelector('textarea[name="content"]');
-  if(!ta||!ta.value.trim()){showToast('请输入评论内容','warning');if(ta)ta.focus();return;}
+  if(!ta||!ta.value.trim()){showToast(__t('js.enter_content'),'warning');if(ta)ta.focus();return;}
   form.dataset.submitting='1';
   var fd=new FormData(form);
   var submitBtn=form.querySelector('button[type="submit"]');
-  if(submitBtn){submitBtn.disabled=true;submitBtn.textContent='发送中…';}
+  if(submitBtn){submitBtn.disabled=true;submitBtn.textContent=__t('js.sending');}
   fetch(form.action,{method:'POST',body:fd,redirect:'manual',headers:{'X-Requested-With':'XMLHttpRequest','Accept':'application/json'}})
-    .then(function(r){if(r.type==='opaqueredirect')return{error:'请先登录'};return r.json();})
+    .then(function(r){if(r.type==='opaqueredirect')return{error:__t('js.login_first')};return r.json();})
     .then(function(d){
       if(d&&d.ok!==undefined){
-        showToast('评论发表成功','success');
+        showToast(__t('js.comment_ok'),'success');
         var section=document.getElementById('comments');
         var userId=section?section.getAttribute('data-user-id'):'';
         var userNickname=section?section.getAttribute('data-user-nickname'):'';
@@ -698,18 +794,18 @@ function submitComment(form){
           +'<strong>'+safeNick+'</strong>'
           +'<span class="level-badge level-badge-'+safeLevel+'">Lv.'+safeLevel+'</span>'
           +'<span class="muted">'+timeStr+'</span>'
-          +'<button class="ghost-op reply-btn" onclick="showReplyForm(\''+newId+'\')"><i class="fa fa-reply"></i> 回复</button>'
+          +'<button class="ghost-op reply-btn" onclick="showReplyForm(\''+newId+'\')"><i class="fa fa-reply"></i> {{ call $.T "art.reply" }}</button>'
           +'</div>'
           +'<div class="comment-body">'+safeContent+'</div>'
           +'<div class="comment-actions">'
-          +'<span class="muted" style="font-size:12px">刷新后可点赞</span>'
+          +'<span class="muted" style="font-size:12px">'+__t('js.refresh_to_like')+'</span>'
           +'</div>'
           +'<form class="reply-form" id="reply-form-'+newId+'" action="'+form.action+'" method="post" style="display:none">'
           +'<input type="hidden" name="parent_id" value="'+(realNumId||parentId)+'">'
-          +'<textarea name="content" placeholder="回复…"></textarea>'
+          +'<textarea name="content" placeholder="'+__t('js.reply_ph')+'"></textarea>'
           +'<div class="reply-form-actions">'
-          +'<button type="submit">回复</button>'
-          +'<button type="button" onclick="hideReplyForm(\''+newId+'\')">取消</button>'
+          +'<button type="submit">'+__t('js.reply')+'</button>'
+          +'<button type="button" onclick="hideReplyForm(\''+newId+'\')">'+__t('js.cancel')+'</button>'
           +'</div></form>'
           +'</div></li>';
 
@@ -738,7 +834,7 @@ function submitComment(form){
         var h2=document.querySelector('#comments h2');
         if(h2){
           var m=h2.textContent.match(/\d+/);
-          if(m){h2.innerHTML='评论（'+(parseInt(m[0])+1)+'）<div style="display:flex;gap:4px;margin-left:auto;font-size:13px"><a href="?sort=new" class="comment-sort active">最新</a><a href="?sort=hot" class="comment-sort">热门</a></div>';}
+          if(m){h2.innerHTML=__t('js.comment_head')+(parseInt(m[0])+1)+')<div style="display:flex;gap:4px;margin-left:auto;font-size:13px"><a href="?sort=new" class="comment-sort active">{{ call .T "art.sort_new" }}</a><a href="?sort=hot" class="comment-sort">{{ call .T "art.sort_hot" }}</a></div>';}
         }
         ta.value='';
         var replyForm=form.closest('.reply-form');
@@ -746,15 +842,15 @@ function submitComment(form){
       }else if(d&&d.error){
         showToast(d.error,'error');
       }else{
-        showToast('评论发表失败','error');
+        showToast(__t('js.comment_fail'),'error');
       }
       form.dataset.submitting='';
-      if(submitBtn){submitBtn.disabled=false;submitBtn.textContent=form.closest('.reply-form')?'回复':'发表评论';}
+      if(submitBtn){submitBtn.disabled=false;submitBtn.textContent=form.closest('.reply-form')?__t('js.reply'):__t('js.publish');}
     })
     .catch(function(){
-      showToast('网络错误，请重试','error');
+      showToast(__t('js.network_err'),'error');
       form.dataset.submitting='';
-      if(submitBtn){submitBtn.disabled=false;submitBtn.textContent=form.closest('.reply-form')?'回复':'发表评论';}
+      if(submitBtn){submitBtn.disabled=false;submitBtn.textContent=form.closest('.reply-form')?__t('js.reply'):__t('js.publish');}
     });
 }
 
@@ -781,13 +877,13 @@ function toggleAIReview(){
   if(!body)return;
   if(body.style.display==='none'){
     body.style.display='block';
-    btn.innerHTML='<i class="fa fa-chevron-up"></i> 收起';
+    btn.innerHTML='<i class="fa fa-chevron-up"></i> '+__t('js.collapse');
     // 首次展开时用打字机逐段输出；已打完的再展开直接显示，不重复播放
     var content=document.getElementById('ai-review-content');
     if(content) typeAIReview(content);
   }else{
     body.style.display='none';
-    btn.innerHTML='<i class="fa fa-chevron-down"></i> 展开';
+    btn.innerHTML='<i class="fa fa-chevron-down"></i> '+__t('js.expand');
   }
 }
 
@@ -868,13 +964,13 @@ function typeAIReview(root){
     var body=document.getElementById('ai-review-body');
     var btn=document.querySelector('.ai-review-toggle');
     if(body)body.style.display='block';
-    if(btn)btn.innerHTML='<i class="fa fa-chevron-up"></i> 收起';
+    if(btn)btn.innerHTML='<i class="fa fa-chevron-up"></i> '+__t('js.collapse');
     generateAIReview(id, content);
   }
 })();
 
 function generateAIReview(articleId, el){
-  el.innerHTML='<span class="ai-loading">正在生成 AI 点评…</span>';
+  el.innerHTML='<span class="ai-loading">{{ call .T "art.ai_generating" }}</span>';
   fetch('/api/ai-review/'+articleId)
     .then(function(r){return r.json();})
     .then(function(data){
@@ -884,11 +980,11 @@ function generateAIReview(articleId, el){
         delete el.dataset.typed;
         typeAIReview(el);
       }else{
-        el.textContent='AI 点评生成失败，请稍后再试。';
+        el.textContent=__t('js.ai_fail');
       }
     })
     .catch(function(){
-      el.textContent='AI 点评生成失败，请稍后再试。';
+      el.textContent=__t('js.ai_fail');
     });
 }
 
@@ -912,7 +1008,7 @@ function likeComment(commentID, btn){
           btn.setAttribute('data-liked', 'false');
         }
       } else if(d.code === 401){
-        showToast('请先登录','warning');
+        showToast(__t('js.login_first'),'warning');
       }
     });
 }
@@ -921,14 +1017,14 @@ function showReportModal(commentID){
   var overlay=document.createElement('div');
   overlay.className='modal-overlay';
   overlay.innerHTML='<div class="modal-box" style="max-width:420px">'
-    +'<div class="modal-title warning"><i class="fa fa-exclamation-triangle"></i>举报评论</div>'
+    +'<div class="modal-title warning"><i class="fa fa-exclamation-triangle"></i>'+__t('js.report_title')+'</div>'
     +'<div style="padding:0 0 16px">'
-    +'<p style="margin:0 0 12px;font-size:14px;color:var(--text-secondary)">请填写举报理由，管理员会尽快处理。</p>'
-    +'<textarea id="report-reason" placeholder="举报理由…" style="width:100%;min-height:80px;padding:10px 12px;border:1px solid var(--card-border);border-radius:8px;font-size:14px;box-sizing:border-box;outline:none;resize:vertical;background:var(--card);color:var(--text)"></textarea>'
+    +'<p style="margin:0 0 12px;font-size:14px;color:var(--text-secondary)">'+__t('js.report_desc')+'</p>'
+    +'<textarea id="report-reason" placeholder="'+__t('js.report_reason_ph')+'" style="width:100%;min-height:80px;padding:10px 12px;border:1px solid var(--card-border);border-radius:8px;font-size:14px;box-sizing:border-box;outline:none;resize:vertical;background:var(--card);color:var(--text)"></textarea>'
     +'</div>'
     +'<div class="modal-actions" style="padding:0 0 4px;display:flex;justify-content:flex-end;gap:10px">'
-    +'<button class="btn" id="modal-cancel">取消</button>'
-    +'<button class="btn primary" id="modal-confirm">提交举报</button>'
+    +'<button class="btn" id="modal-cancel">'+__t('js.cancel')+'</button>'
+    +'<button class="btn primary" id="modal-confirm">'+__t('js.report_submit')+'</button>'
     +'</div></div>';
   document.body.appendChild(overlay);
   requestAnimationFrame(function(){overlay.classList.add('show');});
@@ -941,13 +1037,13 @@ function showReportModal(commentID){
   overlay.querySelector('#modal-cancel').addEventListener('click',close);
   overlay.querySelector('#modal-confirm').addEventListener('click',function(){
     var reason=textarea.value.trim();
-    if(!reason){showToast('请填写举报理由','warning');return;}
+    if(!reason){showToast(__t('js.report_required'),'warning');return;}
     var fd=new FormData();
     fd.append('reason',reason);
     fetch('/comment/'+commentID+'/report',{method:'POST',body:fd})
       .then(function(r){return r.json();})
       .then(function(d){
-        if(d.code===0){showToast('已提交举报','success');close();}
+        if(d.code===0){showToast(__t('js.report_ok'),'success');close();}
         else if(d.code===1){showToast(d.msg,'info');close();}
         else if(d.msg){showToast(d.msg,'warning');}
       });
@@ -971,15 +1067,15 @@ function shareTo(type){
       break;
     case "copy":
       var shareUrl = window.location.href;
-      function shareCopied(){ showToast("链接已复制", "success"); trackShare(); }
+      function shareCopied(){ showToast(__t("js.link_copied"), "success"); trackShare(); }
       function shareCopyFallback(){
         var inp = document.createElement("input");
         inp.value = shareUrl;
         inp.style.position = "fixed"; inp.style.left = "-9999px";
         document.body.appendChild(inp);
         inp.select();
-        try{ if(document.execCommand("copy")){ shareCopied(); } else { showToast("复制失败", "error"); } }
-        catch(e){ showToast("复制失败", "error"); }
+        try{ if(document.execCommand("copy")){ shareCopied(); } else { showToast(__t("js.copy_fail"), "error"); } }
+        catch(e){ showToast(__t("js.copy_fail"), "error"); }
         document.body.removeChild(inp);
       }
       if(navigator.clipboard && navigator.clipboard.writeText){
@@ -1121,6 +1217,58 @@ function trackShare(){
 // 表情选择器
 function toggleEmojiPicker(e){e.stopPropagation();var p=document.getElementById("emoji-picker");if(!p)return;if(p.style.display!=="none"){p.style.display="none";return}p.style.display="block";setTimeout(function(){document.addEventListener("click",closeEmojiPicker,{once:true})},10)}function closeEmojiPicker(){var p=document.getElementById("emoji-picker");if(p)p.style.display="none"}
 function insertEmoji(btn){var ta=document.getElementById("comment-input");if(!ta)return;var emoji=btn.textContent;var start=ta.selectionStart;var end=ta.selectionEnd;ta.value=ta.value.substring(0,start)+emoji+ta.value.substring(end);ta.selectionStart=ta.selectionEnd=start+emoji.length;ta.focus()}
+
+// 文章页导航：滚过 Hero 后切 .scrolled（亮色=白底深字，暗色=深底浅字）
+(function(){
+  var nav=document.getElementById('art-nav');
+  if(!nav) return;
+  var ticking=false;
+  function update(){
+    ticking=false;
+    nav.classList.toggle('scrolled', window.scrollY > 60);
+  }
+  function onScroll(){
+    if(ticking) return;
+    ticking=true;
+    requestAnimationFrame(update);
+  }
+  window.addEventListener('scroll',onScroll,{passive:true});
+  window.addEventListener('resize',onScroll,{passive:true});
+  update();
+})();
+
+// A2 侧滑抽屉：MENU 按钮开关 / 遮罩点击 / ESC
+(function(){
+  var drawer=document.getElementById('artDrawer');
+  var mask=document.getElementById('artDrawerMask');
+  var openBtn=document.getElementById('artMenuBtn');
+  var closeBtn=document.getElementById('artDrawerClose');
+  if(!drawer||!mask||!openBtn||!closeBtn)return;
+  function open(){ drawer.classList.add('open'); mask.classList.add('on'); document.body.style.overflow='hidden'; }
+  function close(){ drawer.classList.remove('open'); mask.classList.remove('on'); document.body.style.overflow=''; }
+  openBtn.addEventListener('click', open);
+  closeBtn.addEventListener('click', close);
+  mask.addEventListener('click', close);
+  document.addEventListener('keydown', function(e){ if(e.key==='Escape') close(); });
+})();
+
+// 标题打字机：逐字打出，末尾光标闪烁；尊重 prefers-reduced-motion
+(function(){
+  var el=document.querySelector('.art-hero-typed');
+  if(!el)return;
+  var full=el.getAttribute('data-text')||el.textContent||'';
+  el.textContent='';
+  if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    el.textContent=full; return;
+  }
+  var i=0, speed=70;
+  function tick(){
+    if(i>=full.length){ el.textContent=full; return; }
+    el.textContent=full.slice(0, ++i);
+    setTimeout(tick, speed);
+  }
+  setTimeout(tick, 120);
+})();
 
 // 阅读计时：浏览 30 秒后记录阅读经验
 (function(){

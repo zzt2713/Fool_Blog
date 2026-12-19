@@ -1,6 +1,6 @@
 {{ define "archive" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 {{ template "nav" . }}
 
 <div class="np">
@@ -9,17 +9,17 @@
     <div class="np-head-row">
       <div>
         <p class="np-kicker">Archive</p>
-        <h1 class="np-title">归档{{ if .TagName }} · {{ .TagName }}{{ end }}</h1>
-        <p class="np-sub">按时间倒序排列的全部文章，展开年份与月份即可逐条回看。</p>
+        <h1 class="np-title">{{ call .T "archive.title" }}{{ if .TagName }} · {{ .TagName }}{{ end }}</h1>
+        <p class="np-sub">{{ call .T "archive.sub" }}</p>
       </div>
       <div>
-        {{ if .FilterTag }}<a href="/archive" class="np-btn np-btn-sm"><i class="fa fa-times"></i> 清除筛选</a>{{ end }}
+        {{ if .FilterTag }}<a href="/archive" class="np-btn np-btn-sm"><i class="fa fa-times"></i> {{ call .T "archive.clear_filter" }}</a>{{ end }}
       </div>
     </div>
     {{ if .Tags }}
     <div class="np-head-meta">
-      <span><b>{{ len .Tags }}</b> 个标签</span>
-      <span><b>{{ len .Years }}</b> 个年份</span>
+      <span><b>{{ len .Tags }}</b> {{ call .T "archive.tag_count" }}</span>
+      <span><b>{{ len .Years }}</b> {{ call .T "archive.year_count" }}</span>
     </div>
     {{ end }}
   </header>
@@ -27,33 +27,33 @@
   {{ if .Tags }}
   <section class="np-sec">
     <div class="np-sec-head">
-      <h2>标签云</h2>
-      <span class="np-sec-note">点击标签可只看该标签的文章</span>
+      <h2>{{ call .T "archive.cloud" }}</h2>
+      <span class="np-sec-note">{{ call .T "archive.cloud_note" }}</span>
     </div>
     <div class="np-chips">
       {{ range .Tags }}
       <a class="np-chip{{ if and $.FilterTag (eq $.TagName .Name) }} is-on{{ end }}" href="/archive?tag={{ .ID }}">
         {{ .Name }}<span class="np-chip-count">{{ index $.TagCounts .ID }}</span>
       </a>
-      {{ else }}<span class="np-muted">暂无标签</span>{{ end }}
+      {{ else }}<span class="np-muted">{{ call .T "archive.no_tags" }}</span>{{ end }}
     </div>
   </section>
   {{ end }}
 
   <section class="np-sec">
     <div class="np-sec-head">
-      <h2>时间线</h2>
-      <span class="np-sec-note">最新在最前</span>
+      <h2>{{ call .T "archive.timeline" }}</h2>
+      <span class="np-sec-note">{{ call .T "archive.latest_first" }}</span>
     </div>
 
     {{ if not .Years }}
-    <div class="np-panel np-empty"><i class="fa fa-leaf"></i><p>还没有文章。</p></div>
+    <div class="np-panel np-empty"><i class="fa fa-leaf"></i><p>{{ call .T "archive.empty" }}</p></div>
     {{ else }}
     {{ range $y := .Years }}
     <div class="np-year" data-year="{{ $y.Year }}">
       <button class="np-year-head" type="button" onclick="npToggleYear(this)">
         <span class="np-year-name">{{ $y.Year }}</span>
-        <span class="np-year-count">{{ $y.TotalArticles }} 篇</span>
+        <span class="np-year-count">{{ $y.TotalArticles }} {{ call $.T "archive.count" }}</span>
         <span class="np-year-mark">+</span>
       </button>
       <div class="np-year-body" style="display:none">
@@ -61,8 +61,8 @@
         <div class="np-month">
           <button class="np-month-head" type="button" onclick="npToggleMonth(this)">
             <i class="fa fa-folder-o"></i>
-            {{ printf "%02d" .Month }} 月
-            <span class="np-chip-count">{{ len .Articles }} 篇</span>
+            {{ call $.TF "archive.month_fmt" .Month }}
+            <span class="np-chip-count">{{ len .Articles }} {{ call $.T "archive.count" }}</span>
             <span class="np-year-mark">+</span>
           </button>
           <ul class="np-month-list" style="display:none">
@@ -84,15 +84,15 @@
   {{/* 文章时间轴：每篇文章一条，左右交替；卡片由 /api/archive/articles 懒加载 */}}
   <section class="np-sec np-tl-sec">
     <div class="np-sec-head">
-      <h2>文章时间轴</h2>
-      <span class="np-sec-note">按发布时间倒序 · 下滑自动加载</span>
+      <h2>{{ call .T "archive.tl_title" }}</h2>
+      <span class="np-sec-note">{{ call .T "archive.tl_note" }}</span>
     </div>
     <div class="np-tl" id="npTl" data-tag="{{ if .FilterTag }}{{ .TagID }}{{ end }}">
       <div class="np-tl-items" id="npTlItems"></div>
       <div class="np-tl-status" id="npTlStatus">
-        <button class="np-btn np-btn-sm" type="button" id="npTlMore">加载更多</button>
-        <span class="np-tl-hint" id="npTlHint">下滑到底部自动加载</span>
-        <noscript><span class="np-tl-hint">开启 JavaScript 后可查看按时间排列的文章卡片。</span></noscript>
+        <button class="np-btn np-btn-sm" type="button" id="npTlMore">{{ call .T "archive.load_more" }}</button>
+        <span class="np-tl-hint" id="npTlHint">{{ call .T "archive.scroll_hint" }}</span>
+        <noscript><span class="np-tl-hint">{{ call .T "archive.noscript" }}</span></noscript>
       </div>
     </div>
   </section>
@@ -389,7 +389,7 @@ function npToggleMonth(btn) {
     if (loading || done) return;
     loading = true;
     more.disabled = true;
-    hint.textContent = '加载中…';
+    hint.textContent = __t('js.loading');
 
     var url = '/api/archive/articles?page=' + (page + 1) + (tag ? '&tag=' + encodeURIComponent(tag) : '');
     fetch(url, { headers: { 'Accept': 'application/json' } })
@@ -416,13 +416,13 @@ function npToggleMonth(btn) {
         done = !data.has_next;
         if (done) {
           status.classList.add('is-done');
-          hint.textContent = total ? ('共 ' + total + ' 篇，已全部加载') : '还没有文章。';
+          hint.textContent = total ? (__t('js.total_prefix') + total + __t('js.all_loaded_suffix')) : '{{ call .T "archive.empty" }}';
         } else {
-          hint.textContent = '已加载 ' + loaded + ' / ' + total + ' 篇';
+          hint.textContent = __t('js.loaded_prefix') + loaded + ' / ' + total + __t('js.posts_unit');
         }
       })
       .catch(function () {
-        hint.textContent = '加载失败，点「加载更多」重试';
+        hint.textContent = __t('js.load_fail_retry');
       })
       .finally(function () {
         loading = false;

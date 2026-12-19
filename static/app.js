@@ -23,7 +23,7 @@ function togglePwd(btn) {
   btn.innerHTML = isPwd
     ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>'
     : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
-  btn.setAttribute('aria-label', isPwd ? '隐藏密码' : '显示密码');
+  btn.setAttribute('aria-label', isPwd ? __t('js.hide_pwd') : __t('js.show_pwd'));
 }
 
 function bindAuthTransition() {
@@ -39,17 +39,17 @@ function bindAuthTransition() {
       if (!f.value.trim()) {
         var label = f.closest('label');
         var name = (label ? label.textContent.trim().split(/\s+/)[0] : '') || f.name;
-        showToast('请填写' + name, 'warning');
+        showToast(__t('js.fill_required') + name, 'warning');
         f.focus();
         return;
       }
       if (f.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.value)) {
-        showToast('邮箱格式不正确', 'warning');
+        showToast(__t('js.email_invalid'), 'warning');
         f.focus();
         return;
       }
       if (f.pattern && !new RegExp(f.pattern).test(f.value)) {
-        showToast(f.title || '格式不正确', 'warning');
+        showToast(f.title || __t('js.format_invalid'), 'warning');
         f.focus();
         return;
       }
@@ -61,7 +61,7 @@ function bindAuthTransition() {
 
     var overlay = document.createElement('div');
     overlay.className = 'auth-overlay';
-    overlay.innerHTML = '<div class="auth-overlay-spinner"></div><div class="auth-overlay-text">' + (form.dataset.loadingText || '处理中…') + '</div>';
+    overlay.innerHTML = '<div class="auth-overlay-spinner"></div><div class="auth-overlay-text">' + (form.dataset.loadingText || __t('js.processing')) + '</div>';
     document.body.appendChild(overlay);
 
     if (card) card.classList.add('is-submitting');
@@ -84,7 +84,7 @@ function bindAuthTransition() {
       if (res.url.indexOf(cur) !== -1 || res.url.indexOf('/login') !== -1 || res.url.indexOf('/register') !== -1) {
         var doc = new DOMParser().parseFromString(res.html, 'text/html');
         var errEl = doc.querySelector('.alert');
-        var errMsg = errEl ? errEl.textContent.trim() : '操作失败，请重试';
+        var errMsg = errEl ? errEl.textContent.trim() : __t('js.op_failed');
         showToast(errMsg, 'error');
         form.dataset.submitting = '';
         if (card) card.classList.remove('is-submitting');
@@ -151,8 +151,8 @@ document.addEventListener('DOMContentLoaded', function() {
     var syncThemeBtn = function() {
       var isDark = document.documentElement.classList.contains('dark');
       themeBtn.innerHTML = '<i class="fa ' + (isDark ? 'fa-sun-o' : 'fa-moon-o') + '"></i>';
-      themeBtn.setAttribute('title', isDark ? '切换到亮色' : '切换到暗黑');
-      themeBtn.setAttribute('aria-label', isDark ? '切换到亮色' : '切换到暗黑');
+      themeBtn.setAttribute('title', isDark ? __t('js.to_light') : __t('js.to_dark'));
+      themeBtn.setAttribute('aria-label', isDark ? __t('js.to_light') : __t('js.to_dark'));
     };
     themeBtn.addEventListener('click', function() {
       var isDark = !document.documentElement.classList.contains('dark');
@@ -244,7 +244,7 @@ document.addEventListener('DOMContentLoaded', function() {
           if (colorInput) colorInput.value = val;
           syncCPActivePreset();
         } else {
-          showToast('请输入有效 hex 颜色，如 #1f2937', 'warning');
+          showToast(__t('js.hex_invalid'), 'warning');
           this.value = colorInput ? colorInput.value : '';
         }
       });
@@ -431,11 +431,11 @@ document.addEventListener('DOMContentLoaded', function() {
           refreshWallpaper()
             .then(function() {
               wpBtn.querySelector('i').className = 'fa fa-picture-o';
-              showToast('壁纸已切换', 'success');
+              showToast(__t('js.wallpaper_switched'), 'success');
             })
             .catch(function() {
               wpBtn.querySelector('i').className = 'fa fa-picture-o';
-              showToast('壁纸加载失败，请稍后重试', 'error');
+              showToast(__t('js.wallpaper_fail'), 'error');
             });
         });
       }
@@ -467,10 +467,10 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function applySource(label) {
-      if (!wpEnabled) { showToast('壁纸功能已关闭', 'warning'); return; }
+      if (!wpEnabled) { showToast(__t('js.wallpaper_off'), 'warning'); return; }
       refreshWallpaper()
-        .then(function() { showToast('已切换到 ' + label, 'success'); })
-        .catch(function() { showToast('壁纸加载失败，请稍后重试', 'error'); });
+        .then(function() { showToast(__t('js.switched_to', label), 'success'); })
+        .catch(function() { showToast(__t('js.wallpaper_fail'), 'error'); });
     }
 
     markSrc();
@@ -508,13 +508,13 @@ document.addEventListener('DOMContentLoaded', function() {
       var file = wpUploadInput.files && wpUploadInput.files[0];
       wpUploadInput.value = '';
       if (!file) return;
-      if (!/^image\//.test(file.type)) { showToast('请选择图片文件', 'error'); return; }
+      if (!/^image\//.test(file.type)) { showToast(__t('js.pick_image'), 'error'); return; }
       wpUploadBtn.querySelector('i').className = 'fa fa-spinner fa-spin';
       compressImage(file)
         .then(function(dataURL) {
           wpUploadBtn.querySelector('i').className = 'fa fa-upload';
           if (dataURL.length > 4.5 * 1024 * 1024) {
-            showToast('图片压缩后仍过大，请换小一点的图', 'error');
+            showToast(__t('js.image_too_big'), 'error');
             return;
           }
           try {
@@ -522,15 +522,15 @@ document.addEventListener('DOMContentLoaded', function() {
             // 用户主动上传壁纸，撤销「已关闭」状态
             localStorage.removeItem('wallpaperOff');
           } catch (e) {
-            showToast('浏览器存储空间不足，无法设置背景', 'error');
+            showToast(__t('js.storage_full'), 'error');
             return;
           }
           applyWallpaper(dataURL);
-          showToast('背景已设置（仅本浏览器可见）', 'success');
+          showToast(__t('js.bg_set'), 'success');
         })
         .catch(function() {
           wpUploadBtn.querySelector('i').className = 'fa fa-upload';
-          showToast('图片处理失败', 'error');
+          showToast(__t('js.image_fail'), 'error');
         });
     });
   }
@@ -541,30 +541,30 @@ document.addEventListener('DOMContentLoaded', function() {
   if (wpUrlInput && wpUrlApply) {
     var applyUrlWallpaper = function() {
       var url = (wpUrlInput.value || '').trim();
-      if (!url) { showToast('请先粘贴图片链接', 'warning'); wpUrlInput.focus(); return; }
+      if (!url) { showToast(__t('js.paste_url'), 'warning'); wpUrlInput.focus(); return; }
       // 只接受 http(s) 或站内绝对路径，避免 javascript: 之类的伪协议
       if (!/^(https?:\/\/|\/)/i.test(url)) {
-        showToast('链接需要以 http(s):// 或 / 开头', 'error');
+        showToast(__t('js.bad_protocol'), 'error');
         return;
       }
       if (!isDirectImage(url)) {
-        showToast('链接需要是图片直链（.jpg/.png/.webp 等）', 'warning');
+        showToast(__t('js.need_direct_image'), 'warning');
         return;
       }
       wpUrlApply.disabled = true;
-      wpUrlApply.textContent = '加载中';
+      wpUrlApply.textContent = __t('js.loading');
       saveAndApply(url);
       // 图片可能加载失败（404 / 防盗链），用 Image 预检一次再给反馈
       var probe = new Image();
       probe.onload = function() {
         wpUrlApply.disabled = false;
-        wpUrlApply.textContent = '应用';
-        showToast('壁纸已设置（仅本浏览器可见）', 'success');
+        wpUrlApply.textContent = __t('js.apply');
+        showToast(__t('js.wallpaper_set'), 'success');
       };
       probe.onerror = function() {
         wpUrlApply.disabled = false;
-        wpUrlApply.textContent = '应用';
-        showToast('图片加载失败，请检查链接是否可访问', 'error');
+        wpUrlApply.textContent = __t('js.apply');
+        showToast(__t('js.image_load_fail'), 'error');
         localStorage.removeItem('wallpaper');
         clearWallpaper();
       };
@@ -595,7 +595,7 @@ document.addEventListener('DOMContentLoaded', function() {
       // 记录「用户已关闭壁纸」，阻止下次进页面时自动重新随机
       localStorage.setItem('wallpaperOff', '1');
       clearWallpaper();
-      showToast('已恢复默认背景', 'success');
+      showToast(__t('js.bg_reset'), 'success');
     });
   }
 
@@ -659,6 +659,23 @@ document.addEventListener('DOMContentLoaded', function() {
     syncGnav();
   }
 
+  // 语言切换器：宽屏悬停即开，触屏没有 hover，所以点击也要能开合
+  var langMenu = document.getElementById('langSwitcher');
+  var langToggle = document.getElementById('langToggle');
+  if (langMenu && langToggle) {
+    langToggle.addEventListener('click', function(e) {
+      e.stopPropagation();
+      var open = langMenu.classList.toggle('open');
+      langToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.addEventListener('click', function(e) {
+      if (!langMenu.contains(e.target)) {
+        langMenu.classList.remove('open');
+        langToggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
   // 移动端「更多」菜单：展开顶部 .nav-links 工具浮层
   var menuBtn = document.getElementById('menuToggle');
   var navLinks = document.querySelector('.nav-links');
@@ -718,17 +735,17 @@ document.addEventListener('DOMContentLoaded', function() {
             void likeBtn.offsetWidth;
             likeBtn.classList.add('like-animate');
             var count = data.data ? data.data.like_count : 0;
-            likeBtn.innerHTML = '已赞 <span id="like-count">' + count + '</span>';
+            likeBtn.innerHTML = __t('js.liked') + ' <span id="like-count">' + count + '</span>';
             var statEl = document.getElementById('like-count-stat');
             if (statEl) statEl.textContent = count;
             likeBtn.disabled = true;
-            showToast('点赞成功', 'success');
+            showToast(__t('js.like_ok'), 'success');
             setTimeout(function() { likeBtn.classList.remove('like-animate'); }, 500);
           } else if (data.code === 401) {
-            showToast('请先登录', 'warning');
+            showToast(__t('js.login_first'), 'warning');
           } else if (data.code === 1) {
             var count2 = data.data ? data.data.like_count : 0;
-            likeBtn.innerHTML = '已赞 <span id="like-count">' + count2 + '</span>';
+            likeBtn.innerHTML = __t('js.liked') + ' <span id="like-count">' + count2 + '</span>';
             likeBtn.disabled = true;
           }
         })
@@ -743,8 +760,8 @@ document.addEventListener('DOMContentLoaded', function() {
     lb.className='img-lightbox';
     lb.innerHTML=
       '<button class="img-lightbox-close">&times;</button>'
-      +'<button class="img-lightbox-prev" type="button" aria-label="上一张">&#8249;</button>'
-      +'<button class="img-lightbox-next" type="button" aria-label="下一张">&#8250;</button>'
+      +'<button class="img-lightbox-prev" type="button" aria-label="'+__t('js.prev_image')+'">&#8249;</button>'
+      +'<button class="img-lightbox-next" type="button" aria-label="'+__t('js.next_image')+'">&#8250;</button>'
       +'<img class="img-lightbox-img">'
       +'<div class="img-lightbox-bar"><span class="img-lightbox-cnt"></span><span class="img-lightbox-tip">点击图片缩放 · ← → 切换</span></div>';
     document.body.appendChild(lb);
@@ -872,21 +889,24 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 var _srcDesc = {
-  login: '登录', register: '注册', comment: '发表评论', guestbook: '留言',
-  article: '发布文章', like_received: '评论被点赞', comment_received: '文章被评论',
-  article_liked: '文章被点赞', checkin: '签到', read_article: '阅读文章',
-  article_shared: '分享文章', checkin_streak_3: '连签3天', checkin_streak_7: '连签7天',
-  checkin_streak_14: '连签14天', checkin_streak_30: '连签30天',
-  profile_avatar: '设置头像', profile_nickname: '设置昵称', profile_bio: '填写简介',
-  favorite_article: '收藏文章', favorite_author: '文章被收藏',
-  admin_grant: '官方赠送', visitor: '每日访问'
+  login: __t('js.sign_in'), register: __t('js.register'), comment: __t('js.publish'),
+  guestbook: __t('js.leave_message'), article: __t('js.publish_article'),
+  like_received: __t('js.comment_liked'), comment_received: __t('js.article_commented'),
+  article_liked: __t('js.article_liked'), checkin: __t('js.sign_in'),
+  read_article: __t('js.read_article'), article_shared: __t('js.share_article'),
+  checkin_streak_3: __t('js.streak_3'), checkin_streak_7: __t('js.streak_7'),
+  checkin_streak_14: __t('js.streak_14'), checkin_streak_30: __t('js.streak_30'),
+  profile_avatar: __t('js.set_avatar'), profile_nickname: __t('js.set_nickname'),
+  profile_bio: __t('js.fill_intro'), favorite_article: __t('js.fav_article'),
+  favorite_author: __t('js.article_faved'), admin_grant: __t('js.official_gift'),
+  visitor: __t('js.daily_visit')
 };
 
 function _fmtDate(d) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
-var _contribMonths = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+var _contribMonths = [1,2,3,4,5,6,7,8,9,10,11,12].map(function(n){return __t('js.month_fmt', n);});
 var _contribData = null;   // 保存最近一次数据，窗口尺寸变化时重渲染
 
 function _contribThousands(n) {
@@ -967,7 +987,7 @@ function contribRender(data) {
       Object.keys(bk).forEach(function(s) {
         parts.push((_srcDesc[s] || s) + ' ×' + bk[s]);
       });
-      cell.title = ds + ' · ' + v + ' 次' + (parts.length ? '：' + parts.join('，') : '');
+      cell.title = ds + ' · ' + v + ' ' + __t('js.times') + (parts.length ? '：' + parts.join('，') : '');
     } else if (cur < start) {
       cell.classList.add('is-empty');
     }
@@ -987,7 +1007,7 @@ function contribRender(data) {
 
   var totalEl = document.getElementById('contrib-total');
   if (totalEl) {
-    totalEl.innerHTML = '过去一年共 <b>' + _contribThousands(data.total || 0) + '</b> 次活动';
+    totalEl.innerHTML = __t('js.year_total') + '<b>' + _contribThousands(data.total || 0) + '</b>' + __t('js.year_activity');
   }
 }
 

@@ -441,11 +441,22 @@ func (h *Handler) checkServices() []serviceHealth {
 		}
 		// 连接池状态
 		stats := sqlDB.Stats()
+		// 只显示当前快照，不显示 WaitCount/WaitDuration。
+		// 那两个是「进程启动至今的累计值」，放这里会让管理员误以为现在有大量请求排队
+		// （曾出现「累计排队 52615 次」被误读成当前故障）。
+		// 池压力看「使用中 / 上限」的比例就够了。
+		poolStatus := "ok"
+		if stats.MaxOpenConnections > 0 {
+			usage := float64(stats.InUse) / float64(stats.MaxOpenConnections)
+			if usage > 0.8 {
+				poolStatus = "warn"
+			}
+		}
 		out = append(out, serviceHealth{
 			Name:   "连接池",
-			Status: "ok",
-			Detail: fmt.Sprintf("打开 %d / 空闲 %d / 使用中 %d / 等待 %d",
-				stats.OpenConnections, stats.Idle, stats.InUse, stats.WaitCount),
+			Status: poolStatus,
+			Detail: fmt.Sprintf("打开 %d / 空闲 %d / 使用中 %d / 上限 %d",
+				stats.OpenConnections, stats.Idle, stats.InUse, stats.MaxOpenConnections),
 		})
 	} else {
 		out = append(out, serviceHealth{Name: "MySQL", Status: "down", Detail: err.Error()})

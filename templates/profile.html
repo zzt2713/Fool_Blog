@@ -1,6 +1,6 @@
 {{ define "profile" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 {{ template "nav" . }}
 
 <style>
@@ -73,12 +73,12 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
 
   <header class="np-head">
     <p class="np-kicker">Account</p>
-    <h1 class="np-title">个人中心</h1>
-    <p class="np-sub">管理头像、资料与安全设置，查看等级经验和活跃记录。</p>
+    <h1 class="np-title">{{ call .T "profile.title" }}</h1>
+    <p class="np-sub">{{ call .T "profile.sub" }}</p>
     <div class="np-head-meta">
       <span><b>{{ .Me.Exp }}</b> EXP</span>
-      <span><b>{{ .Me.ConsecutiveCheckIn }}</b> 连续签到</span>
-      <span><b>{{ .Me.Level }}</b> 等级</span>
+      <span><b>{{ .Me.ConsecutiveCheckIn }}</b> {{ call .T "profile.streak" }}</span>
+      <span><b>{{ .Me.Level }}</b> {{ call .T "profile.level" }}</span>
     </div>
   </header>
 
@@ -88,9 +88,9 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
   <!-- 资料 / 头像 / 签到 / 等级 -->
   <section class="np-sec">
     <div class="np-sec-head">
-      <h2>账户资料</h2>
+      <h2>{{ call .T "profile.account" }}</h2>
       <span class="np-sec-note">
-        <a href="/user/{{ .Me.ID }}">我的主页</a> · <a href="/me/notifications">通知</a>
+        <a href="/user/{{ .Me.ID }}">{{ call .T "profile.my_home" }}</a> · <a href="/me/notifications">{{ call .T "profile.notifications" }}</a>
       </span>
     </div>
 
@@ -105,18 +105,18 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
             </div>
             <input type="file" id="avatar-input" accept="image/*" style="display:none">
             <div class="me-ava-btns">
-              <button type="button" class="np-btn np-btn-sm" onclick="document.getElementById('avatar-input').click()">上传头像</button>
-              <button type="button" class="np-btn np-btn-sm" id="random-avatar-btn">随机头像</button>
-              <button type="button" class="np-btn np-btn-sm" onclick="openFrameModal()">更换头像框</button>
+              <button type="button" class="np-btn np-btn-sm" onclick="document.getElementById('avatar-input').click()">{{ call .T "profile.upload_avatar" }}</button>
+              <button type="button" class="np-btn np-btn-sm" id="random-avatar-btn">{{ call .T "profile.random_avatar" }}</button>
+              <button type="button" class="np-btn np-btn-sm" onclick="openFrameModal()">{{ call .T "profile.change_frame" }}</button>
             </div>
 
             <div class="checkin-section">
               <div class="checkin-header">
-                <span class="checkin-streak">连续签到 <strong id="streak-count">{{ .Me.ConsecutiveCheckIn }}</strong> 天</span>
+                <span class="checkin-streak">{{ call .T "profile.streak" }} <strong id="streak-count">{{ .Me.ConsecutiveCheckIn }}</strong> {{ call .T "profile.day_unit" }}</span>
                 {{ if .CheckedInToday }}
-                <button type="button" class="checkin-btn" id="checkin-btn">已签到</button>
+                <button type="button" class="checkin-btn" id="checkin-btn">{{ call .T "profile.checked" }}</button>
                 {{ else }}
-                <button type="button" class="checkin-btn" id="checkin-btn">签到打卡</button>
+                <button type="button" class="checkin-btn" id="checkin-btn">{{ call .T "profile.check_in" }}</button>
                 {{ end }}
               </div>
               <div class="checkin-calendar" id="checkin-calendar" style="display:none">
@@ -126,7 +126,7 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
                   <button type="button" class="cal-nav" onclick="calNextMonth()">&rsaquo;</button>
                 </div>
                 <div class="cal-weekdays">
-                  <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+                  <span>{{ call .T "week.mon" }}</span><span>{{ call .T "week.tue" }}</span><span>{{ call .T "week.wed" }}</span><span>{{ call .T "week.thu" }}</span><span>{{ call .T "week.fri" }}</span><span>{{ call .T "week.sat" }}</span><span>{{ call .T "week.sun" }}</span>
                 </div>
                 <div class="cal-grid" id="cal-grid"></div>
               </div>
@@ -137,17 +137,17 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
             <div class="me-level-top">
               <span class="np-level np-level-{{ .Me.Level }}">Lv.{{ .Me.Level }}</span>
               <span class="me-level-title">{{ .LevelTitle }}</span>
-              {{ if .Me.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>
-              {{ else if .Me.IsAdmin }}<span class="np-role{{ if .Me.IsSuperAdmin }} np-role-super{{ end }}">{{ if .Me.IsSuperAdmin }}超级管理员{{ else }}网站管理员{{ end }}</span>{{ end }}
+              {{ if .Me.IsAI }}<span class="np-role np-role-ai"><b>AI</b> {{ call .T "role.ai_admin" }}</span>
+              {{ else if .Me.IsAdmin }}<span class="np-role{{ if .Me.IsSuperAdmin }} np-role-super{{ end }}">{{ if .Me.IsSuperAdmin }}{{ call .T "role.super" }}{{ else }}{{ call .T "role.admin" }}{{ end }}</span>{{ end }}
             </div>
             <div class="me-bar"><div class="me-bar-fill" style="width:{{ .ExpPercent }}%"></div></div>
             <div class="me-bar-meta">
               <span>{{ .Me.Exp }} EXP</span>
-              <span>{{ if gt .NextLevelExp 0 }}下一级 {{ .NextLevelExp }} EXP ({{ .ExpPercent }}%){{ else }}已满级{{ end }}</span>
+              <span>{{ if gt .NextLevelExp 0 }}{{ call .TF "profile.next_level_fmt" .NextLevelExp .ExpPercent }}{{ else }}{{ call .T "profile.max_level" }}{{ end }}</span>
             </div>
             {{ if .ExpLogs }}
             <div class="me-exp">
-              <p class="me-exp-title">最近经验记录</p>
+              <p class="me-exp-title">{{ call .T "profile.exp_log" }}</p>
               {{ range .ExpLogs }}
               <div class="me-exp-row">
                 <span>{{ expSourceDesc .Source }}</span>
@@ -156,7 +156,7 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
               {{ end }}
             </div>
             {{ else }}
-            <p class="np-note me-exp-empty">暂无经验记录</p>
+            <p class="np-note me-exp-empty">{{ call .T "profile.exp_empty" }}</p>
             {{ end }}
           </div>
         </div>
@@ -164,23 +164,23 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
         <div class="me-main">
         <form method="post" action="/me" class="np-form">
           <label class="np-field">
-            <span>昵称</span>
+            <span>{{ call .T "profile.nickname" }}</span>
             <input name="nickname" value="{{ .Me.Nickname }}" required>
           </label>
           <label class="np-field">
-            <span>邮箱</span>
+            <span>{{ call .T "profile.email" }}</span>
             <input type="email" name="email" value="{{ .Me.Email }}">
           </label>
           <label class="np-field">
-            <span>个人简介</span>
+            <span>{{ call .T "profile.bio" }}</span>
             <textarea name="bio" rows="3">{{ .Me.Bio }}</textarea>
           </label>
 
           <hr class="me-form-hr">
-          <p class="np-note">不修改密码请留空</p>
+          <p class="np-note">{{ call .T "profile.pwd_hint" }}</p>
 
           <label class="np-field">
-            <span>旧密码</span>
+            <span>{{ call .T "profile.old_pwd" }}</span>
             <span class="input-eye-wrap">
               <input type="password" name="old_password">
               <button type="button" class="input-eye-btn" onclick="togglePwd(this)">
@@ -189,7 +189,7 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
             </span>
           </label>
           <label class="np-field">
-            <span>新密码</span>
+            <span>{{ call .T "profile.new_pwd" }}</span>
             <span class="input-eye-wrap">
               <input type="password" name="new_password" minlength="6" placeholder="至少 6 位">
               <button type="button" class="input-eye-btn" onclick="togglePwd(this)">
@@ -199,33 +199,33 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
           </label>
 
           <div class="me-head-actions">
-            <button type="submit" class="np-btn np-btn-primary">保存</button>
+            <button type="submit" class="np-btn np-btn-primary">{{ call .T "profile.save" }}</button>
           </div>
         </form>
 
         {{/* 贡献热力图：放在保存按钮下方，与表单同列 */}}
         <div class="me-contrib-wrap">
           <div class="me-contrib-head">
-            <h2>贡献热力图</h2>
-            <span class="np-sec-note">最近一年的活跃记录</span>
+            <h2>{{ call .T "user.contrib" }}</h2>
+            <span class="np-sec-note">{{ call .T "profile.contrib_note" }}</span>
           </div>
           <div class="np-panel np-body contrib-section me-contrib" data-url="/me/contributions">
             <div class="contrib-total" id="contrib-total"></div>
             <div class="contrib-gh">
-              <div class="contrib-wd"><span style="grid-row:2">一</span><span style="grid-row:4">三</span><span style="grid-row:6">五</span></div>
+              <div class="contrib-wd"><span style="grid-row:2">{{ call .T "week.mon" }}</span><span style="grid-row:4">{{ call .T "week.wed" }}</span><span style="grid-row:6">{{ call .T "week.fri" }}</span></div>
               <div class="contrib-body">
                 <div class="contrib-months" id="contrib-months"></div>
                 <div class="contrib-grid" id="contrib-grid"></div>
               </div>
             </div>
             <div class="contrib-legend">
-              <span>少</span>
+              <span>{{ call .T "user.less" }}</span>
               <span class="contrib-cell" data-level="0"></span>
               <span class="contrib-cell" data-level="1"></span>
               <span class="contrib-cell" data-level="2"></span>
               <span class="contrib-cell" data-level="3"></span>
               <span class="contrib-cell" data-level="4"></span>
-              <span>多</span>
+              <span>{{ call .T "user.more" }}</span>
             </div>
           </div>
         </div>
@@ -239,10 +239,10 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
 
 <div class="modal-overlay frame-modal" id="frame-modal">
   <div class="modal-box">
-    <p class="modal-title info"><i class="fa fa-image"></i> 选择头像框</p>
+    <p class="modal-title info"><i class="fa fa-image"></i> {{ call .T "profile.frame_title" }}</p>
     <div class="avatar-frame-grid">
       <button type="button" class="avatar-frame-item {{ if not .Me.AvatarFrame }}active{{ end }}" onclick="setAvatarFrame('')">
-        <div class="avatar-frame-preview"><div class="avatar-frame-placeholder">无</div></div>
+        <div class="avatar-frame-preview"><div class="avatar-frame-placeholder">{{ call .T "profile.frame_none" }}</div></div>
       </button>
       {{ range .AvatarFrames }}
       <button type="button" class="avatar-frame-item {{ if eq $.Me.AvatarFrame . }}active{{ end }}" onclick="setAvatarFrame('{{ . }}')">
@@ -254,7 +254,7 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
       {{ end }}
     </div>
     <div class="modal-actions">
-      <button type="button" class="btn" onclick="closeFrameModal()">关闭</button>
+      <button type="button" class="btn" onclick="closeFrameModal()">{{ call .T "profile.close" }}</button>
     </div>
   </div>
 </div>
@@ -276,9 +276,9 @@ document.getElementById('avatar-input').addEventListener('change', async (e) => 
       const url = data.data.url + '?t=' + Date.now();
       document.getElementById('avatar-display').innerHTML = '<img src="' + url + '">';
     } else {
-      alert(data.msg || '上传失败');
+      alert(data.msg || __t('js.upload_fail'));
     }
-  } catch (err) { alert('上传失败'); }
+  } catch (err) { alert(__t('js.upload_fail')); }
 });
 function openFrameModal() {
 	document.getElementById('frame-modal').classList.add('show');
@@ -300,12 +300,12 @@ async function setAvatarFrame(frame) {
 		const r = await fetch('/me/avatar/frame', { method: 'POST', body: fd });
 		const data = await r.json();
 		if (data.code === 0) {
-			if (typeof showToast === 'function') showToast('头像框已更新', 'success');
+			if (typeof showToast === 'function') showToast(__t('js.frame_updated'), 'success');
 			location.reload();
 		} else {
-			alert(data.msg || '设置失败');
+			alert(data.msg || __t('js.set_fail'));
 		}
-	} catch (err) { alert('设置失败'); }
+	} catch (err) { alert(__t('js.set_fail')); }
 }
 
 document.getElementById('random-avatar-btn').addEventListener('click', async function () {
@@ -313,19 +313,19 @@ document.getElementById('random-avatar-btn').addEventListener('click', async fun
   if (btn.disabled) return;
   var original = btn.innerHTML;
   btn.disabled = true;
-  btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> 获取中';
+  btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> ' + __t('js.fetching');
   try {
     const r = await fetch('/me/avatar/random', { method: 'POST' });
     const data = await r.json();
     if (data.code === 0) {
       const url = data.data.url + '?t=' + Date.now();
       document.getElementById('avatar-display').innerHTML = '<img src="' + url + '">';
-      if (typeof showToast === 'function') showToast('头像已更新', 'success');
+      if (typeof showToast === 'function') showToast(__t('js.avatar_updated'), 'success');
     } else {
-      if (typeof showToast === 'function') showToast(data.msg || '获取失败', 'error');
+      if (typeof showToast === 'function') showToast(data.msg || __t('js.fetch_fail'), 'error');
     }
   } catch (err) {
-    if (typeof showToast === 'function') showToast('获取失败，请稍后重试', 'error');
+    if (typeof showToast === 'function') showToast(__t('js.fetch_fail_retry'), 'error');
   } finally {
     btn.disabled = false;
     btn.innerHTML = original;
@@ -342,7 +342,7 @@ var calMonth = now.getMonth(); // 0-indexed
 
 function calRender() {
   var title = document.getElementById('cal-title');
-  title.textContent = calYear + '年' + (calMonth + 1) + '月';
+  title.textContent = calYear + __t('js.year') + (calMonth + 1) + __t('js.month');
 
   var grid = document.getElementById('cal-grid');
   grid.innerHTML = '';
@@ -409,7 +409,7 @@ document.getElementById('checkin-btn').addEventListener('click', async function(
   if (this.disabled) return; // already checked in, just show calendar
 
   this.disabled = true;
-  this.textContent = '签到中...';
+  this.textContent = __t('js.check_in_ing');
   try {
     const r = await fetch('/me/checkin', { method: 'POST' });
     const data = await r.json();
@@ -419,20 +419,20 @@ document.getElementById('checkin-btn').addEventListener('click', async function(
       if (data.data && data.data.consecutive > 0) {
         document.getElementById('streak-count').textContent = data.data.consecutive;
       }
-      this.textContent = '已签到';
+      this.textContent = __t('js.checked');
       this.disabled = true;
       // Refresh current month calendar
       calLoadMonth(calYear, calMonth);
     } else {
-      this.textContent = '签到打卡';
+      this.textContent = __t('js.check_in_ok');
       this.disabled = false;
       if (typeof showToast === 'function') showToast(data.msg, 'warning');
       else alert(data.msg);
     }
   } catch (err) {
-    this.textContent = '签到打卡';
+    this.textContent = __t('js.check_in_ok');
     this.disabled = false;
-    alert('签到失败，请重试');
+    alert(__t('js.check_in_fail'));
   }
 });
 </script>

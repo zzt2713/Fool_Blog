@@ -16,8 +16,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"fool_blog_go/internal/ai"
+	"fool_blog_go/internal/i18n"
 	"fool_blog_go/internal/middleware"
 	"fool_blog_go/internal/model"
 	"fool_blog_go/internal/service"
@@ -77,6 +79,25 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 			page = 1
 		}
 		const pageSize = 10
+
+		// 首页的列表类数据（置顶/精选/AI/主列表/标签/公告/作者卡）与登录态无关，
+		// 按页码缓存 30 秒。原来每次访问要跑 8~10 条 SQL，是全站最慢的页面。
+		// 依赖实时状态的部分（订阅状态、访客环比）不进缓存，每次单独算。
+		if cached, ok := h.indexCache.Get(); ok {
+			if m, ok := cached.(map[int]gin.H); ok {
+				if hit, ok := m[page]; ok {
+					// 必须浅拷贝再写：缓存里存的是共享 map，
+					// 两个请求同时命中时若直接往里写 CurrentUser，会互相覆盖 → 串号。
+					data := make(gin.H, len(hit)+6)
+					for k, v := range hit {
+						data[k] = v
+					}
+					h.applyLiveIndexData(c, data)
+					c.HTML(http.StatusOK, tpl, data)
+					return
+				}
+			}
+		}
 
 		var topArticles []model.Article
 		qTop := h.DB.Preload("Author").Preload("Tags").
@@ -169,20 +190,96 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 		data["AboutArticle"] = aboutArticle
 		data["AuthorUser"] = authorUser
 		data["FavCounts"] = h.favoriteCounts(topArticles, articles)
-		// 首页订阅卡片的已订阅状态（与文章详情页同一判定）
-		var subscribed bool
-		if u := middleware.CurrentUser(c); u != nil {
-			var subCount int64
-			h.DB.Model(&model.Subscription{}).Where("user_id = ?", u.ID).Count(&subCount)
-			subscribed = subCount > 0
+
+		// 写缓存前必须清掉登录态字段：viewData 会塞进 CurrentUser / UnreadNotifications，
+		// 直接缓存会把 A 用户的头像、昵称、未读数发给 B 用户（串号）。
+		// 这里复制一份再剔除，原始 data 保留给本次渲染。
+		cacheable := make(gin.H, len(data))
+		for k, v := range data {
+			switch k {
+			case "CurrentUser", "UnreadNotifications", "Subscribed",
+				"VisitorDelta", "VisitorDeltaAbs", "HasVisitorDelta",
+				// 访客数与 nonce 都是每请求独立/实时的：
+				// 缓存 VisitNonce 会让多个访客共用同一个一次性 nonce，
+				// 第二个人的信标会被判重放而丢弃，访客统计直接失效。
+				"VisitNonce", "TodayVisitors", "TotalVisitors", "SiteSeconds",
+				// 语言必须按请求重新注入：T/TF 是绑定到具体语言的闭包，
+				// 缓存会把第一个访客的语言固化 30 秒，导致别人切了语言也看不到变化。
+				"Lang", "LangName", "Langs", "T", "TF":
+				continue
+			}
+			cacheable[k] = v
 		}
-		data["Subscribed"] = subscribed
-		// 今日访客环比昨日：只用于首页统计条的涨跌箭头
-		vd, hasVD := h.visitorDelta(c)
-		data["VisitorDelta"] = vd
-		data["VisitorDeltaAbs"] = int(math.Abs(float64(vd)))
-		data["HasVisitorDelta"] = hasVD
+		m := make(map[int]gin.H)
+		if v, ok := h.indexCache.Get(); ok {
+			if old, ok := v.(map[int]gin.H); ok {
+				m = old
+			}
+		}
+		if len(m) < 20 {
+			m[page] = cacheable
+		}
+		h.indexCache.Set(m, 30*time.Second)
+
+		h.applyLiveIndexData(c, data)
 		c.HTML(http.StatusOK, tpl, data)
+	}
+}
+
+// applyLiveIndexData 补齐依赖登录态 / 实时状态的首页字段。
+// 这些不能进缓存：订阅状态是每个用户不同的，访客环比每分钟在变。
+func (h *Handler) applyLiveIndexData(c *gin.Context, data gin.H) {
+	// 语言同理：缓存里剔除了 Lang/T/TF，命中缓存时必须按本次请求重新算，
+	// 否则页面会一直沿用缓存建立时那个访客的语言。
+	langCode := middleware.CurrentLang(c)
+	tr := i18n.Translator(langCode)
+	data["Lang"] = langCode
+	data["LangName"] = i18n.DisplayName(langCode)
+	data["T"] = tr
+	data["TF"] = i18n.TranslatorF(tr)
+	data["Langs"] = langOptions()
+	// 前端 JS 用的翻译表：只导出 js.* 前缀的词条。
+	// 必须是 template.JS，否则 html/template 会把 JSON 当字符串加引号转义。
+	data["I18NJS"] = template.JS(i18n.JSJSON(langCode))
+
+	// CurrentUser 必须先补回来：缓存里刻意剔除了它（否则会串号），
+	// 但模板要靠它渲染导航头像、登录按钮、评论框。漏了这行会导致
+	// 「登录后刷新一下就变回未登录」——缓存命中时页面上没有用户信息。
+	cu := middleware.CurrentUser(c)
+	data["CurrentUser"] = cu
+	if cu != nil {
+		data["UnreadNotifications"] = service.CountUnread(h.DB, cu.ID)
+	} else {
+		delete(data, "UnreadNotifications")
+	}
+
+	var subscribed bool
+	if cu != nil {
+		var subCount int64
+		h.DB.Model(&model.Subscription{}).Where("user_id = ?", cu.ID).Count(&subCount)
+		subscribed = subCount > 0
+	}
+	data["Subscribed"] = subscribed
+	vd, hasVD := h.visitorDelta(c)
+	data["VisitorDelta"] = vd
+	data["VisitorDeltaAbs"] = int(math.Abs(float64(vd)))
+	data["HasVisitorDelta"] = hasVD
+
+	// 缓存里剔除了这些实时字段，这里按本次请求重新补上。
+	// VisitNonce 必须是本次请求专属的，复用会导致访客信标被判重放。
+	vs := middleware.GetVisitorStats(c)
+	data["TodayVisitors"] = vs.TodayCount
+	data["TotalVisitors"] = vs.TotalCount
+	data["VisitNonce"] = middleware.VisitNonce(c)
+	// 建站秒数每请求都变，不能缓存
+	if site, ok := data["Site"].(model.SiteSetting); ok && site.SiteCreatedAt != nil {
+		sec := int(time.Since(*site.SiteCreatedAt).Seconds())
+		if sec < 0 {
+			sec = 0
+		}
+		data["SiteSeconds"] = sec
+	} else {
+		data["SiteSeconds"] = 0
 	}
 }
 
@@ -373,33 +470,78 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 
 			var relatedArticles []model.Article
 			if len(article.Tags) > 0 {
-				var tagIDs []uint
-				for _, t := range article.Tags {
-					tagIDs = append(tagIDs, t.ID)
+				// 相关文章按文章 ID 缓存 10 分钟：同一篇文章的推荐结果很少变，
+				// 但每次访问都要跑 JOIN + DISTINCT + 排序，是全站最贵的查询之一。
+				// 新文章发布后最多 10 分钟才可能出现在别人的相关推荐里，可接受。
+				if v, ok := h.relatedCache.Get(); ok {
+					if m, ok := v.(map[uint][]model.Article); ok {
+						relatedArticles = m[article.ID]
+					}
 				}
-				samePool(h.DB.Distinct("articles.*").Preload("Tags").
-					Joins("JOIN article_tags at ON at.article_id = articles.id").
-					Where("at.tag_id IN ? AND articles.id != ? AND articles.status = ?",
-						tagIDs, article.ID, model.ArticleStatusPublished)).
-					Order("articles.created_at DESC").
-					Limit(6).Find(&relatedArticles)
+				if relatedArticles == nil {
+					var tagIDs []uint
+					for _, t := range article.Tags {
+						tagIDs = append(tagIDs, t.ID)
+					}
+					// 分两步查：先只取 ID，再按 ID 查详情。
+					// 原来一条 SELECT DISTINCT articles.* + JOIN + ORDER BY：
+					// DISTINCT 让 MySQL 建临时表再文件排序，压测时单条要 9~10 秒。
+					var relatedIDs []uint
+					samePool(h.DB.Model(&model.Article{}).
+						Joins("JOIN article_tags at ON at.article_id = articles.id").
+						Where("at.tag_id IN ? AND articles.id != ? AND articles.status = ?",
+							tagIDs, article.ID, model.ArticleStatusPublished)).
+						Group("articles.id").
+						Order("MAX(articles.created_at) DESC").
+						Limit(6).Pluck("articles.id", &relatedIDs)
+					if len(relatedIDs) > 0 {
+						h.DB.Preload("Tags").Where("id IN ?", relatedIDs).
+							Order("created_at DESC").Find(&relatedArticles)
+					}
+					// 写回缓存
+					m := make(map[uint][]model.Article)
+					if v, ok := h.relatedCache.Get(); ok {
+						if old, ok := v.(map[uint][]model.Article); ok {
+							m = old
+						}
+					}
+					m[article.ID] = relatedArticles
+					h.relatedCache.Set(m, 10*time.Minute)
+				}
 			}
 
 			// 上一篇/下一篇：与前台列表同口径（display_time 倒序），取相邻两篇
+			// 上一篇/下一篇：合并成一次查询。
+			// 原来是两条独立 SELECT（各 LIMIT 1），改成 UNION ALL 一次拿回两条，
+			// 少一次数据库往返。AI/非 AI 的池子过滤仍然生效。
 			var prevArticle, nextArticle *model.Article
-			var pa model.Article
-			if samePool(h.DB.Where("status = ? AND (display_time, id) < (?, ?)",
-				model.ArticleStatusPublished, article.DisplayTime, article.ID)).
-				Order("display_time DESC, id DESC").Limit(1).
-				First(&pa).Error == nil {
-				prevArticle = &pa
+			type pnRow struct {
+				model.Article
+				Dir int
 			}
-			var na model.Article
-			if samePool(h.DB.Where("status = ? AND (display_time, id) > (?, ?)",
-				model.ArticleStatusPublished, article.DisplayTime, article.ID)).
-				Order("display_time ASC, id ASC").Limit(1).
-				First(&na).Error == nil {
-				nextArticle = &na
+			var pnRows []pnRow
+			poolCond := "is_ai = ?"
+			isAI := 0
+			if article.IsAI {
+				isAI = 1
+			}
+			h.DB.Raw(`
+				(SELECT articles.*, 0 AS dir FROM articles
+				 WHERE status = ? AND `+poolCond+` AND (display_time, id) < (?, ?)
+				 ORDER BY display_time DESC, id DESC LIMIT 1)
+				UNION ALL
+				(SELECT articles.*, 1 AS dir FROM articles
+				 WHERE status = ? AND `+poolCond+` AND (display_time, id) > (?, ?)
+				 ORDER BY display_time ASC, id ASC LIMIT 1)`,
+				model.ArticleStatusPublished, isAI, article.DisplayTime, article.ID,
+				model.ArticleStatusPublished, isAI, article.DisplayTime, article.ID,
+			).Scan(&pnRows)
+			for i := range pnRows {
+				if pnRows[i].Dir == 0 {
+					prevArticle = &pnRows[i].Article
+				} else {
+					nextArticle = &pnRows[i].Article
+				}
 			}
 
 			// AI 发布的文章要在正文里明确标注，读者需知道内容由 AI 生成
@@ -736,7 +878,7 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 				UpdatedAt: time.Now(),
 			}
 			h.DB.Create(msg)
-			go service.GrantExp(h.DB, u.ID, 1, "guestbook")
+			go service.GrantExp(h.DB, u.ID, service.ExpGuestbook, "guestbook")
 			c.Redirect(http.StatusFound, "/guestbook"+"?posted=1")
 			return
 		}
@@ -821,12 +963,25 @@ func (h *Handler) LikeArticle() gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "你已经点过赞了", "data": gin.H{"like_count": int(realCount), "liked": true}})
 			return
 		}
-		h.DB.Create(&model.ArticleLike{ArticleID: a.ID, UserID: u.ID})
+		// OnConflict DoNothing：并发点赞时唯一索引会拦住重复插入，
+		// 用 RowsAffected 判断是否真的新增了一条，没新增就不发经验。
+		createRes := h.DB.Clauses(clause.OnConflict{DoNothing: true}).
+			Create(&model.ArticleLike{ArticleID: a.ID, UserID: u.ID})
 		var realCount int64
 		h.DB.Model(&model.ArticleLike{}).Where("article_id = ?", a.ID).Count(&realCount)
 		h.DB.Model(&a).UpdateColumn("like_count", int(realCount))
-		if a.AuthorID > 0 && a.AuthorID != u.ID {
-			go service.GrantExp(h.DB, a.AuthorID, 3, "article_liked")
+		if createRes.Error == nil && createRes.RowsAffected > 0 &&
+			a.AuthorID > 0 && a.AuthorID != u.ID {
+			// 每日前 N 次点赞才给作者经验，防止连点刷经验。
+			// 计数直接数「今天发出去的 article_liked 经验」，不另外插占位日志——
+			// 经验日志列表会展示每条记录，伪造 Amount=0 的行会让用户看到「+0 EXP」。
+			var todayLikes int64
+			h.DB.Model(&model.ExpLog{}).
+				Where("user_id = ? AND source = ? AND DATE(created_at) = ?", a.AuthorID, "article_liked", time.Now().Format("2006-01-02")).
+				Count(&todayLikes)
+			if todayLikes < service.DailyLikeGivenLimit {
+				go service.GrantExp(h.DB, a.AuthorID, service.ExpLikeGiven, "article_liked", a.ID)
+			}
 			go service.Notify(h.DB, a.AuthorID, u.ID, model.NotifyArticleLiked, a.ID, 0)
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"like_count": int(realCount), "liked": true}})
@@ -900,9 +1055,26 @@ func (h *Handler) PostComment() gin.HandlerFunc {
 		}
 		h.DB.Create(cm)
 		h.DB.Model(&a).UpdateColumn("comment_count", a.CommentCount+1)
-		go service.GrantExp(h.DB, u.ID, 2, "comment")
+		// 每日评论经验上限：原来无限制，可以刷「发表→删除→再发」循环刷经验
+		var todayComment int64
+		h.DB.Model(&model.ExpLog{}).
+			Where("user_id = ? AND source = ? AND DATE(created_at) = ?", u.ID, "comment", time.Now().Format("2006-01-02")).
+			Count(&todayComment)
+		if todayComment < service.DailyCommentLimit {
+			go service.GrantExp(h.DB, u.ID, service.ExpComment, "comment")
+		}
 		if a.AuthorID > 0 && a.AuthorID != u.ID {
-			go service.GrantExp(h.DB, a.AuthorID, 5, "comment_received")
+			go service.GrantExp(h.DB, a.AuthorID, service.ExpCommentGot, "comment_received")
+		}
+		// 作者回复评论：+3，每日上限 5 条。目的是鼓励作者回评、带动评论区氛围。
+		if parentID > 0 && a.AuthorID == u.ID {
+			var todayReply int64
+			h.DB.Model(&model.ExpLog{}).
+				Where("user_id = ? AND source = ? AND DATE(created_at) = ?", u.ID, "author_reply", time.Now().Format("2006-01-02")).
+				Count(&todayReply)
+			if todayReply < service.DailyAuthorReplyLimit {
+				go service.GrantExp(h.DB, u.ID, service.ExpAuthorReply, "author_reply", a.ID)
+			}
 		}
 		if parentID > 0 {
 			var parent model.Comment
@@ -947,11 +1119,22 @@ func (h *Handler) LikeComment() gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"like_count": int(realCount), "liked": false}})
 			return
 		}
-		h.DB.Create(&model.CommentLike{CommentID: cm.ID, UserID: u.ID})
+		// OnConflict 防并发重复；只有真新增才算经验
+		clRes := h.DB.Clauses(clause.OnConflict{DoNothing: true}).
+			Create(&model.CommentLike{CommentID: cm.ID, UserID: u.ID})
 		var realCount int64
 		h.DB.Model(&model.CommentLike{}).Where("comment_id = ?", commentID).Count(&realCount)
 		h.DB.Model(&cm).UpdateColumn("like_count", int(realCount))
-		go service.GrantExp(h.DB, cm.UserID, 3, "like_received")
+		if clRes.Error == nil && clRes.RowsAffected > 0 && cm.UserID != u.ID {
+			// 评论被点赞：+3，每日上限 5 次
+			var todayLiked int64
+			h.DB.Model(&model.ExpLog{}).
+				Where("user_id = ? AND source = ? AND DATE(created_at) = ?", cm.UserID, "comment_liked", time.Now().Format("2006-01-02")).
+				Count(&todayLiked)
+			if todayLiked < service.DailyCommentLikedLimit {
+				go service.GrantExp(h.DB, cm.UserID, service.ExpCommentLiked, "comment_liked", cm.ArticleID)
+			}
+		}
 		go service.Notify(h.DB, cm.UserID, u.ID, model.NotifyCommentLiked, cm.ArticleID, cm.ID)
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"like_count": int(realCount), "liked": true}})
 	}
@@ -994,6 +1177,21 @@ func (h *Handler) ReportComment() gin.HandlerFunc {
 }
 
 // viewData 注入公共模板上下文（站点配置、当前用户、壁纸 URL 等）
+// langOpt 是语言切换器下拉里的一项。必须用具名类型：模板通过 .Code/.Name
+// 取字段，匿名 struct 在跨调用赋值时类型不一致会导致取值为空。
+type langOpt struct {
+	Code string
+	Name string
+}
+
+func langOptions() []langOpt {
+	opts := make([]langOpt, 0, len(i18n.Supported()))
+	for _, code := range i18n.Supported() {
+		opts = append(opts, langOpt{Code: code, Name: i18n.DisplayName(code)})
+	}
+	return opts
+}
+
 func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 	site := h.loadSite()
 	if data == nil {
@@ -1002,6 +1200,18 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 	data["Site"] = site
 	data["RequestURI"] = c.Request.RequestURI
 	data["SiteHost"] = h.siteHost()
+	// 语言：模板里用 {{ .T "nav.home" }} 取文案，带参数用 {{ .TF "pg.n_of" .Page }}
+	langCode := middleware.CurrentLang(c)
+	tr := i18n.Translator(langCode)
+	data["Lang"] = langCode
+	data["LangName"] = i18n.DisplayName(langCode)
+	// 切换器下拉选项：用各语言自己的名字，任何界面语言下都认得出来
+	data["Langs"] = langOptions()
+	data["T"] = tr
+	data["TF"] = i18n.TranslatorF(tr)
+	// 前端 JS 文案表：必须是 template.JS，否则 html/template 会把 JSON
+	// 当成普通字符串加引号转义，前端拿到的是字符串而非对象。
+	data["I18NJS"] = template.JS(i18n.JSJSON(langCode))
 	cu := middleware.CurrentUser(c)
 	data["CurrentUser"] = cu
 	if cu != nil {
@@ -1010,6 +1220,8 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 	data["Wallpaper"] = h.resolveWallpaper(site)
 	// 壁纸源的子分类列表，供导航弹层渲染「uapis 具体类型」
 	data["WallpaperCategories"] = uapisCategories
+	// 热门文章 ID 集合，模板里用 {{ if $.HotIDs .ID }} 判断是否挂热门徽标
+	data["HotIDs"] = h.hotArticleIDs()
 	// 隐私政策和用户协议文章 slug
 	if site.PrivacyArticleID != nil {
 		var article model.Article
@@ -1105,19 +1317,28 @@ func (h *Handler) FavoriteArticle() gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已取消收藏", "data": gin.H{"favorited": false}})
 			return
 		}
-		// 收藏
-		h.DB.Create(&model.Favorite{ArticleID: a.ID, UserID: u.ID})
-		// 收藏者 EXP（每日上限 5 次）
-		today := time.Now().Format("2006-01-02")
-		var daily int64
-		h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ? AND DATE(created_at) = ?",
-			u.ID, "favorite_article", today).Count(&daily)
-		if daily < 5 {
-			service.GrantExp(h.DB, u.ID, 2, "favorite_article", a.ID)
-		}
-		// 作者 EXP（无上限）
-		if a.AuthorID > 0 && a.AuthorID != u.ID {
-			service.GrantExp(h.DB, a.AuthorID, 3, "favorite_author", a.ID)
+		// 收藏：OnConflict 防并发重复插入；只有真的新增才算数
+		createRes := h.DB.Clauses(clause.OnConflict{DoNothing: true}).
+			Create(&model.Favorite{ArticleID: a.ID, UserID: u.ID})
+		if createRes.Error == nil && createRes.RowsAffected > 0 {
+			// 收藏者 EXP（每日上限 3 次）
+			today := time.Now().Format("2006-01-02")
+			var daily int64
+			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ? AND DATE(created_at) = ?",
+				u.ID, "favorite_article", today).Count(&daily)
+			if daily < service.DailyFavoriteLimit {
+				service.GrantExp(h.DB, u.ID, service.ExpFavorited, "favorite_article", a.ID)
+			}
+			// 作者 EXP：被收藏 +8，每日最多计 3 次，且同一用户对同一文章只算一次。
+			// 「取消再收藏」不能重复领，靠 ExpLog 里「收藏者+文章」去重。
+			if a.AuthorID > 0 && a.AuthorID != u.ID {
+				todayStart := time.Now().Truncate(24 * time.Hour)
+				authorDaily := h.countExpLogSince(a.AuthorID, "favorite_author", todayStart)
+				alreadyCredited := h.hasExpLogSince("favorite_author", a.ID, time.Now().AddDate(0, 0, -365))
+				if authorDaily < service.DailyFavoriteReceivedLimit && !alreadyCredited {
+					service.GrantExp(h.DB, a.AuthorID, service.ExpFavoriteReceived, "favorite_author", a.ID)
+				}
+			}
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "收藏成功 +2 EXP", "data": gin.H{"favorited": true}})
 	}

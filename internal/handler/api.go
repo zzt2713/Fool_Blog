@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm/clause"
 
 	"fool_blog_go/internal/middleware"
 	"fool_blog_go/internal/model"
@@ -33,7 +34,7 @@ func (h *Handler) APILogin() gin.HandlerFunc {
 		}
 		now := time.Now()
 		if u.LastLoginAt == nil || u.LastLoginAt.Format("2006-01-02") != now.Format("2006-01-02") {
-			go service.GrantExp(h.DB, u.ID, 1, "login")
+			go service.GrantExp(h.DB, u.ID, service.ExpLogin, "login")
 			h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("last_login_at", now)
 		}
 		s := sessions.Default(c)
@@ -83,7 +84,7 @@ func (h *Handler) APIRegister() gin.HandlerFunc {
 		s := sessions.Default(c)
 		s.Set(middleware.SessionUserID, u.ID)
 		_ = s.Save()
-		go service.GrantExp(h.DB, u.ID, 5, "register")
+		go service.GrantExp(h.DB, u.ID, service.ExpRegister, "register")
 
 		c.JSON(200, gin.H{"code": 0, "msg": "注册成功", "data": gin.H{
 			"user": gin.H{"id": u.ID, "username": u.Username, "nickname": u.Nickname},
@@ -256,13 +257,26 @@ func (h *Handler) APIArticleLike() gin.HandlerFunc {
 			c.JSON(200, gin.H{"code": 0, "msg": "ok", "data": gin.H{"like_count": int(realCount), "liked": false}})
 			return
 		}
-		// 未点赞 → 点赞
-		h.DB.Create(&model.ArticleLike{ArticleID: a.ID, UserID: u.ID})
+		// 未点赞 → 点赞。
+		// Create 失败说明并发下另一请求已经插入过（唯一索引 idx_article_user 冲突），
+		// 此时不能再发经验，否则连点可以给作者刷取大量 EXP。
+		createRes := h.DB.Clauses(clause.OnConflict{DoNothing: true}).
+			Create(&model.ArticleLike{ArticleID: a.ID, UserID: u.ID})
 		var realCount int64
 		h.DB.Model(&model.ArticleLike{}).Where("article_id = ?", a.ID).Count(&realCount)
 		h.DB.Model(&a).UpdateColumn("like_count", int(realCount))
-		if a.AuthorID > 0 && a.AuthorID != u.ID {
-			go service.GrantExp(h.DB, a.AuthorID, 3, "article_liked")
+		// 只有真正插入了新记录才发经验/通知
+		if createRes.Error == nil && createRes.RowsAffected > 0 &&
+			a.AuthorID > 0 && a.AuthorID != u.ID {
+			// 每日前 N 次点赞才给作者经验。计数直接数今天已发的 article_liked，
+			// 不插 Amount=0 的占位日志（会在经验列表里显示成「+0 EXP」）。
+			var todayLikes int64
+			h.DB.Model(&model.ExpLog{}).
+				Where("user_id = ? AND source = ? AND DATE(created_at) = ?", a.AuthorID, "article_liked", time.Now().Format("2006-01-02")).
+				Count(&todayLikes)
+			if todayLikes < service.DailyLikeGivenLimit {
+				go service.GrantExp(h.DB, a.AuthorID, service.ExpLikeGiven, "article_liked", a.ID)
+			}
 			go service.Notify(h.DB, a.AuthorID, u.ID, model.NotifyArticleLiked, a.ID, 0)
 		}
 		c.JSON(200, gin.H{"code": 0, "msg": "ok", "data": gin.H{"like_count": int(realCount), "liked": true}})
@@ -382,7 +396,7 @@ func (h *Handler) APIGuestbook() gin.HandlerFunc {
 				IP: c.ClientIP(), Status: model.MessageStatusNormal, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 			}
 			h.DB.Create(msg)
-			go service.GrantExp(h.DB, u.ID, 1, "guestbook")
+			go service.GrantExp(h.DB, u.ID, service.ExpGuestbook, "guestbook")
 			c.JSON(200, gin.H{"code": 0, "msg": "留言成功"})
 			return
 		}
@@ -458,7 +472,8 @@ func (h *Handler) APICheckIn() gin.HandlerFunc {
 			return
 		}
 		now := time.Now()
-		if u.LastCheckInAt != nil && u.LastCheckInAt.Format("2006-01-02") == now.Format("2006-01-02") {
+		today := now.Format("2006-01-02")
+		if u.LastCheckInAt != nil && u.LastCheckInAt.Format("2006-01-02") == today {
 			c.JSON(200, gin.H{"code": 1, "msg": "今天已签到"})
 			return
 		}
@@ -467,16 +482,25 @@ func (h *Handler) APICheckIn() gin.HandlerFunc {
 		if u.LastCheckInAt != nil && isNextDay(*u.LastCheckInAt, now) {
 			consecutive = u.ConsecutiveCheckIn + 1
 		}
-		h.DB.Model(u).Updates(map[string]any{
-			"last_check_in_at":    now,
-			"consecutive_check_in": consecutive,
-		})
-		// 基础经验：连续天数，上限7
-		expAmount := consecutive
-		if expAmount > 7 {
-			expAmount = 7
+		// 用带条件的 UPDATE 抢占签到权：只有「上次签到不是今天」的请求才会改到行。
+		// 原来先 SELECT 判断再 UPDATE，两个并发请求会同时通过判断、各发一次经验。
+		res := h.DB.Model(&model.User{}).
+			Where("id = ? AND (last_check_in_at IS NULL OR DATE(last_check_in_at) < ?)", u.ID, today).
+			Updates(map[string]any{
+				"last_check_in_at":     now,
+				"consecutive_check_in": consecutive,
+			})
+		if res.Error != nil || res.RowsAffected == 0 {
+			c.JSON(200, gin.H{"code": 1, "msg": "今天已签到"})
+			return
+		}
+		// 基础经验：连续天数 × 2 + 基数，封顶 ExpCheckinMax
+		expAmount := consecutive*2 + service.ExpCheckinBase
+		if expAmount > service.ExpCheckinMax {
+			expAmount = service.ExpCheckinMax
 		}
 		service.GrantExp(h.DB, u.ID, expAmount, "checkin")
+		service.CheckStreakAchievement(h.DB, u.ID, consecutive)
 		// 首次里程碑额外奖励
 		milestones := map[int]int{3: 3, 7: 7, 14: 14, 30: 30}
 		if bonus, ok := milestones[consecutive]; ok {
@@ -757,14 +781,14 @@ func (h *Handler) APIUserUpdate() gin.HandlerFunc {
 			var cnt int64
 			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ?", u.ID, "profile_nickname").Count(&cnt)
 			if cnt == 0 {
-				service.GrantExp(h.DB, u.ID, 3, "profile_nickname")
+				service.GrantExp(h.DB, u.ID, service.ExpProfileEdit, "profile_nickname")
 			}
 		}
 		if strings.TrimSpace(req.Bio) != "" && u.Bio == "" {
 			var cnt int64
 			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ?", u.ID, "profile_bio").Count(&cnt)
 			if cnt == 0 {
-				service.GrantExp(h.DB, u.ID, 3, "profile_bio")
+				service.GrantExp(h.DB, u.ID, service.ExpProfileEdit, "profile_bio")
 			}
 		}
 

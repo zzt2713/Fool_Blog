@@ -3,7 +3,7 @@
 {{ template "admin_shell_open" . }}
 
 <div class="toolbar">
-  <span style="color:var(--text-secondary);font-size:14px">等级称号配置（共 6 级）</span>
+  <span style="color:var(--text-secondary);font-size:14px">等级称号配置（共 {{ len .Levels }} 级）</span>
 </div>
 
 <form method="post">

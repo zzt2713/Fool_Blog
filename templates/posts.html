@@ -1,17 +1,17 @@
 {{ define "posts" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 {{ template "nav" . }}
 
 <div class="np posts-page">
   <header class="posts-head">
     <p class="posts-kicker">{{ if .IsAI }}AI Zone{{ else }}All Posts{{ end }}</p>
     <h1 class="posts-title">{{ .Title }}{{ if .TagName }} · {{ .TagName }}{{ end }}</h1>
-    <p class="posts-sub">共 <b>{{ .Total }}</b> 篇文章{{ if .TagName }}，已按标签筛选{{ end }}</p>
+    <p class="posts-sub">{{ call .TF "posts.sub" .Total }}{{ if .TagName }}{{ call .T "posts.filtered" }}{{ end }}</p>
 
     {{ if .Tags }}
     <div class="posts-tags">
-      <a class="posts-tag{{ if not .FilterTag }} on{{ end }}" href="{{ .BasePath }}">全部</a>
+      <a class="posts-tag{{ if not .FilterTag }} on{{ end }}" href="{{ .BasePath }}">{{ call .T "posts.all" }}</a>
       {{ range .Tags }}
       <a class="posts-tag{{ if eq $.FilterTag (printf "%d" .ID) }} on{{ end }}" href="{{ $.BasePath }}?tag={{ .ID }}">{{ .Name }}</a>
       {{ end }}
@@ -30,8 +30,9 @@
       {{ end }}
       <div class="pcard-bd">
         <div class="pcard-badges">
-          {{ if eq .IsTop 1 }}<span class="pbdg top"><i class="fa fa-thumb-tack"></i> 置顶</span>{{ end }}
-          {{ if .IsRecommended }}<span class="pbdg rec">推荐</span>{{ end }}
+          {{ if eq .IsTop 1 }}<span class="pbdg top"><i class="fa fa-thumb-tack"></i> {{ call $.T "badge.top" }}</span>{{ end }}
+          {{ if .IsRecommended }}<span class="pbdg rec">{{ call $.T "badge.rec" }}</span>{{ end }}
+          {{ if index $.HotIDs .ID }}<span class="pbdg hot">{{ call $.T "badge.hot" }}</span>{{ end }}
           {{ if isNew .PublishedAt }}<span class="pbdg new">NEW</span>{{ end }}
         </div>
         <h2>{{ .Title }}</h2>
@@ -49,18 +50,18 @@
   </div>
 
   {{ if or .HasPrev .HasNext }}
-  <nav class="posts-pager" aria-label="分页">
+  <nav class="posts-pager" aria-label="{{ call .T "pg.n_of" }}">
     {{ $qs := "" }}{{ if .FilterTag }}{{ $qs = printf "&tag=%s" .FilterTag }}{{ end }}
-    {{ if .HasPrev }}<a href="{{ .BasePath }}?page={{ sub .Page 1 }}{{ $qs }}"><i class="fa fa-angle-left"></i> 上一页</a>{{ end }}
-    <span>第 {{ .Page }} 页</span>
-    {{ if .HasNext }}<a href="{{ .BasePath }}?page={{ add .Page 1 }}{{ $qs }}">下一页 <i class="fa fa-angle-right"></i></a>{{ end }}
+    {{ if .HasPrev }}<a href="{{ .BasePath }}?page={{ sub .Page 1 }}{{ $qs }}"><i class="fa fa-angle-left"></i> {{ call .T "pg.prev" }}</a>{{ end }}
+    <span>{{ call .TF "pg.n_of" .Page }}</span>
+    {{ if .HasNext }}<a href="{{ .BasePath }}?page={{ add .Page 1 }}{{ $qs }}">{{ call .T "pg.next" }} <i class="fa fa-angle-right"></i></a>{{ end }}
   </nav>
   {{ end }}
 
   {{ else }}
   <div class="posts-empty">
     <i class="fa fa-file-text-o"></i>
-    {{ if .IsAI }}<p>AI 专区暂无内容</p>{{ else }}<p>还没有文章</p>{{ end }}
+    {{ if .IsAI }}<p>{{ call .T "posts.ai_empty" }}</p>{{ else }}<p>{{ call .T "posts.empty" }}</p>{{ end }}
   </div>
   {{ end }}
 </div>
@@ -122,6 +123,7 @@
 }
 .pbdg.top{background:rgba(239,68,68,.92);color:#fff}
 .pbdg.rec{background:rgba(237,159,3,.92);color:#fff}
+.pbdg.hot{background:rgba(249,115,22,.1);color:#f97316}
 .pbdg.new{background:rgba(34,197,94,.92);color:#fff}
 /* 卡片内所有文字强制白色，避免继承全局 a 链接色 */
 .pcard,

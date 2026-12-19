@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"fool_blog_go/internal/email"
+	"fool_blog_go/internal/i18n"
 	"fool_blog_go/internal/middleware"
 	"fool_blog_go/internal/model"
 	"fool_blog_go/internal/service"
@@ -544,11 +545,7 @@ func (h *Handler) AdminNotifyUser() gin.HandlerFunc {
 		if slugOrID == "" {
 			slugOrID = strconv.Itoa(int(article.ID))
 		}
-		host := c.Request.Host
-		if fwd := c.GetHeader("X-Forwarded-Host"); fwd != "" {
-			host = fwd
-		}
-		link := fmt.Sprintf("http://%s/article/%s", host, slugOrID)
+		link := h.siteHost() + "/article/" + slugOrID
 		if err := email.SendArticleNotify(user.Email, site.SiteName, article.Title, article.Summary, link); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "发送失败: " + err.Error()})
 			return
@@ -737,6 +734,15 @@ func (h *Handler) adminView(c *gin.Context, data gin.H) gin.H {
 	data["CurrentUser"] = middleware.CurrentUser(c)
 	// 后台列表页需要它做「操作后回到原筛选位置」的返回地址
 	data["RequestURI"] = c.Request.RequestURI
+	// 后台复用了前台的分页模板（partials.html 的 pagination），它内部调用
+	// {{ call .T "pg.prev" }} 等文案函数。不注入 T/TF 时模板执行到分页处就中断，
+	// 后面的批量操作脚本、admin.js 全都不输出——表现就是「勾选了但已选 0 条」、
+	// 「删除按钮点了没反应」。所以后台也必须注入同一套语言函数。
+	langCode := middleware.CurrentLang(c)
+	tr := i18n.Translator(langCode)
+	data["Lang"] = langCode
+	data["T"] = tr
+	data["TF"] = i18n.TranslatorF(tr)
 	return data
 }
 
@@ -914,6 +920,7 @@ func (h *Handler) AdminLevels() gin.HandlerFunc {
 				{Level: 4, Title: "炉火纯青", ExpThreshold: 1000},
 				{Level: 5, Title: "登峰造极", ExpThreshold: 2000},
 				{Level: 6, Title: "一代宗师", ExpThreshold: 5000},
+				{Level: 7, Title: "", ExpThreshold: 1000000},
 			}
 		}
 		c.HTML(http.StatusOK, "admin_levels", h.adminView(c, gin.H{

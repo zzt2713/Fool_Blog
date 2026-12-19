@@ -1,6 +1,6 @@
 {{ define "home" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/home.css?v=122">
+<link rel="stylesheet" href="/static/home.css?v=124">
 {{ template "nav" . }}
 
 <div class="nh-wrap">
@@ -8,7 +8,7 @@
   {{/* 搜索：回车跳 /search?q= */}}
   <form class="nh-search" action="/search" method="get" role="search">
     <i class="fa fa-search" aria-hidden="true"></i>
-    <input type="text" name="q" placeholder="搜索标题、描述或标签…" aria-label="搜索文章" autocomplete="off">
+    <input type="text" name="q" placeholder="{{ call .T "home.search_ph" }}" aria-label="{{ call .T "home.search_aria" }}" autocomplete="off">
   </form>
 
   {{/* 左：作者卡  右：订阅终端（上方 Fool Blog，下方运行时长） */}}
@@ -34,13 +34,13 @@
 
       <div class="nh-author-foot">
         <div class="nh-stats">
-          <div class="nh-stat"><b>{{ .AllTotal }}</b><i>文章</i></div>
-          <div class="nh-stat"><b>{{ .TotalVisitors }}</b><i>访问</i></div>
+          <div class="nh-stat"><b>{{ .AllTotal }}</b><i>{{ call .T "home.stat_posts" }}</i></div>
+          <div class="nh-stat"><b>{{ .TotalVisitors }}</b><i>{{ call .T "home.stat_views" }}</i></div>
           <div class="nh-stat">
             <b>{{ .TodayVisitors }}</b>
-            <i class="nh-today">今日{{ if .HasVisitorDelta }}{{ if gt .VisitorDelta 0 }} <span class="nh-trend"><i class="fa fa-arrow-up"></i>{{ .VisitorDelta }}%</span>
+            <i class="nh-today">{{ call .T "home.today" }}{{ if .HasVisitorDelta }}{{ if gt .VisitorDelta 0 }} <span class="nh-trend"><i class="fa fa-arrow-up"></i>{{ .VisitorDelta }}%</span>
             {{ else if lt .VisitorDelta 0 }} <span class="nh-trend down"><i class="fa fa-arrow-down"></i>{{ .VisitorDeltaAbs }}%</span>
-            {{ else }} <span class="nh-trend flat"><i class="fa fa-minus"></i>持平</span>{{ end }}{{ end }}</i>
+            {{ else }} <span class="nh-trend flat"><i class="fa fa-minus"></i>{{ call .T "home.flat" }}</span>{{ end }}{{ end }}</i>
           </div>
         </div>
 
@@ -82,20 +82,20 @@
             </button>
           </div>
         </div>
-        <p class="nh-subterm-hint">回车即可切换订阅，有新文章会发送至您的邮箱</p>
+        <p class="nh-subterm-hint">{{ call .T "home.sub_hint" }}</p>
         {{ else }}
         <div class="nh-subterm-line"><span class="nh-pr">❯</span><span class="nh-cmd">subscribe <span class="nh-flag">--new-posts</span></span></div>
-        <p class="nh-subterm-hint">还没有邮箱</p>
-        <a class="nh-subterm-btn" href="/me"><i class="fa fa-envelope-o"></i> 设置邮箱后订阅</a>
+        <p class="nh-subterm-hint">{{ call .T "home.no_email" }}</p>
+        <a class="nh-subterm-btn" href="/me"><i class="fa fa-envelope-o"></i> {{ call .T "home.set_email" }}</a>
         {{ end }}
       {{ else }}
       <div class="nh-subterm-line"><span class="nh-pr">❯</span><span class="nh-cmd">subscribe <span class="nh-flag">--new-posts</span></span></div>
-      <p class="nh-subterm-hint">登录后可订阅新文章邮件通知</p>
-      <a class="nh-subterm-btn" href="/login?next=%2F"><i class="fa fa-bell-o"></i> 登录后订阅</a>
+      <p class="nh-subterm-hint">{{ call .T "home.login_to_sub" }}</p>
+      <a class="nh-subterm-btn" href="/login?next=%2F"><i class="fa fa-bell-o"></i> {{ call .T "home.login_sub" }}</a>
       {{ end }}
 
       <p class="nh-subterm-uptime">
-        <span class="nh-subterm-uptime-label"><i class="fa fa-clock-o"></i> 本站已运行</span>
+        <span class="nh-subterm-uptime-label"><i class="fa fa-clock-o"></i> {{ call .T "home.uptime_label" }}</span>
         <span class="up-flip" id="site-uptime" data-seconds="{{ .SiteSeconds }}"></span>
       </p>
     </section>
@@ -106,14 +106,14 @@
   <div class="nh-notice">
     <i class="fa fa-bullhorn" aria-hidden="true"></i>
     <p class="nh-notice-text">{{ .Site.Announcement }}</p>
-    {{ if .AnnouncementArticle }}<a class="nh-notice-link" href="/article/{{ if .AnnouncementArticle.Slug }}{{ .AnnouncementArticle.Slug }}{{ else }}{{ .AnnouncementArticle.ID }}{{ end }}">详情 <i class="fa fa-arrow-right"></i></a>{{ end }}
+    {{ if .AnnouncementArticle }}<a class="nh-notice-link" href="/article/{{ if .AnnouncementArticle.Slug }}{{ .AnnouncementArticle.Slug }}{{ else }}{{ .AnnouncementArticle.ID }}{{ end }}">{{ call .T "home.detail" }} <i class="fa fa-arrow-right"></i></a>{{ end }}
   </div>
   {{ end }}
 
   {{/* 精选文章：七卡 bento（置顶优先，不足补最新） */}}
   <section class="nh-sec">
     <div class="nh-ai-head">
-      <div class="nh-ai-title">最新文章</div>
+      <div class="nh-ai-title">{{ call .T "home.latest" }}</div>
     </div>
     {{ if .Featured5 }}
     <div class="nh-feat-grid">
@@ -124,8 +124,9 @@
         {{ if $cover }}<img src="{{ thumbURL $cover }}" alt="{{ .Title }}" loading="lazy"{{ if .CoverPos }} style="object-position:{{ .CoverPos }}"{{ end }}>{{ end }}
         <div class="nh-card-bd">
           <div class="nh-badges">
-            {{ if eq .IsTop 1 }}<span class="nh-bdg top"><i class="fa fa-thumb-tack"></i> 置顶</span>{{ end }}
-            {{ if .IsRecommended }}<span class="nh-bdg rec">推荐</span>{{ end }}
+            {{ if eq .IsTop 1 }}<span class="nh-bdg top"><i class="fa fa-thumb-tack"></i> {{ call $.T "badge.top" }}</span>{{ end }}
+            {{ if .IsRecommended }}<span class="nh-bdg rec">{{ call $.T "badge.rec" }}</span>{{ end }}
+            {{ if index $.HotIDs .ID }}<span class="nh-bdg hot">{{ call $.T "badge.hot" }}</span>{{ end }}
             {{ if isNew .PublishedAt }}<span class="nh-bdg new">NEW</span>{{ end }}
             {{ range $j, $t := .Tags }}{{ if lt $j 1 }}<span class="nh-bdg-tag">#{{ $t.Name }}</span>{{ end }}{{ end }}
           </div>
@@ -149,10 +150,10 @@
     </div>
 
     <div class="nh-more">
-      <a href="/posts">浏览全部 {{ .AllTotal }} 篇文章 <i class="fa fa-arrow-right"></i></a>
+      <a href="/posts">{{ call .TF "home.browse_all" .AllTotal }} <i class="fa fa-arrow-right"></i></a>
     </div>
     {{ else }}
-    <div class="nh-empty"><i class="fa fa-leaf"></i><p>还没有文章，敬请期待。</p></div>
+    <div class="nh-empty"><i class="fa fa-leaf"></i><p>{{ call .T "home.empty" }}</p></div>
     {{ end }}
   </section>
 
@@ -160,8 +161,8 @@
   {{ if .AIArticles }}
   <section class="nh-sec nh-ai-sec">
     <div class="nh-ai-head">
-      <div class="nh-ai-title">AI 专区</div>
-      <span class="nh-ai-note"><span class="nh-ai-mark">AI</span>本专区文章由 AI 自动生成，未经人工审核</span>
+      <div class="nh-ai-title">{{ call .T "home.ai_zone" }}</div>
+      <span class="nh-ai-note"><span class="nh-ai-mark">AI</span>{{ call .T "home.ai_note_body" }}</span>
     </div>
     <div class="nh-ai-grid">
       {{ range $i, $a := .AIArticles }}
@@ -171,8 +172,9 @@
         {{ if $cover }}<img src="{{ thumbURL $cover }}" alt="{{ $a.Title }}" loading="lazy"{{ if $a.CoverPos }} style="object-position:{{ $a.CoverPos }}"{{ end }}>{{ end }}
         <div class="nh-card-bd">
           <div class="nh-badges">
-            {{ if eq $a.IsTop 1 }}<span class="nh-bdg top"><i class="fa fa-thumb-tack"></i> 置顶</span>{{ end }}
-            {{ if $a.IsRecommended }}<span class="nh-bdg rec">推荐</span>{{ end }}
+            {{ if eq $a.IsTop 1 }}<span class="nh-bdg top"><i class="fa fa-thumb-tack"></i> {{ call $.T "badge.top" }}</span>{{ end }}
+            {{ if $a.IsRecommended }}<span class="nh-bdg rec">{{ call $.T "badge.rec" }}</span>{{ end }}
+            {{ if index $.HotIDs $a.ID }}<span class="nh-bdg hot">{{ call $.T "badge.hot" }}</span>{{ end }}
             {{ if isNew $a.PublishedAt }}<span class="nh-bdg new">NEW</span>{{ end }}
             {{ range $j, $t := $a.Tags }}{{ if lt $j 1 }}<span class="nh-bdg-tag">#{{ $t.Name }}</span>{{ end }}{{ end }}
           </div>
@@ -196,7 +198,7 @@
     </div>
 
     <div class="nh-more">
-      <a href="/ai">浏览全部 AI 文章 <i class="fa fa-arrow-right"></i></a>
+      <a href="/ai">{{ call .T "home.browse_ai" }} <i class="fa fa-arrow-right"></i></a>
     </div>
   </section>
   {{ end }}
@@ -206,7 +208,7 @@
     <div class="nh-clock" id="nh-clock">--:--:--</div>
     <div class="nh-status-mid">
       <span class="nh-dot" aria-hidden="true"></span>
-      <span>本站已运行 <b id="nh-uptime" data-seconds="{{ .SiteSeconds }}">--</b></span>
+      <span>{{ call .T "home.uptime_now" }} <b id="nh-uptime" data-seconds="{{ .SiteSeconds }}">--</b></span>
     </div>
     <div class="nh-typed">
       <span class="nh-typed-pr">❯</span><span class="nh-typed-txt" id="nh-typed" data-subtitle="{{ .Site.SiteSubtitle }}"></span><span class="nh-typed-caret" aria-hidden="true"></span>
@@ -226,8 +228,8 @@
     {{ if .Site.SecurityRecordInfo }}
     <span class="nh-foot-item"><a href="http://www.beian.gov.cn/" target="_blank" rel="noopener"><img src="/static/beian.png" alt="公安备案">{{ .Site.SecurityRecordInfo }}</a></span>
     {{ end }}
-    {{ if .PrivacyArticleSlug }}<span class="nh-foot-item"><a href="/article/{{ .PrivacyArticleSlug }}">隐私</a></span>{{ end }}
-    {{ if .TermsArticleSlug }}<span class="nh-foot-item"><a href="/article/{{ .TermsArticleSlug }}">条款</a></span>{{ end }}
+    {{ if .PrivacyArticleSlug }}<span class="nh-foot-item"><a href="/article/{{ .PrivacyArticleSlug }}">{{ call .T "home.privacy" }}</a></span>{{ end }}
+    {{ if .TermsArticleSlug }}<span class="nh-foot-item"><a href="/article/{{ .TermsArticleSlug }}">{{ call .T "home.terms" }}</a></span>{{ end }}
   </div>
 
 </div>
@@ -243,7 +245,7 @@
   if (isNaN(base) || base < 0) base = 0;
   var startedAt = Date.now();
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var LBL = ['天', '时', '分', '秒'];
+  var LBL = [__t('js.day'), __t('js.hour_short'), __t('js.minute'), __t('js.second')];
   var CELL = '<span class="bcard">0</span>';
 
   var html = '';
@@ -369,12 +371,12 @@
       if (edit) { edit.hidden = true; }
       if (done) {
         done.hidden = false;
-        done.textContent = '已订阅成功，有新文章会发送至您的邮箱 ' + email;
+        done.textContent = __t('js.sub_hint_done') + email;
       }
       if (kbd)   { kbd.textContent = 'Esc'; }
       if (enter) {
-        enter.setAttribute('aria-label', '取消订阅');
-        enter.setAttribute('title', '取消订阅');
+        enter.setAttribute('aria-label', __t('js.unsubscribe_title'));
+        enter.setAttribute('title', __t('js.unsubscribe_title'));
       }
       if (input) {
         input.value = '';
@@ -388,8 +390,8 @@
       if (done) { done.hidden = true; done.textContent = ''; }
       if (kbd)  { kbd.textContent = 'Enter'; }
       if (enter) {
-        enter.setAttribute('aria-label', '订阅新文章通知');
-        enter.setAttribute('title', '订阅');
+        enter.setAttribute('aria-label', __t('js.subscribe_btn'));
+        enter.setAttribute('title', __t('js.subscribe_title'));
       }
       if (input) { input.value = ''; syncInputWidth(); }
     }
@@ -408,14 +410,14 @@
         if (d.ok) {
           box.setAttribute('data-subscribed', next ? 'true' : 'false');
           sync();
-          showToast(next ? '订阅成功' : '已取消订阅', 'success');
+          showToast(next ? __t('js.sub_ok') : __t('js.unsub_ok'), 'success');
         } else if (d.error) {
           showToast(d.error, 'error');
         }
       })
       .catch(function(){
         box.classList.remove('is-busy');
-        showToast('操作失败，请稍后重试', 'error');
+        showToast(__t('js.op_failed_retry'), 'error');
       });
   }
 
@@ -456,7 +458,7 @@
       var add = e.data ? Array.from(e.data).length : 0;
       if (cur - sel + add > MAX_LEN) {
         e.preventDefault();
-        showToast('最多输入 ' + MAX_LEN + ' 个字符', 'warning');
+        showToast(__t('js.max_chars') + MAX_LEN + ' ' + __t('js.char_unit'), 'warning');
       }
     });
 
@@ -508,7 +510,7 @@
       var s = base + Math.floor((Date.now() - startedAt) / 1000);
       var days = Math.floor(s / 86400);
       var hours = Math.floor(s % 86400 / 3600);
-      upEl.textContent = days + ' 天 ' + hours + ' 小时';
+      upEl.textContent = __t('js.uptime_days', days, hours);
     }
   }
   tick();

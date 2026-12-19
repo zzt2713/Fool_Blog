@@ -36,6 +36,18 @@
   --art-dur-base: .28s;   /* 抽屉、面板展开 */
   --art-dur-slow: .56s;   /* 正文逐段浮起 */
   --art-ease: cubic-bezier(.22, .61, .36, 1);
+
+  /* 侧栏卡片配色：与预览文件 .toc-card 对齐 */
+  --art-card-bg: #ffffff;
+  --art-card-line: #eceef2;
+  --art-card-shadow: 0 8px 28px rgba(15, 23, 42, .10);
+  --art-card-text2: #6b7280;
+}
+html.dark {
+  --art-card-bg: #151a24;
+  --art-card-line: #232938;
+  --art-card-shadow: 0 10px 32px rgba(0, 0, 0, .45);
+  --art-card-text2: #9ca3af;
 }
 /* 防横向溢出用 clip 而不是 hidden：hidden 会把 html/body 变成滚动容器，
    直接废掉右栏 .art-side 的 position:sticky（卡片划过去不固定）；
@@ -47,9 +59,9 @@ html, body { overflow-x: clip; }
    文章页 DOM 大，切明暗模式时会明显掉帧。 */
 body.art-page-on.has-wallpaper::before,
 body.art-page-on.has-wallpaper::after { content: none; }
-/* 文章页背景：与封面协调的柔和渐变（取自预览配色），固定不随滚动。
+/* 文章页背景：与预览文件一致——纯白（暗色 #0d0f16），不使用封面环境色/壁纸。
    选择器带 body.has-wallpaper[data-wallpaper] 是为了反制壁纸系统
-   同为 !important 的 background:none（特异性 0,2,2），否则渐变会被清掉 */
+   同为 !important 的 background:none（特异性 0,2,2）。 */
 html body.art-page-on,
 html body.art-page-on.has-wallpaper[data-wallpaper] {
   background: #ffffff fixed !important;
@@ -60,38 +72,15 @@ html.dark body.art-page-on.has-wallpaper[data-wallpaper] {
 }
 /* 关掉背景色选择器给 body 叠加的遮罩层（仅文章页） */
 body.art-page-on::after { content: none !important; }
-/* 环境色底：封面图大幅模糊铺满视口——亮色提亮成柔和浅调、暗色压暗成深调，
-   每篇文章的背景色自动来自自己的封面；无封面时上面的固定渐变兜底 */
-.art-ambient {
-  position: fixed; inset: 0;
-  z-index: -1;
-  background: var(--art-cover) center/cover no-repeat;
-  /* 出血用 transform 放大：不占布局尺寸，移动端不会因此撑宽视口导致内容被裁 */
-  transform: scale(1.25);
-  filter: blur(90px) saturate(1.15);
-  pointer-events: none;
-}
-/* 亮色：不提亮（会把文字对比洗没），改用白色半透纱罩出浅色调，透明度控制可读性 */
-.art-ambient::after {
-  content: ""; position: absolute; inset: 0;
-  background: rgba(255, 255, 255, .58);
-}
-/* 暗色提亮到能看出封面色相（.38 会把颜色压成死灰），文字仍保持可读 */
-html.dark .art-ambient { filter: blur(90px) saturate(1.2) brightness(.52); }
-html.dark .art-ambient::after { content: none; }
-/* 有封面（存在环境层）时清掉 body 的固定背景：
-   负 z-index 层绘制在 body 背景之下，不清掉会把取色底整个盖住 */
-body.art-page-on.art-ambient-on,
-html body.art-page-on.art-ambient-on.has-wallpaper[data-wallpaper] { background: none !important; }
 
-/* ---------- Hero：全屏铺满 + 标题叠图，无封面退化品牌渐变 ---------- */
+/* ---------- Hero（C1）：全出血封面 + 居中标题/元信息/标签 ---------- */
 .art-hero {
   position: relative; overflow: hidden;
   /* 全宽铺满：left/margin 抵消容器限宽（容器水平 padding 对称，此法精确） */
   left: 50%; width: 100vw; margin-left: -50vw;
   border-radius: 0;
-  min-height: clamp(300px, 60vh, 8000px);
-  display: flex; align-items: flex-end;
+  height: 340px;
+  display: flex; align-items: center; justify-content: center; text-align: center;
   background-color: #1e2a44; /* 图片加载期间/无封面时的底色 */
   background-size: cover; background-position: center;
 }
@@ -100,57 +89,67 @@ html body.art-page-on.art-ambient-on.has-wallpaper[data-wallpaper] { background:
     linear-gradient(140deg, rgba(var(--primary-rgb), .82), rgba(109, 84, 220, .62)),
     linear-gradient(140deg, #1e2a44, #2a2350);
 }
-/* 有封面：图片走 ::before 层且本身半透明（透出环境色取色底），不加任何色调滤镜 */
+/* 有封面：图片铺满（不透明度 1，与预览一致——原来 .88 会把封面洗淡） */
 .art-hero:not(.art-hero-plain) { background: none; }
 .art-hero::before {
   content: ""; position: absolute; inset: 0;
   background-image: var(--art-cover);
-  /* 默认焦点偏上：人物/封面构图主体多在上半部，避免只裁到身体 */
-  background-size: cover; background-position: var(--art-cover-pos, center 20%);
-  opacity: .88;
+  /* CoverPos 优先；没指定时取 center（与预览 background-position:center 一致） */
+  background-size: cover; background-position: var(--art-cover-pos, center);
+  opacity: 1;
 }
 .art-hero-plain::before { content: none; }
-/* 顶部给导航加衬底保证白字可读；底部加透明黑遮罩压暗，标题/元信息更清晰 */
+/* 封面遮罩：与预览文件一致的单一渐变（顶部轻压、底部加重） */
 .art-hero::after {
-  content: ""; position: absolute; inset: auto 0 -1px 0; height: 100%;
+  content: ""; position: absolute; inset: 0;
   pointer-events: none;
-  background:
-    linear-gradient(180deg, rgba(8, 12, 26, .32), transparent 26%),
-    linear-gradient(180deg, transparent 52%, rgba(8, 12, 26, .58) 100%);
+  background: linear-gradient(180deg, rgba(6,10,20,.18) 0%, rgba(6,10,20,.10) 45%, rgba(6,10,20,.58) 100%);
 }
 html.dark .art-hero::after {
-  background:
-    linear-gradient(180deg, rgba(0, 0, 0, .5), transparent 30%),
-    linear-gradient(180deg, transparent 50%, rgba(0, 0, 0, .66) 100%);
+  background: linear-gradient(180deg, rgba(0,0,0,.42) 0%, rgba(0,0,0,.28) 45%, rgba(0,0,0,.66) 100%);
 }
 .art-hero-in {
   position: relative; z-index: 1;
-  width: 100%; max-width: 1440px;
-  margin-left: 200px;
-  padding: 30px 86px 28px;
+  width: 100%; max-width: 860px;
+  margin: 0 auto; padding: 34px 20px 0;
+  text-align: center;
 }
-.art-hero-kicker { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+.art-hero-kicker { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
 .hero-tag {
-  display: inline-flex; align-items: center; text-decoration: none;
-  background: rgba(255,255,255,.22); color: #fff;
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-  border-radius: var(--art-r-pill); padding: 3px 12px; font-size: var(--art-fs-sm);
+  display: inline-block; text-decoration: none;
+  background: rgba(37, 99, 235, .82); color: #fff;
+  border-radius: 5px; padding: 3px 12px; font-size: 11.5px; letter-spacing: .02em;
   transition: background-color var(--art-dur-fast) ease;
 }
-.hero-tag:hover { background: rgba(255,255,255,.38); color: #fff; }
+.hero-tag:hover { background: rgba(37, 99, 235, 1); color: #fff; }
 .art-hero-title {
   margin: 0 0 14px; color: #fff;
   font-family: var(--serif);
-  font-size: clamp(24px, 4.2vw, 888px); font-weight: 800;
-  letter-spacing: .01em; line-height: 1.35;
-  text-shadow: 0 2px 18px rgba(0,0,0,.4);
+  font-size: 34px; font-weight: 800;
+  letter-spacing: .02em; line-height: 1.35;
+  text-shadow: 0 2px 18px rgba(0,0,0,.35);
 }
+/* 标题末尾闪烁光标（C1 打字机效果，与预览 .hero-title .caret 一致） */
+.art-hero-caret {
+  display: inline-block; width: 2px; height: .86em; margin-left: 3px;
+  vertical-align: -.06em; background: currentColor;
+  animation: artHeroCaretBlink 1.1s steps(1) infinite;
+}
+@keyframes artHeroCaretBlink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .art-hero-caret { animation: none; } }
 /* 文章页 Hero 是深底白字，描边幽灵看不清，改为实心橙 */
 .art-hero-title .badge-rec {
   margin-left: 10px; padding: 2px 9px; font-size: 12px; vertical-align: .3em;
   color: #fff; background: #ed9f03;
   border-color: rgba(255, 255, 255, .3);
   box-shadow: 0 1px 5px rgba(237, 159, 3, .45);
+}
+/* 热门：Hero 深色底上用实心橙，和推荐橙同色系但更亮一档，保证可读 */
+.art-hero-title .badge-hot {
+  margin-left: 10px; padding: 2px 9px; font-size: 12px; vertical-align: .3em;
+  color: #fff; background: #f97316;
+  border-color: rgba(255, 255, 255, .3);
+  box-shadow: 0 1px 5px rgba(249, 115, 22, .45);
 }
 .art-hero-title .badge-new {
   margin-left: 10px; padding: 2px 9px; font-size: var(--art-fs-xs);
@@ -175,8 +174,22 @@ html.dark .art-hero::after {
   flex: 0 0 auto;
 }
 .art-hero-meta {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
-  color: rgba(255,255,255,.94); font-size: var(--art-fs-md);
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px;
+  color: #fff; font-size: 12px; opacity: .92; margin-bottom: 14px;
+}
+.art-hero-meta span { display: inline-flex; align-items: center; gap: 5px; }
+/* C1 居中 Hero 里的身份徽章：不再需要深色底配色，统一白字半透明 */
+.art-hero-meta .np-role,
+.art-hero-meta .np-role.art-role-ai,
+.art-hero-meta .np-role.art-role,
+.art-hero-meta .np-role.art-role.np-role-super {
+  background: rgba(255,255,255,.2); color: #fff;
+}
+.art-hero-meta .np-role::before,
+.art-hero-meta .np-role.art-role-ai::before,
+.art-hero-meta .np-role.art-role::before,
+.art-hero-meta .np-role.art-role.np-role-super::before {
+  background: #fff; box-shadow: none;
 }
 .art-hero-meta a { color: #fff; font-weight: 600; text-decoration: none; }
 .art-hero-meta a:hover { text-decoration: underline; }
@@ -210,10 +223,14 @@ html.dark .art-hero::after {
   background: #fca5a5; box-shadow: 0 0 0 3px rgba(252, 165, 165, .2);
 }
 
-/* ---------- 文章页专属导航：固定吸顶，透明叠图、无底框 ----------
-   顶部时透明叠在封面上（白字可读），滚过 Hero 之后必须换成深色实底：
-   正文背景是纯白，白字压在上面等于消失。 */
-.art-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 120; }
+/* ---------- 文章页专属导航（简化版）：只有站名 + 右侧明暗切换 ----------
+   顶部时透明叠在 Hero 封面上（白字可读）；
+   滚过 Hero 后正文是纯白底，白字压上去会消失，所以加 .scrolled 切到浅色玻璃底+深色字。
+   暗色模式（html.dark）下正文是 #0d0f16，滚过 Hero 换成深色玻璃底+浅色字。 */
+.art-nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 120;
+  transition: color .25s ease;
+}
 .art-nav-in {
   max-width: 1440px; margin: 0 auto;
   display: flex; align-items: center; gap: 26px;
@@ -228,50 +245,74 @@ html.dark .art-hero::after {
 }
 .art-nav-brand img { width: 26px; height: 26px; border-radius: var(--art-r-sm); filter: drop-shadow(0 1px 5px rgba(0,0,0,.4)); }
 .art-nav-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.art-menu-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 7px 14px; border-radius: 8px;
+  background: rgba(15,23,42,.55); color: #fff;
+  font-size: 11.5px; letter-spacing: .1em; font-weight: 600;
+  border: 1px solid rgba(255,255,255,.22);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  cursor: pointer; white-space: nowrap;
+  transition: background-color var(--art-dur-fast) ease, color var(--art-dur-fast) ease, border-color var(--art-dur-fast) ease;
+}
+.art-menu-btn:hover { background: rgba(15,23,42,.78); }
+.art-menu-btn i { font-size: 13px; }
 @media (max-width: 760px) {
   .art-nav-in { padding: 0 18px; gap: 12px; }
 }
-.art-nav-bell, .art-nav-theme {
+.art-nav-theme {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; border-radius: 50%;
   border: 1px solid rgba(255,255,255,.5); background: rgba(255,255,255,.15);
   color: #fff; font-size: var(--art-fs-base); cursor: pointer; text-decoration: none;
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  transition: background-color var(--art-dur-fast) ease, border-color var(--art-dur-fast) ease, color var(--art-dur-fast) ease;
 }
 /* 悬停只变亮图标，不加圆形底色 */
-.art-nav-bell:hover, .art-nav-theme:hover { background: rgba(255,255,255,.15); color: #fff; }
-.art-nav-badge {
-  position: absolute; top: -5px; right: -7px;
-  background: #ef4444; color: #fff; font-size: var(--art-fs-2xs); font-weight: 700;
-  border-radius: var(--art-r-pill); padding: 1px 5px; line-height: 1.4; text-shadow: none;
-}
-.art-nav-user img {
-  display: block; width: 36px; height: 36px; border-radius: 50%;
-  border: 2px solid rgba(255,255,255,.75); object-fit: cover;
-}
-.art-nav-user .ava-txt {
-  display: flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px; border-radius: 50%;
-  background: rgba(255,255,255,.2); border: 2px solid rgba(255,255,255,.75);
-  color: #fff; font-weight: 700; font-size: var(--art-fs-md);
-}
-.art-nav-login {
-  padding: 7px 18px; border-radius: var(--art-r-pill);
-  background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.5);
-  color: #fff; text-decoration: none; font-size: var(--art-fs-md);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-}
-.art-nav-login:hover { background: rgba(255,255,255,.3); color: #fff; }
+.art-nav-theme:hover { background: rgba(255,255,255,.15); color: #fff; }
 
-/* ---------- 布局：左侧 sticky 信息栏 + 主栏（左右已交换） ---------- */
-.art-layout {
-  display: grid; grid-template-columns: 280px minmax(0, 1fr);
-  gap: 22px; align-items: start; margin-top: 22px;
-  /* 整体向左探：目录更贴左缘，正文随之加宽 */
-  margin-left: -28px;
+/* 滚动后：不加任何底色/边框/阴影，导航全程透明。
+   亮色模式下正文是白底，白字会看不见，所以只把文字/图标换成深色；
+   暗色模式下正文是 #0d0f16，保持浅色文字即可。 */
+.art-nav.scrolled .art-nav-brand { color: var(--text); text-shadow: none; }
+.art-nav.scrolled .art-nav-brand img { filter: none; }
+.art-nav.scrolled .art-nav-theme {
+  border-color: var(--border); background: transparent; color: var(--text-secondary);
 }
-.art-main { min-width: 0; }
-.art-side { position: sticky; top: 78px; display: flex; flex-direction: column; gap: 14px; }
+.art-nav.scrolled .art-nav-theme:hover { background: var(--border); color: var(--text); }
+.art-nav.scrolled .art-menu-btn {
+  background: transparent; color: var(--text-secondary); border-color: var(--border); backdrop-filter: none;
+}
+.art-nav.scrolled .art-menu-btn:hover { background: var(--border); color: var(--text); }
+
+html.dark .art-nav.scrolled .art-nav-brand { color: var(--text); }
+html.dark .art-nav.scrolled .art-nav-theme {
+  border-color: var(--border); background: transparent; color: var(--text-secondary);
+}
+html.dark .art-nav.scrolled .art-nav-theme:hover { background: var(--border); color: var(--text); }
+html.dark .art-nav.scrolled .art-menu-btn {
+  background: transparent; color: var(--text-secondary); border-color: var(--border); backdrop-filter: none;
+}
+html.dark .art-nav.scrolled .art-menu-btn:hover { background: var(--border); color: var(--text); }
+
+/* ---------- 布局（B3）：左正文 + 右 sticky 信息栏（目录 / 作者卡 / 相关文章卡） ----------
+   文章页内容容器比全站 1240 略宽（1360），让右侧栏能再往右靠；正文主栏宽度基本不变。 */
+.art-host.container.content {
+  width: min(100%, 1360px);
+  max-width: 1360px;
+}
+.art-layout {
+  display: grid; grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 32px; align-items: start; margin-top: 22px;
+  max-width: 1240px; margin-left: auto; margin-right: auto;
+}
+.art-main { min-width: 0; grid-column: 1; grid-row: 1; }
+.art-side {
+  grid-column: 2; grid-row: 1;
+  position: sticky; top: 78px; display: flex; flex-direction: column; gap: 14px;
+  /* 侧栏新增作者卡/相关文章卡后可能超过视口高度，允许侧栏自身滚动 */
+  max-height: calc(100vh - 96px); overflow-y: auto; scrollbar-width: thin;
+}
 
 /* ---------- AI 点评：独立浅蓝提示条 ---------- */
 .art-ai {
@@ -547,26 +588,25 @@ html.dark .toc-sheet { background: var(--surface-soft); }
 .art-pn-item.next { text-align: right; }
 .art-pn-item.placeholder { border-style: dashed; visibility: hidden; }
 
-/* ---------- 目录侧栏（右栏内） ---------- */
+/* ---------- 目录侧栏（右栏内）：对齐预览文件 .toc-card 的简洁列表样式 ---------- */
 /* 全局 .article-toc（app.css）自带 sticky+220px 定宽+align-self:flex-start，
    在右栏里会缩到内容宽度并压住下方卡片，这里全部接管 */
 .art-side .article-toc {
   position: static; width: 100%; flex-shrink: initial; align-self: stretch;
-  min-height: 55vh;
-  max-height: 65vh; overflow-y: auto;
+  min-height: 0;
+  max-height: 55vh; overflow-y: auto;
+  font-size: 12.5px;
 }
-/* 目录（X5）：标题右侧计数 + 标题下方细进度线 + 左侧上实下虚引导线 + 圆点标记 */
 .art-toc { padding: 0; scrollbar-width: thin; }
 .art-toc-hd {
   display: flex; align-items: baseline; justify-content: space-between;
-  gap: 10px; margin-bottom: 6px;
+  gap: 10px; margin: 0 0 10px;
 }
 .art-toc-hd b {
-  font-family: var(--serif);
-  font-size: var(--art-fs-base); font-weight: 800; letter-spacing: .04em;
-  color: var(--text);
+  font-size: 12px; font-weight: 700; letter-spacing: .06em;
+  color: var(--art-card-text2);
 }
-/* 阅读进度百分比：靠右（space-between 会把它推向中间） */
+/* 阅读进度百分比 */
 .art-toc-prog {
   margin-left: auto;
   font-size: var(--art-fs-2xs); font-weight: 700;
@@ -576,89 +616,132 @@ html.dark .toc-sheet { background: var(--surface-soft); }
 /* 顶部细进度线：宽度由 JS 按阅读进度设置 */
 .art-toc-line {
   height: 2px; border-radius: 2px; overflow: hidden;
-  background: var(--border); margin-bottom: 14px;
+  background: var(--border); margin-bottom: 10px;
 }
 .art-toc-line i {
   display: block; height: 100%; width: 0;
   background: linear-gradient(90deg, var(--primary), rgba(var(--primary-rgb), .4));
   transition: width .3s cubic-bezier(.22,1,.36,1);
 }
-/* 目录主体的几何关系（务必保持三者的数值联动）：
-     引导线      left: 3px,  width: 1px   → 线中心 x = 3.5px
-     圆点        width 5px → 要让中心落在 3.5px，left = 1px
-     文字起点    padding-left: 18px（a 的框从 18px 开始）
-     圆点相对 a  left = 1 - 18 = -17px
-   改任何一项都要同步改其余两项，否则圆点会偏离线。 */
-.art-toc-body { position: relative; padding-left: 18px; }
-/* 左侧引导线：上实下虚，表达「越往下越远」，不表示进度 */
-.art-toc-body::before {
-  content: ''; position: absolute; left: 3px; top: 6px; bottom: 6px; width: 1px;
-  background: linear-gradient(180deg, var(--border), transparent);
-}
-/* 同样要压过 np.css 的 .np-note{font-size:var(--art-fs-md)}：本文件在 head、np.css 在 body 里后加载 */
+.art-toc-body { position: relative; }
 p.np-note.art-toc-empty { padding: 4px 0; font-size: var(--art-fs-sm); }
 .art-toc ol { padding-left: 0; margin: 0; list-style: none; }
-/* app.css 里有一套旧的 .article-toc 规则（元素同时带 article-toc 类）：
-     .article-toc li { padding-left: 10px }
-     .article-toc .toc-l2/.toc-l3/.toc-l4 { margin-left: 12/24/36px }
-   它们会给每条加左内距和左边距，把条目整体右推，绝对定位的圆点就脱离引导线。
-   这里显式清零，层级缩进只由下面 .toc-lN a 的 padding-left 承担。 */
+/* app.css 里有一套旧的 .article-toc 规则（元素同时带 article-toc 类），这里显式清零 */
 .art-toc li {
   position: relative;
   padding: 0; margin: 0;
   border-left: none;
-  font-size: var(--art-fs-sm); line-height: 1.5;
+  font-size: 12.5px; line-height: 1.5;
 }
 .art-toc .toc-l1,
 .art-toc .toc-l2,
 .art-toc .toc-l3,
 .art-toc .toc-l4 { margin-left: 0; }
 .art-toc li a {
-  position: relative;   /* 圆点按链接框定位，避免受 li 上 margin 影响 */
   display: block;
-  padding: 4px 6px;
-  border-radius: 5px;
-  color: var(--text-secondary);
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--art-card-text2);
   text-decoration: none;
+  line-height: 1.5;
   transition: color var(--art-dur-fast) ease, background-color var(--art-dur-fast) ease;
   overflow-wrap: anywhere;
 }
-/* 圆点：中心对齐左侧引导线（see 上方注释） */
-.art-toc li a::before {
-  content: ''; position: absolute; left: -17px; top: 50%;
-  transform: translateY(-50%);
-  width: 5px; height: 5px; border-radius: 50%;
-  background: var(--border);
-  transition: background-color .2s ease, box-shadow .2s ease;
+.art-toc li a:hover { color: var(--primary); text-decoration: none; }
+.art-toc li.active a {
+  color: var(--primary);
+  background: rgba(var(--primary-rgb), .08);
+  font-weight: 600;
 }
-.art-toc li a:hover { color: var(--primary); background: rgba(var(--primary-rgb), .05); text-decoration: none; }
-.art-toc li a:hover::before { background: var(--primary); }
-.art-toc li.active a { color: var(--primary); font-weight: 600; }
-.art-toc li.active a::before {
-  background: var(--primary);
-  box-shadow: 0 0 0 3px rgba(var(--primary-rgb), .16);
-}
-/* 层级：一级加大加粗并拉开上间距（间距放在 li 上，放 a 上会和 li 发生 margin 合并，圆点跟着错位） */
-.art-toc .toc-l1 { margin-top: 6px; }
-.art-toc .toc-l1:first-child { margin-top: 0; }
-.art-toc .toc-l1 a { font-size: var(--art-fs-md); font-weight: 700; color: var(--text); }
-.art-toc .toc-l2 a { font-size: var(--art-fs-sm); }
-.art-toc .toc-l3 a { font-size: var(--art-fs-sm); padding-left: 16px; }
-.art-toc .toc-l4 a { font-size: var(--art-fs-sm); padding-left: 30px; }
-/* 目录里的 10 位哈希编号：等宽数字、弱化颜色，避免抢标题 */
-html.dark .art-toc li a:hover { background: rgba(var(--primary-rgb), .12); }
+/* 层级缩进（预览 .lv2 为 18px；三级/四级在同基础上再进） */
+.art-toc .toc-l1 a { font-size: 13px; font-weight: 600; color: var(--text); }
+.art-toc .toc-l2 a { padding-left: 18px; }
+.art-toc .toc-l3 a { padding-left: 32px; }
+.art-toc .toc-l4 a { padding-left: 46px; }
+html.dark .art-toc li.active a { background: rgba(var(--primary-rgb), .14); }
+/* 点击目录项后浏览器给的焦点框去掉（预览里没有） */
+.art-toc li a:focus { outline: none; }
+.art-toc li a:focus-visible { outline: none; }
 
-/* ---------- 信息栏卡片 ---------- */
-/* 磨砂处理：目录卡去玻璃底（透明）；正文末尾的作者/统计/操作卡保留 np-panel 磨砂。
-   暗黑需单独压过 ui-reset.css 的 html.dark .article-toc（特异性 0,2,1） */
+/* ---------- 信息栏卡片（B3：作者卡用白底框；目录卡不加框，直接贴在背景上） ---------- */
+/* 必须写 html.dark .art-side .article-toc 来压过 ui-reset.css 的 html.dark .article-toc（特异性 0,2,1） */
+.art-side .art-side-card,
+html.dark .art-side .art-side-card {
+  background: var(--art-card-bg);
+  border: 1px solid var(--art-card-line);
+  border-radius: 12px;
+  box-shadow: none;
+  padding: 16px 16px 12px;
+}
+/* 目录卡去框：无底色、无边框、无圆角、无内边距，与正文右缘对齐 */
 .art-side .article-toc,
 html.dark .art-side .article-toc {
   background: transparent;
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-  border-color: transparent;
+  border: none;
+  border-radius: 0;
   box-shadow: none;
+  padding: 0;
 }
+/* 仍给纵向留白，避免目录贴住顶部/作者卡 */
+.art-side .article-toc { padding-top: 2px; }
 .art-card { padding: 15px 17px; }
+
+/* ---------- B3 侧栏扩展卡：作者卡 + 相关文章卡 ---------- */
+.art-side-card { padding: 16px 16px 14px; }
+/* 卡片标题：预览里 .toc-card h4 的规格（12px / 700 / 灰色 / 字距 .06em / 不大写） */
+.art-side-card-hd {
+  font-size: 12px; font-weight: 700; letter-spacing: .06em;
+  color: var(--art-card-text2);
+  margin: 0 0 10px;
+}
+.art-sc-author { display: flex; align-items: center; gap: 11px; text-decoration: none; }
+.art-sc-author:hover .art-sc-author-tx > b { color: var(--primary); }
+.art-sc-ava {
+  width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #9aa1ae, #6f7683); color: #fff;
+  font-size: 16px; font-weight: 600;
+}
+.art-sc-ava img { width: 100%; height: 100%; object-fit: cover; }
+.art-sc-author-tx { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.art-sc-author-tx > b {
+  font-size: 13px; color: var(--text); line-height: 1.35; font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: color var(--art-dur-fast) ease;
+}
+.art-sc-author-tx > span { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.art-sc-bio {
+  margin: 11px 0 0; font-size: var(--art-fs-xs); line-height: 1.65;
+  color: var(--text-secondary);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.art-sc-btn {
+  display: block; margin-top: 12px; padding: 7px 10px; text-align: center;
+  border: 1px solid rgba(var(--primary-rgb), .45); border-radius: var(--art-r-sm);
+  font-size: var(--art-fs-sm); font-weight: 600; color: var(--primary);
+  text-decoration: none;
+  transition: background-color var(--art-dur-fast) ease, color var(--art-dur-fast) ease;
+}
+.art-sc-btn:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+/* 相关文章：预览里是标题下带浏览量、行距略松的列表 */
+.art-sc-rel-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.art-sc-rel-list a {
+  display: block; padding: 6px 8px; margin: 0 -8px; border-radius: 6px;
+  text-decoration: none;
+  transition: background-color var(--art-dur-fast) ease;
+}
+.art-sc-rel-list a:hover { background: rgba(var(--primary-rgb), .06); }
+.art-sc-rel-title {
+  display: block;
+  font-size: 13.5px; font-weight: 500; line-height: 1.55; color: var(--text);
+}
+.art-sc-rel-list a:hover .art-sc-rel-title { color: var(--primary); }
+.art-sc-rel-meta {
+  display: flex; align-items: center; gap: 4px; margin-top: 4px;
+  font-size: 11px; color: var(--art-card-text2);
+}
+
 /* 正文末尾：上半作者区 + 下半紧凑工具栏（D1 分段条） */
 .art-main-card { padding: 0; margin-top: 26px; overflow: hidden; }
 .art-card-tt {
@@ -953,24 +1036,148 @@ html.dark .art-main-bar { background: rgba(255, 255, 255, .025); }
 
 /* 浮动按钮避开 np-back-old 位置 */
 #float-actions { bottom: 40px; right: 30px; }
+/* 移动端右下角浮动按钮缩小（目录 / 回顶 / 回首页） */
+@media (max-width: 640px) {
+  #float-actions { bottom: 24px; right: 16px; gap: 8px; }
+  #float-actions button { width: 36px; height: 36px; font-size: 14px; }
+}
+
+/* 宽屏下作者区仍在右侧栏，正文底部只保留相关文章（相关文章放页面最后，避免压缩目录） */
+@media (min-width: 1101px) {
+  .art-main-card .art-author { display: none; }
+}
+
+/* ---------- A2 侧滑抽屉：玻璃磨砂 ---------- */
+.art-drawer-mask {
+  position: fixed; inset: 0; z-index: 998;
+  background: rgba(8, 10, 16, .58);
+  opacity: 0; visibility: hidden;
+  transition: opacity .26s ease, visibility .26s ease;
+}
+.art-drawer-mask.on { opacity: 1; visibility: visible; }
+.art-drawer {
+  position: fixed; left: 0; top: 0; bottom: 0; width: 306px; z-index: 999;
+  display: flex; flex-direction: column;
+  color: #e5e7eb;
+  background: rgba(17,22,34,.72);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  border-right: 1px solid rgba(255,255,255,.14);
+  transform: translateX(-104%);
+  /* visibility:hidden 保证首屏解析/样式未就绪时完全不可见，
+     避免刷新瞬间抽屉在屏幕左侧闪一下（只靠 transform 会先画出来再挪走） */
+  visibility: hidden;
+  transition: transform .28s cubic-bezier(.33,1,.68,1), visibility 0s linear .28s;
+  will-change: transform;
+}
+.art-drawer.open {
+  transform: none;
+  visibility: visible;
+  transition: transform .28s cubic-bezier(.33,1,.68,1), visibility 0s linear 0s;
+}
+
+.art-drawer-top {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px; font-size: 12.5px; color: #cbd5e1;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+.art-drawer-x {
+  width: 26px; height: 26px; display: grid; place-items: center;
+  border-radius: 6px; color: #94a3b8; background: none; border: none; cursor: pointer;
+}
+.art-drawer-x:hover { background: rgba(255,255,255,.08); color: #fff; }
+
+.art-drawer-user {
+  display: flex; gap: 12px; padding: 14px;
+  margin: 10px 12px; border-radius: 10px;
+  background: rgba(255,255,255,.06);
+}
+.art-drawer-ava {
+  width: 56px; height: 56px; border-radius: 50%; flex: 0 0 auto; overflow: hidden;
+  display: grid; place-items: center;
+  background: linear-gradient(135deg, #9aa1ae, #6f7683);
+  color: #fff; font-weight: 700; font-size: 20px;
+}
+.art-drawer-ava img { width: 100%; height: 100%; object-fit: cover; }
+.art-drawer-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: #cbd5e1; }
+.art-drawer-info b { color: #fff; font-size: 13.5px; }
+.art-drawer-role { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.art-drawer-role .np-role,
+.art-drawer-role .np-level {
+  background: rgba(255,255,255,.12); color: #e5e7eb; border: none;
+}
+.art-drawer-bio { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; opacity: .85; }
+.art-drawer-link { color: #60a5fa; text-decoration: none; font-size: 12px; align-self: flex-start; }
+.art-drawer-link:hover { text-decoration: underline; }
+.art-drawer-actions { display: flex; gap: 8px; margin-top: 4px; }
+.art-drawer-btn {
+  padding: 5px 12px; border-radius: 6px; font-size: 12px; text-decoration: none;
+  background: rgba(255,255,255,.12); color: #e5e7eb; border: 1px solid rgba(255,255,255,.18);
+}
+.art-drawer-btn:hover { background: rgba(255,255,255,.2); color: #fff; }
+.art-drawer-btn.primary { background: rgba(255,255,255,.2); border-color: rgba(255,255,255,.28); color: #fff; }
+.art-drawer-btn.primary:hover { background: rgba(255,255,255,.3); }
+
+.art-drawer-nav {
+  padding: 8px 8px; display: flex; flex-direction: column; gap: 2px;
+  flex: 1; overflow-y: auto;
+}
+.art-drawer-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border-radius: 8px;
+  font-size: 13px; color: #d1d5db; text-decoration: none;
+  transition: background-color .15s ease, color .15s ease;
+}
+.art-drawer-item:hover { background: rgba(255,255,255,.07); color: #fff; }
+.art-drawer-item .ico-sq {
+  width: 22px; height: 22px; border-radius: 4px; flex: 0 0 auto;
+  display: grid; place-items: center;
+  background: rgba(255,255,255,.1);
+}
+.art-drawer-item .ico-sq i { font-size: 12px; opacity: .85; }
+
+.art-drawer-foot {
+  display: flex; border-top: 1px solid rgba(255,255,255,.08);
+  padding: 8px 4px; gap: 2px;
+}
+.art-drawer-foot a {
+  flex: 1; text-align: center; padding: 7px 2px; border-radius: 6px;
+  font-size: 11px; color: #9ca3af; text-decoration: none;
+}
+.art-drawer-foot a:hover { background: rgba(255,255,255,.07); color: #fff; }
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 1100px) {
   .art-layout { display: block; margin-left: 0; }
-  .art-side { position: static; margin-top: 18px; }
+  .art-side { position: static; margin-top: 18px; max-height: none; overflow: visible; }
   .art-toc { display: none; }
-  /* 单栏后 Hero 文案不再给左侧留位置：桌面 200px 的探出量在窄屏会把标题推到右半屏，
-     与下方正文（从容器左缘起排）错位。这里一并清零，标题回到与正文同一列。 */
-  .art-hero-in { margin-left: 0; padding-left: 40px; padding-right: 40px; }
-  /* 平板段标题跟着收一档，避免 1100px 时 46px 过大、768px 时 32px 偏小 */
-  .art-hero-title { font-size: clamp(30px, 5.2vw, 44px); }
+  /* 窄屏侧栏卡片隐藏：作者/相关文章在正文底部已有对应区块，避免重复 */
+  .art-side-card { display: none; }
 }
 @media (max-width: 640px) {
-  /* 移动端封面缩小比例：压过桌面端的 60vh 大封面 */
-  .art-hero { min-height: clamp(260px, 42svh, 420px); }
-  .art-hero-in { padding: 20px 18px 18px; margin-left: 0; }
-  /* 移动端标题在 1100px 段的 clamp 下限会偏小，单独提一档（原 24-27px，正文 h1 才 21px） */
-  .art-hero-title { font-size: clamp(28px, 7.4vw, 36px); }
+  /* 移动端 Hero：不再用固定 260px 高度（内容一多就裁/挤），改自适应高度 + 顶部给固定导航留位 */
+  .art-hero {
+    height: auto;
+    min-height: 260px;
+    padding: 78px 0 22px;
+  }
+  .art-hero-in { padding: 0 18px; }
+  .art-hero-title {
+    font-size: clamp(22px, 6.2vw, 28px);
+    line-height: 1.32;
+    margin-bottom: 12px;
+  }
+  /* 元信息：去掉「·」分隔符，改靠 gap 排版，换行后不会出现行首/行尾孤立的点 */
+  .art-hero-meta {
+    gap: 6px 12px;
+    font-size: 11.5px;
+    margin-bottom: 10px;
+  }
+  .art-hero-meta .sep { display: none; }
+  .art-hero-ava { width: 26px; height: 26px; }
+  .art-hero-kicker { gap: 6px; }
+  .hero-tag { padding: 2px 10px; font-size: 11px; }
+  .art-ai-notice { font-size: 11.5px; padding: 6px 10px; margin-bottom: 10px; }
   .art-article-inner { padding: 20px 16px 20px; }
   .art-card { padding: 13px 15px; }
   /* 移动端 .content 横向内边距为 0，评论/相关区块自行留边。
@@ -1012,6 +1219,4 @@ html.dark .art-main-bar { background: rgba(255, 255, 255, .025); }
 @media (max-width: 400px) {
   .art-article-inner { padding: 16px 13px 18px; }
   .art-body { font-size: var(--art-fs-base); }
-  /* 小屏标题仍要明显大于正文 h1，按视口继续缩但不低于 26px */
-  .art-hero-title { font-size: clamp(26px, 7.6vw, 30px); }
 }

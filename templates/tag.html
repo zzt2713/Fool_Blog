@@ -1,6 +1,6 @@
 {{ define "tag" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 {{ template "nav" . }}
 
 <div class="np">
@@ -8,18 +8,18 @@
   <header class="np-head">
     <p class="np-kicker">Tag</p>
     <h1 class="np-title"># {{ .Tag.Name }}</h1>
-    <p class="np-sub">该标签下的全部已发布文章，共 {{ .Total }} 篇。</p>
+    <p class="np-sub">{{ call .TF "tag.sub_fmt" .Total }}</p>
     <div class="np-head-meta">
-      <span><b>{{ .Total }}</b> 篇文章</span>
-      <span><a href="/tags"><i class="fa fa-tags"></i> 全部标签</a></span>
-      <span><a href="/archive?tag={{ .Tag.ID }}"><i class="fa fa-archive"></i> 在归档中查看</a></span>
+      <span><b>{{ .Total }}</b> {{ call .T "tag.count" }}</span>
+      <span><a href="/tags"><i class="fa fa-tags"></i> {{ call .T "tag.all_tags" }}</a></span>
+      <span><a href="/archive?tag={{ .Tag.ID }}"><i class="fa fa-archive"></i> {{ call .T "tag.in_archive" }}</a></span>
     </div>
   </header>
 
   <section class="np-sec">
     <div class="np-sec-head">
-      <h2>文章列表</h2>
-      <span class="np-sec-note">第 {{ .Page }} 页</span>
+      <h2>{{ call .T "tag.list" }}</h2>
+      <span class="np-sec-note">{{ call .TF "pg.n_of" .Page }}</span>
     </div>
 
     {{ if .Articles }}
@@ -46,7 +46,7 @@
     </div>
     <div class="np-pagination">{{ template "pagination" . }}</div>
     {{ else }}
-    <div class="np-panel np-empty"><i class="fa fa-leaf"></i><p>该标签下暂无文章。</p></div>
+    <div class="np-panel np-empty"><i class="fa fa-leaf"></i><p>{{ call .T "tag.empty" }}</p></div>
     {{ end }}
   </section>
 

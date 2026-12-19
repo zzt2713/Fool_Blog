@@ -1,28 +1,28 @@
 {{ define "search" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 {{ template "nav" . }}
 
 <div class="np">
 
   <header class="np-head">
     <p class="np-kicker">Search</p>
-    <h1 class="np-title">搜索文章</h1>
-    <p class="np-sub">支持标题、摘要、正文与标签，输入两个字以上开始即时检索。</p>
+    <h1 class="np-title">{{ call .T "search.title" }}</h1>
+    <p class="np-sub">{{ call .T "search.sub" }}</p>
   </header>
 
   <section class="np-sec">
     <div class="np-search">
       <i class="fa fa-search"></i>
-      <input type="text" id="np-search-input" value="{{ .Q }}" placeholder="输入关键词（标题 / 摘要 / 正文 / 标签）" autofocus autocomplete="off">
+      <input type="text" id="np-search-input" value="{{ .Q }}" placeholder="{{ call .T "search.ph" }}" autofocus autocomplete="off">
     </div>
 
     <div id="np-results" style="margin-top:22px">
       {{ if .Q }}
         {{ if .Articles }}
         <div class="np-sec-head">
-          <h2>搜索结果</h2>
-          <span class="np-sec-note">共 {{ .Total }} 条 · 第 {{ .Page }} 页</span>
+          <h2>{{ call .T "search.results" }}</h2>
+          <span class="np-sec-note">{{ call .TF "search.meta_fmt" .Total .Page }}</span>
         </div>
         <div class="np-panel np-body-flush">
           <div class="np-rows">
@@ -46,10 +46,10 @@
         </div>
         <div class="np-pagination">{{ template "pagination" . }}</div>
         {{ else }}
-        <div class="np-panel np-empty"><i class="fa fa-search"></i><p>没有匹配的文章。</p></div>
+        <div class="np-panel np-empty"><i class="fa fa-search"></i><p>{{ call .T "search.empty" }}</p></div>
         {{ end }}
       {{ else }}
-        <div class="np-panel np-empty"><i class="fa fa-keyboard-o"></i><p>输入关键词开始搜索。</p></div>
+        <div class="np-panel np-empty"><i class="fa fa-keyboard-o"></i><p>{{ call .T "search.start" }}</p></div>
       {{ end }}
     </div>
   </section>
@@ -78,7 +78,7 @@
 
   function doSearch(query) {
     if (!query || query.length < 2) {
-      results.innerHTML = '<div class="np-panel np-empty"><i class="fa fa-keyboard-o"></i><p>输入关键词开始搜索。</p></div>';
+      results.innerHTML = '<div class="np-panel np-empty"><i class="fa fa-keyboard-o"></i><p>{{ call .T "search.start" }}</p></div>';
       return;
     }
     fetch('/search?q=' + encodeURIComponent(query))

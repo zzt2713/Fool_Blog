@@ -1,16 +1,16 @@
 {{ define "guestbook" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 {{ template "nav" . }}
 
 <div class="np">
 
   <header class="np-head">
     <p class="np-kicker">Guestbook</p>
-    <h1 class="np-title">留言板</h1>
-    <p class="np-sub">留下你想说的话，每条留言都会经过内容审核。</p>
+    <h1 class="np-title">{{ call .T "gb.title" }}</h1>
+    <p class="np-sub">{{ call .T "gb.sub" }}</p>
     {{ if .Total }}
-    <div class="np-head-meta"><span><b>{{ .Total }}</b> 条留言</span></div>
+    <div class="np-head-meta"><span><b>{{ .Total }}</b> {{ call .T "gb.count" }}</span></div>
     {{ end }}
   </header>
 
@@ -19,23 +19,23 @@
       {{ if .CurrentUser }}
       <form class="np-form" method="post">
         <label class="np-field">
-          <span>内容</span>
-          <textarea name="content" rows="3" placeholder="写点什么…" required></textarea>
+          <span>{{ call .T "gb.content" }}</span>
+          <textarea name="content" rows="3" placeholder="{{ call .T "gb.content_ph" }}" required></textarea>
         </label>
         <div>
-          <button type="submit" class="np-btn np-btn-primary"><i class="fa fa-paper-plane-o"></i> 发布留言</button>
+          <button type="submit" class="np-btn np-btn-primary"><i class="fa fa-paper-plane-o"></i> {{ call .T "gb.post" }}</button>
         </div>
       </form>
       {{ else }}
-      <p class="np-note">请<a href="/login">登录</a>后留言。</p>
+      <p class="np-note">请<a href="/login">{{ call .T "nav.login" }}</a>{{ call .T "gb.login_to_post" }}</p>
       {{ end }}
     </div>
   </section>
 
   <section class="np-sec">
     <div class="np-sec-head">
-      <h2>全部留言</h2>
-      <span class="np-sec-note">第 {{ .Page }} 页</span>
+      <h2>{{ call .T "gb.all" }}</h2>
+      <span class="np-sec-note">{{ call .TF "pg.n_of" .Page }}</span>
     </div>
 
     {{ if .Messages }}
@@ -52,7 +52,7 @@
           <span class="np-msg-name">{{ .Nickname }}</span>
           {{ if .User }}
           <span class="np-level np-level-{{ .User.Level }}">Lv.{{ .User.Level }} {{ levelTitle .User.Level }}</span>
-          {{ if .User.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>{{ else if .User.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>{{ else if .User.IsAdmin }}<span class="np-role">网站管理员</span>{{ end }}
+          {{ if .User.IsAI }}<span class="np-role np-role-ai"><b>AI</b> {{ call $.T "role.ai_admin" }}</span>{{ else if .User.IsSuperAdmin }}<span class="np-role np-role-super">{{ call $.T "role.super" }}</span>{{ else if .User.IsAdmin }}<span class="np-role">{{ call $.T "role.admin" }}</span>{{ end }}
           {{ end }}
           <span class="np-msg-time">{{ formatTime .CreatedAt }}</span>
         </div>
@@ -62,7 +62,7 @@
     </div>
     <div class="np-pagination">{{ template "pagination" . }}</div>
     {{ else }}
-    <div class="np-panel np-empty"><i class="fa fa-commenting-o"></i><p>暂无留言，来当第一位吧。</p></div>
+    <div class="np-panel np-empty"><i class="fa fa-commenting-o"></i><p>{{ call .T "gb.empty" }}</p></div>
     {{ end }}
   </section>
 
@@ -72,9 +72,9 @@
 <script>
 (function(){
   var p = new URLSearchParams(location.search);
-  if (p.get('posted') === '1') showToast('留言发布成功', 'success');
-  if (p.get('error') === '1') showToast('内容不能为空', 'error');
-  if (p.get('error') === '2') showToast('留言被拦截：' + (p.get('reason') || '内容违规'), 'error');
+  if (p.get('posted') === '1') showToast(__t('js.gb_posted'), 'success');
+  if (p.get('error') === '1') showToast(__t('js.gb_empty'), 'error');
+  if (p.get('error') === '2') showToast(__t('js.gb_blocked') + (p.get('reason') || __t('js.gb_violation')), 'error');
   if (p.get('posted') || p.get('error')) {
     history.replaceState(null, '', location.pathname);
   }

@@ -30,6 +30,11 @@ type Article struct {
 	PinBottom    bool       `gorm:"default:false" json:"pin_bottom"`
 	IsRecommended bool      `gorm:"default:false;index" json:"is_recommended"`
 	ViewCount    int        `gorm:"default:0" json:"view_count"`
+	// ViewCountSnapshot 是 7 天前 view_count 的快照，由每日定时任务写入。
+	// 「近期热门」用 (view_count - ViewCountSnapshot) 算真实增量：
+	// 只看累计浏览量的话，老文章发一篇爆款能霸榜到天荒地老；
+	// 只看「近 7 天发布」又会让本周突然火起来的老文章上不了榜。
+	ViewCountSnapshot int    `gorm:"default:0" json:"-"`
 	LikeCount    int        `gorm:"default:0" json:"like_count"`
 	CommentCount int        `gorm:"default:0" json:"comment_count"`
 	AIReview     string     `gorm:"type:text" json:"ai_review"`

@@ -52,7 +52,7 @@ func (h *Handler) LoginSubmit() gin.HandlerFunc {
 		// 登录时发放每日登录经验
 		now := time.Now()
 		if u.LastLoginAt == nil || u.LastLoginAt.Format("2006-01-02") != now.Format("2006-01-02") {
-			go service.GrantExp(h.DB, u.ID, 1, "login")
+			go service.GrantExp(h.DB, u.ID, service.ExpLogin, "login")
 			h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("last_login_at", now)
 		}
 		s := sessions.Default(c)
@@ -111,7 +111,7 @@ func (h *Handler) RegisterSubmit() gin.HandlerFunc {
 		s := sessions.Default(c)
 		s.Set(middleware.SessionUserID, u.ID)
 		_ = s.Save()
-		go service.GrantExp(h.DB, u.ID, 5, "register")
+		go service.GrantExp(h.DB, u.ID, service.ExpRegister, "register")
 		c.Redirect(http.StatusFound, "/")
 	}
 }
@@ -314,13 +314,16 @@ func (h *Handler) Unsubscribe() gin.HandlerFunc {
 }
 
 // NotifySubscribers 通知所有有邮箱的用户（去重）
-func (h *Handler) NotifySubscribers(host, title, summary, slug string, articleID uint) {
+//
+// 链接统一由 h.siteHost() 生成：它按配置的 app.domain 决定协议（配了 https:// 就是 https），
+// 不要用请求头的 Host 自己拼 —— 请求头只有主机名，硬编码 http:// 会把全站邮件链接写成 http。
+func (h *Handler) NotifySubscribers(title, summary, slug string, articleID uint) {
 	site := h.loadSite()
 	slugOrID := slug
 	if slugOrID == "" {
 		slugOrID = fmt.Sprintf("%d", articleID)
 	}
-	link := fmt.Sprintf("http://%s/article/%s", host, slugOrID)
+	link := h.siteHost() + "/article/" + slugOrID
 	var users []model.User
 	h.DB.Joins("JOIN subscriptions ON subscriptions.user_id = users.id").
 		Where("users.email != '' AND users.email IS NOT NULL").Find(&users)

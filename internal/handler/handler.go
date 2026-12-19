@@ -8,6 +8,15 @@ import (
 
 	"fool_blog_go/internal/config"
 	"fool_blog_go/internal/model"
+	"fool_blog_go/internal/service"
+)
+
+// 热门：按「近 hotArticleDays 天的浏览量增量」排名，取前 hotArticleCount 篇。
+// 增量 = view_count - view_count_snapshot，快照由每日任务维护。
+// 不加时间过滤：老文章本周突然火了也应该上榜，这才是「热门」的直觉。
+const (
+	hotArticleCount = 5
+	hotArticleDays  = 7
 )
 
 type Handler struct {
@@ -19,6 +28,13 @@ type Handler struct {
 	yVisitorCache *timeCache
 	contentCache  *renderedCache
 	viewLimiter   *viewLimiter
+	hotCache      *timeCache
+	// relatedCache 缓存「文章ID → 相关文章列表」，10 分钟过期。
+	// 相关推荐是文章页最贵的查询（JOIN + DISTINCT + 排序），且结果很少变。
+	relatedCache *timeCache
+	// indexCache 缓存首页列表数据（按页码），30 秒过期。
+	// 首页要跑 8~10 条 SQL，是源站最慢的页面。缓存里只存与登录态无关的字段。
+	indexCache *timeCache
 }
 
 type timeCache struct {
@@ -56,6 +72,66 @@ func New(db *gorm.DB, cfg *config.Config) *Handler {
 		yVisitorCache: newTimeCache(1 * time.Minute),
 		contentCache:  newRenderedCache(),
 		viewLimiter:   newViewLimiter(),
+		hotCache:      newTimeCache(5 * time.Minute),
+		relatedCache:  newTimeCache(10 * time.Minute),
+		indexCache:    newTimeCache(30 * time.Second),
+	}
+}
+
+// hotArticleIDs 返回近 hotArticleDays 天浏览量增量最高的前 hotArticleCount 篇文章 ID。
+// 增量来自 (view_count - view_count_snapshot)，快照由 UpdateViewSnapshots 每日刷新。
+// 结果缓存 5 分钟，避免每个页面请求都排序全表。
+//
+// 快照还没攒满 7 天时（新部署），增量基本等于累计浏览量，
+// 效果退化成「全站浏览量前 N」——可以接受，跑满一周后自动变准。
+func (h *Handler) hotArticleIDs() map[uint]bool {
+	if v, ok := h.hotCache.Get(); ok {
+		return v.(map[uint]bool)
+	}
+	var ids []uint
+	// 显式排除软删除：回收站文章的 view_count 是删除前的残留值，
+	// 而快照只给 status=1 的文章写过（所以它们是 0），差值虚高会污染排名。
+	// 不过滤 AI：热门由浏览量自然产生，AI 文章流量高就该上榜。
+	h.DB.Model(&model.Article{}).
+		Where("status = ? AND deleted_at IS NULL", model.ArticleStatusPublished).
+		// 增量 = 当前 - 快照；快照为 0（从未刷新）时等于累计值
+		Where("(view_count - view_count_snapshot) > 0").
+		Order("(view_count - view_count_snapshot) DESC, view_count DESC, id DESC").
+		Limit(hotArticleCount).
+		Pluck("id", &ids)
+
+	set := make(map[uint]bool, len(ids))
+	for _, id := range ids {
+		set[id] = true
+	}
+	h.hotCache.Set(set, 5*time.Minute)
+
+	// 新上榜的文章给作者发经验。热门每 5 分钟重算一次，
+	// 用 ExpLog 去重：同一篇文章 ExpHotDedupeDays 天内只发一次，否则会反复领。
+	if len(ids) > 0 {
+		go h.grantHotExp(ids)
+	}
+	return set
+}
+
+// grantHotExp 给新上榜热门文章的作者发经验，按文章 ID 在去重周期内只发一次。
+func (h *Handler) grantHotExp(ids []uint) {
+	since := time.Now().AddDate(0, 0, -service.HotExpDedupeDays)
+	var articles []model.Article
+	h.DB.Select("id", "author_id").Where("id IN ?", ids).Find(&articles)
+
+	for _, a := range articles {
+		if a.AuthorID == 0 {
+			continue
+		}
+		var cnt int64
+		h.DB.Model(&model.ExpLog{}).
+			Where("source = ? AND article_id = ? AND created_at >= ?", "article_hot", a.ID, since).
+			Count(&cnt)
+		if cnt > 0 {
+			continue // 去重周期内已经发过
+		}
+		service.GrantExp(h.DB, a.AuthorID, service.ExpArticleHot, "article_hot", a.ID)
 	}
 }
 

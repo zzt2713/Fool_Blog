@@ -45,11 +45,13 @@ func (u *User) IsAdmin() bool      { return u.Role >= RoleAdmin }
 func (u *User) IsSuperAdmin() bool { return u.Role == RoleSuperAdmin }
 func (u *User) IsAI() bool         { return u.Role == RoleAI }
 
-// LevelThresholds 从数据库加载的等级经验阈值，key=level (1-6)
-var LevelThresholds = map[int]int{1: 0, 2: 100, 3: 500, 4: 1000, 5: 2000, 6: 5000, 7: 10000}
+// LevelThresholds 从数据库加载的等级经验阈值，key=level。
+// 实际生效的是 LoadLevelThresholds 从 level_configs 载入的值；
+// 这里的默认值只用于数据库不可用时的兜底。层数不写死，加等级只需加配置。
+var LevelThresholds = map[int]int{1: 0, 2: 100, 3: 500, 4: 1000, 5: 2000, 6: 5000, 7: 100000}
 
-// levelTitles 从数据库加载的等级称号
-var levelTitles = map[int]string{1: "初来乍到", 2: "略有小成", 3: "渐入佳境", 4: "炉火纯青", 5: "登峰造极", 6: "一代宗师"}
+// levelTitles 从数据库加载的等级称号（第 7 级称号留空，后台可填）
+var levelTitles = map[int]string{1: "初来乍到", 2: "略有小成", 3: "渐入佳境", 4: "炉火纯青", 5: "登峰造极", 6: "一代宗师", 7: ""}
 
 func GetLevelTitleFromMap(level int) string {
 	return levelTitles[level]
@@ -71,10 +73,17 @@ func LoadLevelThresholds(db *gorm.DB) {
 	levelTitles = names
 }
 
-// CalcLevel 根据经验值计算等级
+// CalcLevel 根据经验值计算等级。
+// 上限从 LevelThresholds 动态取，不写死数字——加等级只需往配置表插一行。
 func CalcLevel(exp int) int {
 	thresholds := LevelThresholds
-	for lv := 6; lv >= 1; lv-- {
+	maxLv := 1
+	for lv := range thresholds {
+		if lv > maxLv {
+			maxLv = lv
+		}
+	}
+	for lv := maxLv; lv >= 1; lv-- {
 		if th, ok := thresholds[lv]; ok && exp >= th {
 			return lv
 		}
@@ -82,10 +91,11 @@ func CalcLevel(exp int) int {
 	return 1
 }
 
-// NextLevelExp 返回升到下一级所需经验值，已满级返回 -1
+// NextLevelExp 返回升到下一级所需经验值，已满级（配置里没有更高一级）返回 -1
 func NextLevelExp(level int) int {
-	if level >= 6 {
+	next, ok := LevelThresholds[level+1]
+	if !ok {
 		return -1
 	}
-	return LevelThresholds[level+1]
+	return next
 }

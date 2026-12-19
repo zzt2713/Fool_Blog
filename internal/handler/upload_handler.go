@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -23,8 +24,18 @@ func (h *Handler) UploadArticleImage() gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 400, "msg": err.Error()})
 			return
 		}
+		// 新图上传后立即让相册缓存失效，否则要等 5 分钟才在相册里看到
+		invalidateAlbumCache()
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"url": url}})
 	}
+}
+
+// invalidateAlbumCache 清空相册扫描缓存，下次访问重新扫描目录。
+func invalidateAlbumCache() {
+	albumCacheMu.Lock()
+	albumCacheAt = time.Time{}
+	albumCacheYears = nil
+	albumCacheMu.Unlock()
 }
 
 // UploadCover 上传封面

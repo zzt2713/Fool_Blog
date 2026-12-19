@@ -76,13 +76,35 @@ type albumYear struct {
 	Count  int
 }
 
-// Album 相册页：每次请求实时扫描文章图片目录，按年月分组渲染。
+// 相册扫描结果缓存：scanAlbum 要 WalkDir 整个 uploads/article 目录，
+// 文件越多越慢（173 个文件时约 30~80ms）。目录内容 5 分钟内基本不变，
+// 缓存后重复访问几乎是 0 开销。新上传的图最多 5 分钟后出现。
+var (
+	albumCacheMu    sync.Mutex
+	albumCacheYears []albumYear
+	albumCacheTotal int
+	albumCacheAt    time.Time
+)
+
+const albumCacheTTL = 5 * time.Minute
+
+// Album 相册页：扫描文章图片目录，按年月分组渲染。
 // 只做新版模板，旧版导航链接 /album 也落到同一页面。
 func (h *Handler) Album() gin.HandlerFunc {
 	dir := h.Cfg.Upload.ArticleDir
 	return func(c *gin.Context) {
 		albumWarmOnce.Do(func() { go warmAlbumThumbs(dir) })
-		years, total := scanAlbum(dir)
+
+		albumCacheMu.Lock()
+		var years []albumYear
+		var total int
+		if time.Since(albumCacheAt) < albumCacheTTL && albumCacheYears != nil {
+			years, total = albumCacheYears, albumCacheTotal
+		} else {
+			years, total = scanAlbum(dir)
+			albumCacheYears, albumCacheTotal, albumCacheAt = years, total, time.Now()
+		}
+		albumCacheMu.Unlock()
 		monthCount := 0
 		for _, y := range years {
 			monthCount += len(y.Months)

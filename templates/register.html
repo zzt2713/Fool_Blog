@@ -1,49 +1,49 @@
 {{ define "register" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 {{ template "nav" . }}
 
 <div class="np">
   <div class="np-auth-wrap">
     <div class="np-auth">
-      <h1 class="np-auth-title">创建账号</h1>
-      <p class="np-auth-sub">注册即刻拥有评论、收藏与签到权益</p>
+      <h1 class="np-auth-title">{{ call .T "reg.title" }}</h1>
+      <p class="np-auth-sub">{{ call .T "reg.sub" }}</p>
 
       {{ if .Error }}<p class="np-alert" style="margin-bottom:18px">{{ .Error }}</p>{{ end }}
 
-      <form action="/register" method="post" class="np-form" data-loading-text="注册中…" novalidate>
+      <form action="/register" method="post" class="np-form" data-loading-text="{{ call .T "reg.loading" }}" novalidate>
         <label class="np-field">
-          <span>用户名</span>
+          <span>{{ call .T "reg.username" }}</span>
           <input name="username" value="{{ .Username }}" required autofocus autocomplete="username" placeholder="登录用的用户名">
         </label>
         <label class="np-field">
-          <span>昵称</span>
-          <input name="nickname" value="{{ .Nickname }}" autocomplete="nickname" placeholder="展示给他人的名字（可选）">
+          <span>{{ call .T "reg.nickname" }}</span>
+          <input name="nickname" value="{{ .Nickname }}" autocomplete="nickname" placeholder="{{ call .T "reg.nickname_ph" }}">
         </label>
         <div class="np-row-inline">
           <label class="np-field">
-            <span>邮箱</span>
-            <input type="email" name="email" value="{{ .Email }}" required id="reg-email" placeholder="请输入邮箱">
+            <span>{{ call .T "reg.email" }}</span>
+            <input type="email" name="email" value="{{ .Email }}" required id="reg-email" placeholder="{{ call .T "reg.email_ph" }}">
           </label>
           <button type="button" class="np-btn" id="send-code-btn" onclick="sendVerifyCode()">发送验证码</button>
         </div>
         <label class="np-field">
-          <span>验证码</span>
-          <input name="code" required maxlength="4" placeholder="4 位字母数字混合验证码" style="text-transform:uppercase;letter-spacing:4px;font-size:16px">
+          <span>{{ call .T "reg.code" }}</span>
+          <input name="code" required maxlength="4" placeholder="{{ call .T "reg.code_ph" }}" style="text-transform:uppercase;letter-spacing:4px;font-size:16px">
         </label>
         <label class="np-field">
-          <span>密码</span>
+          <span>{{ call .T "reg.password" }}</span>
           <span class="np-input-wrap">
             <input type="password" name="password" required minlength="6" autocomplete="new-password" placeholder="至少 6 位">
-            <button type="button" class="np-eye" onclick="togglePwd(this)" aria-label="显示密码">
+            <button type="button" class="np-eye" onclick="togglePwd(this)" aria-label="{{ call .T "login.show_pwd" }}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
           </span>
         </label>
-        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit">注 册</button>
+        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit">{{ call .T "reg.submit" }}</button>
       </form>
 
-      <div class="np-auth-foot">已有账号？<a href="/login">直接登录</a></div>
+      <div class="np-auth-foot">{{ call .T "reg.has_account" }}<a href="/login">{{ call .T "reg.login_now" }}</a></div>
     </div>
   </div>
 </div>
@@ -52,7 +52,7 @@
 var codeTimer = null;
 function sendVerifyCode() {
   var email = document.getElementById('reg-email').value.trim();
-  if (!email) { showToast('请先输入邮箱', 'warning'); return; }
+  if (!email) { showToast(__t('js.email_required'), 'warning'); return; }
   var btn = document.getElementById('send-code-btn');
   btn.disabled = true;
   fetch('/register/send-code', {
@@ -61,15 +61,15 @@ function sendVerifyCode() {
     body: 'email=' + encodeURIComponent(email)
   }).then(function(r) { return r.json(); }).then(function(d) {
     if (d.error) { showToast(d.error, 'error'); btn.disabled = false; return; }
-    showToast('验证码已发送，请查收邮箱', 'success');
+    showToast(__t('js.code_sent'), 'success');
     var sec = 60;
     btn.textContent = sec + 's';
     codeTimer = setInterval(function() {
       sec--;
-      if (sec <= 0) { clearInterval(codeTimer); btn.textContent = '发送验证码'; btn.disabled = false; }
+      if (sec <= 0) { clearInterval(codeTimer); btn.textContent = __t('js.send_code_btn'); btn.disabled = false; }
       else { btn.textContent = sec + 's'; }
     }, 1000);
-  }).catch(function() { showToast('发送失败，请重试', 'error'); btn.disabled = false; });
+  }).catch(function() { showToast(__t('js.send_fail'), 'error'); btn.disabled = false; });
 }
 </script>
 

@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-contrib/sessions"
@@ -17,6 +18,42 @@ const (
 	SessionUserID = "user_id"
 )
 
+// userCache 缓存「用户ID → 用户行」，30 秒过期。
+//
+// 每个页面请求都要查一次 users 表（LoadCurrentUser），是整个站点最高频的查询。
+// 用户资料（昵称/头像/等级）30 秒内不会变，缓存后能省掉绝大多数查询。
+//
+// 注意：改昵称/头像后最多 30 秒才生效。如果将来需要立即生效，
+// 在对应 handler 里调用 InvalidateUserCache(uid) 主动失效。
+var userCache sync.Map // uid(uint) -> userCacheEntry
+
+type userCacheEntry struct {
+	user    model.User
+	expires time.Time
+}
+
+// InvalidateUserCache 清除指定用户的缓存（改资料后调用，让新值立即生效）。
+func InvalidateUserCache(uid uint) {
+	userCache.Delete(uid)
+}
+
+func cachedUser(db *gorm.DB, uid uint) (*model.User, bool) {
+	if v, ok := userCache.Load(uid); ok {
+		e := v.(userCacheEntry)
+		if time.Now().Before(e.expires) {
+			u := e.user
+			return &u, true
+		}
+		userCache.Delete(uid)
+	}
+	var u model.User
+	if err := db.First(&u, uid).Error; err != nil {
+		return nil, false
+	}
+	userCache.Store(uid, userCacheEntry{user: u, expires: time.Now().Add(30 * time.Second)})
+	return &u, true
+}
+
 // LoadCurrentUser 将当前登录用户挂到 context.user 与模板上下文。
 func LoadCurrentUser(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -24,21 +61,33 @@ func LoadCurrentUser(db *gorm.DB) gin.HandlerFunc {
 		v := s.Get(SessionUserID)
 		if v != nil {
 			if uid, ok := v.(uint); ok && uid > 0 {
-				var u model.User
-				if err := db.First(&u, uid).Error; err == nil && u.Status == model.UserStatusActive {
-					c.Set("user", &u)
-					// 每日登录经验：如果今天还没拿过，自动发放
+				if u, ok := cachedUser(db, uid); ok && u.Status == model.UserStatusActive {
+					c.Set("user", u)
+					// 每日登录经验：靠带条件的 UPDATE 抢占，只有真正改到行的那次才发经验。
+					//
+					// 原实现先比 last_login_at 日期、再在 goroutine 里异步写回，
+					// 主请求返回时写回可能还没落库，下一个请求又判定「今天没登录」，
+					// 于是并发请求各开一个 goroutine 抢数据库连接，连接池瞬间打满
+					// （曾导致 Max_used_connections 顶到上限、主键查询排队 260ms）。
+					//
+					// 现在先用内存里的 LastLoginAt 判断今天是否已登录，已登录直接跳过，
+					// 不发任何 SQL。之前每个请求都跑一条注定 rows:0 的 UPDATE，
+					// 在远程库（Azure）上每次事务提交 300~400ms，一个页面要跑好几次。
 					now := time.Now()
-					todayStr := now.Format("2006-01-02")
-					var lastLoginDate string
-					if u.LastLoginAt != nil {
-						lastLoginDate = u.LastLoginAt.Format("2006-01-02")
-					}
-					if lastLoginDate != todayStr {
-						go func() {
-							service.GrantExp(db, uid, 1, "login")
-							db.Model(&model.User{}).Where("id = ?", uid).Update("last_login_at", now)
-						}()
+					todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+					if u.LastLoginAt == nil || u.LastLoginAt.Before(todayStart) {
+						// 用范围比较代替 DATE(last_login_at)：函数包裹会让 last_login_at
+						// 上的索引失效。条件里的 last_login_at < todayStart 同时保证并发安全，
+						// 只有真正没登录过的那次才会 RowsAffected > 0。
+						res := db.Model(&model.User{}).
+							Where("id = ? AND (last_login_at IS NULL OR last_login_at < ?)", uid, todayStart).
+							Update("last_login_at", now)
+						if res.Error == nil && res.RowsAffected > 0 {
+							// 写回缓存，让同进程后续请求直接命中内存判断，不再发 SQL
+							u.LastLoginAt = &now
+							userCache.Store(uid, userCacheEntry{user: *u, expires: time.Now().Add(30 * time.Second)})
+							go service.GrantExp(db, uid, service.ExpLogin, "login")
+						}
 					}
 				}
 			}

@@ -1,6 +1,6 @@
 {{ define "album" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 <link rel="stylesheet" href="/static/album.css?v=2">
 {{ template "nav" . }}
 
@@ -8,17 +8,17 @@
 
   <header class="np-head">
     <p class="np-kicker">Album</p>
-    <h1 class="np-title">相册</h1>
-    <p class="np-sub">文章里用到的图片，按年月自动归档。每次访问实时扫描目录，新图不用手动上传。</p>
+    <h1 class="np-title">{{ call .T "album.title" }}</h1>
+    <p class="np-sub">{{ call .T "album.sub" }}</p>
     {{ if .Total }}
     <div class="np-head-meta">
-      <span><b>{{ .Total }}</b> 张图片</span>
-      <span><b>{{ .MonthCount }}</b> 个月份</span>
-      <span><b>{{ .YearCount }}</b> 个年份</span>
+      <span><b>{{ .Total }}</b> {{ call .T "album.images" }}</span>
+      <span><b>{{ .MonthCount }}</b> {{ call .T "album.months" }}</span>
+      <span><b>{{ .YearCount }}</b> {{ call .T "album.years" }}</span>
     </div>
     <div class="al-months">
       {{ range .Years }}{{ $y := . }}{{ range .Months }}
-      <a class="al-month-link" href="#{{ .Anchor }}">{{ $y.Year }}年{{ .Month }}月<em>{{ len .Images }}</em></a>
+      <a class="al-month-link" href="#{{ .Anchor }}">{{ call $.TF "album.year" $y.Year }}{{ call $.TF "album.month" .Month }}<em>{{ len .Images }}</em></a>
       {{ end }}{{ end }}
     </div>
     {{ end }}
@@ -28,14 +28,14 @@
   {{ range .Years }}
   <section class="al-year">
     <div class="al-year-head">
-      <h2>{{ .Year }} 年</h2>
-      <span class="al-year-note">{{ .Count }} 张 · {{ len .Months }} 个月</span>
+      <h2>{{ call $.TF "album.year" .Year }}</h2>
+      <span class="al-year-note">{{ call $.TF "album.year_note" .Count (len .Months) }}</span>
     </div>
     {{ range .Months }}
     <div class="al-month" id="{{ .Anchor }}">
       <div class="al-month-head">
-        <span class="al-month-name">{{ .Month }} 月</span>
-        <span class="al-month-count">{{ len .Images }} 张</span>
+        <span class="al-month-name">{{ call $.TF "album.month" .Month }}</span>
+        <span class="al-month-count">{{ call $.TF "album.month_count" (len .Images) }}</span>
         <span class="al-month-line"></span>
       </div>
       <div class="al-grid">
@@ -58,7 +58,7 @@
   {{ end }}
   {{ else }}
   <div class="np-panel">
-    <div class="al-empty">还没有图片。</div>
+    <div class="al-empty">{{ call .T "album.empty" }}</div>
   </div>
   {{ end }}
 
@@ -70,8 +70,8 @@
   <div class="al-lb-bar">
     <span id="albumLbName"></span>
     <div class="al-lb-nav">
-      <button id="albumLbPrev" type="button">← 上一张</button>
-      <button id="albumLbNext" type="button">下一张 →</button>
+      <button id="albumLbPrev" type="button">{{ call .T "album.prev" }}</button>
+      <button id="albumLbNext" type="button">{{ call .T "album.next" }}</button>
     </div>
   </div>
 </div>

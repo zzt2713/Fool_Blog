@@ -12,7 +12,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"fool_blog_go/internal/ai"
-	"fool_blog_go/internal/config"
 	"fool_blog_go/internal/middleware"
 	"fool_blog_go/internal/model"
 	"fool_blog_go/internal/service"
@@ -175,10 +174,12 @@ func (h *Handler) AdminArticleCreate() gin.HandlerFunc {
 		h.attachTags(article, tagIDs)
 		if article.Status == model.ArticleStatusPublished {
 			go h.generateAIReview(article)
-			go h.NotifySubscribers(getRealHost(c), article.Title, article.Summary, article.Slug, article.ID)
+			go h.NotifySubscribers(article.Title, article.Summary, article.Slug, article.ID)
 		}
 		if u != nil {
-			go service.GrantExp(h.DB, u.ID, 10, "article")
+			go service.GrantExp(h.DB, u.ID, service.ExpPublish, "article")
+			// 发文后检查一次性成就（首次发文 / 累计 10、50、100 篇）
+			go service.CheckAchievements(h.DB, u.ID)
 		}
 		h.logOp(c, "article", "create", "article", strconv.Itoa(int(article.ID)), "新增文章: "+article.Title)
 		c.Redirect(http.StatusFound, "/admin/articles")
@@ -276,7 +277,7 @@ func (h *Handler) AdminArticleUpdate() gin.HandlerFunc {
 			go h.generateAIReview(&article)
 		}
 		if article.Status == model.ArticleStatusPublished && oldStatus != model.ArticleStatusPublished {
-			go h.NotifySubscribers(getRealHost(c), article.Title, article.Summary, article.Slug, article.ID)
+			go h.NotifySubscribers(article.Title, article.Summary, article.Slug, article.ID)
 		}
 		h.logOp(c, "article", "update", "article", id, "更新文章: "+article.Title)
 		c.Redirect(http.StatusFound, "/admin/articles")
@@ -488,11 +489,7 @@ func (h *Handler) generateAIReview(article *model.Article) {
 // PublishHooks 定时发布或手动发布后触发：生成 AI 点评 + 通知订阅者
 func (h *Handler) PublishHooks(article *model.Article) {
 	h.generateAIReview(article)
-	host := h.Cfg.App.Domain
-	if host == "" {
-		host = "localhost"
-	}
-	h.NotifySubscribers(host, article.Title, article.Summary, article.Slug, article.ID)
+	h.NotifySubscribers(article.Title, article.Summary, article.Slug, article.ID)
 }
 
 // AdminArticleNotify 手动通知所有订阅者
@@ -504,7 +501,7 @@ func (h *Handler) AdminArticleNotify() gin.HandlerFunc {
 			c.JSON(http.StatusNotFound, gin.H{"error": "文章不存在"})
 			return
 		}
-		go h.NotifySubscribers(getRealHost(c), article.Title, article.Summary, article.Slug, article.ID)
+		go h.NotifySubscribers(article.Title, article.Summary, article.Slug, article.ID)
 		h.logOp(c, "article", "notify", "article", id, "手动通知订阅者: "+article.Title)
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	}
@@ -552,6 +549,9 @@ func (h *Handler) AdminArticlePin() gin.HandlerFunc {
 		}
 		field := c.PostForm("field")
 		value := c.PostForm("value")
+		// 记录改动前的状态，用于判断是否「新获得」推荐/置顶，进而发经验
+		oldRecommended := article.IsRecommended
+		oldPinned := article.IsTop == model.ArticleTop
 		switch field {
 		case "is_top":
 			article.IsTop = 0
@@ -576,8 +576,21 @@ func (h *Handler) AdminArticlePin() gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "无效字段"})
 			return
 		}
+		wasRecommended, wasPinned := oldRecommended, oldPinned
 		h.DB.Save(&article)
 		h.logOp(c, "article", "pin_update", "article", id, "更新置顶设置: "+field+"="+value)
+
+		// 文章新获得「推荐」或「置顶」时奖励作者。
+		// 必须查 ExpLog 去重：只靠「false→true」判断不够，
+		// 管理员「推荐→取消→推荐」循环切换就能无限刷经验。每篇文章每种标记只发一次。
+		if article.AuthorID > 0 {
+			if !wasRecommended && article.IsRecommended && !h.hasExpLog("article_recommended", article.ID) {
+				go service.GrantExp(h.DB, article.AuthorID, service.ExpArticleRecommended, "article_recommended", article.ID)
+			}
+			if !wasPinned && article.IsTop == model.ArticleTop && !h.hasExpLog("article_pinned", article.ID) {
+				go service.GrantExp(h.DB, article.AuthorID, service.ExpArticlePinned, "article_pinned", article.ID)
+			}
+		}
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	}
 }
@@ -621,11 +634,14 @@ func (h *Handler) ReadArticle() gin.HandlerFunc {
 		var dailyCount int64
 		h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ? AND DATE(created_at) = ?",
 			u.ID, "read_article", today).Count(&dailyCount)
-		if dailyCount >= 5 {
+		if dailyCount >= service.DailyReadLimit {
 			c.JSON(http.StatusOK, gin.H{"ok": false, "msg": "今日阅读经验已达上限"})
 			return
 		}
-		go service.GrantExp(h.DB, u.ID, 2, "read_article", article.ID)
+		// 同步发经验，不用 go：GrantExp 里会写 ExpLog，
+		// 异步的话 ExpLog 还没落库，并发请求的 count 检查会通过，导致重复发经验。
+		// 这条路径每次只有一次小事务，同步开销可以忽略。
+		service.GrantExp(h.DB, u.ID, service.ExpReadArticle, "read_article", article.ID)
 		c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "阅读 +2 EXP"})
 	}
 }
@@ -662,40 +678,26 @@ func (h *Handler) ShareArticle() gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "今日已分享过该文章"})
 			return
 		}
-		go service.GrantExp(h.DB, u.ID, 5, "article_shared", article.ID)
-		// 作者被分享经验，无每日上限
+		// 分享者每日总上限：不加的话可以一天分享几百篇不同文章刷经验。
+		// 先同步写 ExpLog 再发经验，避免并发请求在落库前重复通过今日计数检查。
+		var dailyShared int64
+		h.DB.Model(&model.ExpLog{}).
+			Where("user_id = ? AND source = ? AND DATE(created_at) = ?", u.ID, "article_shared", today).
+			Count(&dailyShared)
+		if dailyShared < service.DailyShareLimit {
+			service.GrantExp(h.DB, u.ID, service.ExpShare, "article_shared", article.ID)
+		}
+		// 作者被分享：每日上限 DailyShareReceivedLimit 次，防止一篇文章被反复分享刷给作者
 		if article.AuthorID != u.ID {
-			service.GrantExp(h.DB, article.AuthorID, 5, "article_shared_author", article.ID)
+			var authorDaily int64
+			h.DB.Model(&model.ExpLog{}).
+				Where("user_id = ? AND source = ? AND DATE(created_at) = ?", article.AuthorID, "article_shared_author", today).
+				Count(&authorDaily)
+			if authorDaily < service.DailyShareReceivedLimit {
+				service.GrantExp(h.DB, article.AuthorID, service.ExpShare, "article_shared_author", article.ID)
+			}
 		}
 		c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "分享 +5 EXP"})
 	}
 }
 
-func getRealHost(c *gin.Context) string {
-	if fwd := c.GetHeader("X-Forwarded-Host"); fwd != "" {
-		return fwd
-	}
-	if real := c.GetHeader("X-Real-Host"); real != "" {
-		return real
-	}
-	host := c.Request.Host
-	if host != "" && !strings.HasPrefix(host, "127.0.0.1") && !strings.HasPrefix(host, "localhost") {
-		return host
-	}
-	// fallback: 优先用配置的 domain，否则用 addr（去掉端口）
-	cfg := config.Current
-	if cfg != nil {
-		if cfg.App.Domain != "" {
-			return cfg.App.Domain
-		}
-		if cfg.App.Addr != "" {
-			addr := cfg.App.Addr
-			// 去掉端口，只保留 host 部分
-			host := strings.Split(addr, ":")[0]
-			host = strings.TrimPrefix(host, "[")
-			host = strings.TrimSuffix(host, "]")
-			return host
-		}
-	}
-	return host
-}

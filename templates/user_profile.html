@@ -1,6 +1,6 @@
 {{ define "user_profile" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 <style>
 .up-hero {
   display: flex; gap: 24px; align-items: flex-start;
@@ -46,13 +46,13 @@
         <h1 class="np-title">{{ .ProfileUser.Nickname }}</h1>
         <div class="up-hero-badges">
           <span class="np-level np-level-{{ .ProfileUser.Level }}">Lv.{{ .ProfileUser.Level }} {{ .LevelTitle }}</span>
-          {{ if .ProfileUser.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>
-          {{ else if .ProfileUser.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>
-          {{ else if .ProfileUser.IsAdmin }}<span class="np-role">网站管理员</span>{{ end }}
+          {{ if .ProfileUser.IsAI }}<span class="np-role np-role-ai"><b>AI</b> {{ call .T "role.ai_admin" }}</span>
+          {{ else if .ProfileUser.IsSuperAdmin }}<span class="np-role np-role-super">{{ call .T "role.super" }}</span>
+          {{ else if .ProfileUser.IsAdmin }}<span class="np-role">{{ call .T "role.admin" }}</span>{{ end }}
         </div>
         {{ if .ProfileUser.Bio }}<p class="np-sub up-hero-bio">{{ .ProfileUser.Bio }}</p>{{ end }}
         <div class="np-head-meta">
-          <span><i class="fa fa-calendar"></i> {{ formatTime .ProfileUser.CreatedAt }} 加入</span>
+          <span><i class="fa fa-calendar"></i> {{ call .TF "user.joined" (formatTime .ProfileUser.CreatedAt) }}</span>
         </div>
       </div>
     </div>
@@ -60,25 +60,25 @@
 
   <section class="np-sec">
     <div class="np-sec-head">
-      <h2>贡献热力图</h2>
+      <h2>{{ call .T "user.contrib" }}</h2>
       <span class="np-sec-note" id="contrib-total"></span>
     </div>
     <div class="np-panel np-body contrib-section up-contrib" data-url="/user/{{ .ProfileUser.ID }}/contributions">
       <div class="contrib-gh">
-        <div class="contrib-wd"><span style="grid-row:2">一</span><span style="grid-row:4">三</span><span style="grid-row:6">五</span></div>
+        <div class="contrib-wd"><span style="grid-row:2">{{ call .T "week.mon" }}</span><span style="grid-row:4">{{ call .T "week.wed" }}</span><span style="grid-row:6">{{ call .T "week.fri" }}</span></div>
         <div class="contrib-body">
           <div class="contrib-months" id="contrib-months"></div>
           <div class="contrib-grid" id="contrib-grid"></div>
         </div>
       </div>
       <div class="contrib-legend">
-        <span>少</span>
+        <span>{{ call .T "user.less" }}</span>
         <span class="contrib-cell" data-level="0"></span>
         <span class="contrib-cell" data-level="1"></span>
         <span class="contrib-cell" data-level="2"></span>
         <span class="contrib-cell" data-level="3"></span>
         <span class="contrib-cell" data-level="4"></span>
-        <span>多</span>
+        <span>{{ call .T "user.more" }}</span>
       </div>
     </div>
   </section>
@@ -86,9 +86,9 @@
   <section class="np-sec">
     {{ $self := false }}{{ if .CurrentUser }}{{ if eq .CurrentUser.ID .ProfileUser.ID }}{{ $self = true }}{{ end }}{{ end }}
     <nav class="np-tabs">
-      <a href="?tab=favorites" class="np-tab{{ if eq .Tab "favorites" }} is-on{{ end }}"><i class="fa fa-bookmark"></i> {{ if $self }}我的收藏{{ else }}TA 的收藏{{ end }}</a>
-      <a href="?tab=comments" class="np-tab{{ if eq .Tab "comments" }} is-on{{ end }}"><i class="fa fa-comment"></i> {{ if $self }}我的回复{{ else }}TA 的回复{{ end }}</a>
-      {{ if .ProfileUser.IsAdmin }}<a href="?tab=articles" class="np-tab{{ if eq .Tab "articles" }} is-on{{ end }}"><i class="fa fa-file-text"></i> {{ if $self }}我的文章{{ else }}TA 的文章{{ end }}</a>{{ end }}
+      <a href="?tab=favorites" class="np-tab{{ if eq .Tab "favorites" }} is-on{{ end }}"><i class="fa fa-bookmark"></i> {{ if $self }}{{ call .T "user.my_fav" }}{{ else }}{{ call .T "user.their_fav" }}{{ end }}</a>
+      <a href="?tab=comments" class="np-tab{{ if eq .Tab "comments" }} is-on{{ end }}"><i class="fa fa-comment"></i> {{ if $self }}{{ call .T "user.my_replies" }}{{ else }}{{ call .T "user.their_replies" }}{{ end }}</a>
+      {{ if .ProfileUser.IsAdmin }}<a href="?tab=articles" class="np-tab{{ if eq .Tab "articles" }} is-on{{ end }}"><i class="fa fa-file-text"></i> {{ if $self }}{{ call .T "user.my_posts" }}{{ else }}{{ call .T "user.their_posts" }}{{ end }}</a>{{ end }}
     </nav>
 
     {{ if eq .Tab "favorites" }}
@@ -113,7 +113,7 @@
         </div>
       </div>
       {{ else }}
-      <div class="np-panel np-empty"><i class="fa fa-bookmark-o"></i><p>暂无收藏的文章</p></div>
+      <div class="np-panel np-empty"><i class="fa fa-bookmark-o"></i><p>{{ call .T "user.no_fav" }}</p></div>
       {{ end }}
 
     {{ else if eq .Tab "comments" }}
@@ -127,13 +127,13 @@
           </div>
           <p class="np-msg-text">{{ .Content }}</p>
           <div class="up-comment-src">
-            <i class="fa fa-reply"></i> 回复于：<a href="/article/{{ .ArticleID }}#comments">{{ .ArticleTitle }}</a>
+            <i class="fa fa-reply"></i> {{ call $.T "user.replied_at" }}<a href="/article/{{ .ArticleID }}#comments">{{ .ArticleTitle }}</a>
           </div>
         </div>
         {{ end }}
       </div>
       {{ else }}
-      <div class="np-panel np-empty"><i class="fa fa-comment-o"></i><p>暂无回复</p></div>
+      <div class="np-panel np-empty"><i class="fa fa-comment-o"></i><p>{{ call .T "user.no_replies" }}</p></div>
       {{ end }}
 
     {{ else if eq .Tab "articles" }}
@@ -159,7 +159,7 @@
         </div>
       </div>
       {{ else }}
-      <div class="np-panel np-empty"><i class="fa fa-file-text-o"></i><p>暂无发布的文章</p></div>
+      <div class="np-panel np-empty"><i class="fa fa-file-text-o"></i><p>{{ call .T "user.no_posts" }}</p></div>
       {{ end }}
     {{ end }}
 

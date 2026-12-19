@@ -1,6 +1,6 @@
 {{ define "404" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 {{ template "nav" . }}
 
 <div class="np">
@@ -9,17 +9,17 @@
     <div style="font-family:Georgia,'Songti SC','Noto Serif SC',serif;font-size:92px;line-height:1;font-weight:800;color:var(--text);margin:6px 0 14px">
       4<span style="display:inline-block;animation:npFloat404 2.4s ease-in-out infinite">⚇</span>4
     </div>
-    <p class="np-sub" style="margin:0 auto 8px">这片区域还没有探索</p>
-    <p class="np-note" style="opacity:.65;margin-bottom:30px">页面不存在，或已被移除</p>
+    <p class="np-sub" style="margin:0 auto 8px">{{ call .T "t404.sub" }}</p>
+    <p class="np-note" style="opacity:.65;margin-bottom:30px">{{ call .T "t404.note" }}</p>
     <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
-      <a href="/" class="np-btn np-btn-primary"><i class="fa fa-home"></i> 返回首页</a>
-      <a href="/archive" class="np-btn"><i class="fa fa-archive"></i> 浏览归档</a>
+      <a href="/" class="np-btn np-btn-primary"><i class="fa fa-home"></i> {{ call .T "t404.home" }}</a>
+      <a href="/archive" class="np-btn"><i class="fa fa-archive"></i> {{ call .T "t404.archive" }}</a>
     </div>
   </div>
 
   {{ if .Recommendations }}
   <section class="np-sec" style="margin-top:28px">
-    <div class="np-sec-head"><h2>随便看看</h2><span class="np-sec-note">最近的文章</span></div>
+    <div class="np-sec-head"><h2>{{ call .T "t404.look" }}</h2><span class="np-sec-note">{{ call .T "t404.recent" }}</span></div>
     <div class="np-rows">
       {{ range .Recommendations }}
       <article class="np-row">

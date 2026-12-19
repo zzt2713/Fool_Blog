@@ -32,6 +32,11 @@ type SiteSetting struct {
 	BilibiliURL           string     `gorm:"size:255" json:"bilibili_url"`
 	CSDNURL               string     `gorm:"size:255" json:"csdn_url"`
 	SiteCreatedAt         *time.Time `gorm:"column:site_created_at" json:"site_created_at"`
+	// LastSnapshotAt 是浏览量快照（view_count_snapshot）最后一次刷新的时间。
+	// 「近 7 天热门」靠 (view_count - snapshot) 算增量，快照刷新周期必须是 7 天；
+	// 存时间戳是为了让定时任务能判断「距上次是否已满 7 天」，
+	// 而不是每次重启都无条件刷新——那会把所有文章的增量清零。
+	LastSnapshotAt        *time.Time `json:"last_snapshot_at"`
 	CreatedAt             time.Time  `json:"created_at"`
 	UpdatedAt             time.Time  `json:"updated_at"`
 }

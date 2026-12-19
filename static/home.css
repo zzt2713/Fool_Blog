@@ -700,6 +700,16 @@ html.dark .nh-card.plain {
 .nh-bdg.top { background: rgba(239, 68, 68, .92); }
 .nh-bdg.rec { background: rgba(237, 159, 3, .92); }
 .nh-bdg.new { background: rgba(34, 197, 94, .92); }
+/* 热门：沿用评论区 .cmt-pill-hot 的橙色调（浅橙底 + 橙字），
+   和置顶/推荐/新文的实心色块区分开——热门是「数据算出来的」，不是人工标记 */
+.nh-bdg.hot {
+  background: rgba(249, 115, 22, .1);
+  color: #f97316;
+}
+html.dark .nh-bdg.hot {
+  background: rgba(249, 115, 22, .18);
+  color: #fb923c;
+}
 /* 话题标签：独立类名，不复用 .tag（那个是全站标签胶囊，带 min-height/border 会撑高） */
 .nh-bdg-tag {
   display: inline-flex; align-items: center; gap: 4px;

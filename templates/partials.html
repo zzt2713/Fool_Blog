@@ -1,6 +1,6 @@
 {{ define "head" }}
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="{{ .Lang }}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -60,11 +60,11 @@
 <link rel="stylesheet" href="/static/fa/css/font-awesome.min.css?v=4.7.0">
 <link rel="stylesheet" href="/static/app.css?v=95">
 <link rel="stylesheet" href="/static/ui-reset.css?v=31">
-<link rel="stylesheet" href="/static/navtop.css?v=29">
+<link rel="stylesheet" href="/static/navtop.css?v=32">
 <link rel="stylesheet" href="/static/chroma.css?v=1">
 {{/* 文章详情（新版）的样式表。必须写在 head 里：排在 body 里的样式块之后解析时，
      浏览器会先按默认样式把导航和 128×128 的 logo 原图画出来，再跳成正常布局。 */}}
-{{ if .ArticleNewCSS }}<link rel="stylesheet" href="/static/article.css?v=33">{{ end }}
+{{ if .ArticleNewCSS }}<link rel="stylesheet" href="/static/article.css?v=57">{{ end }}
 <script>
 function showToast(msg, type) {
   var svgCheck = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l5 5 9-10"/></svg>';
@@ -120,16 +120,16 @@ function toggleFav(btn){
         var fav = d.data.favorited;
         btn.classList.toggle('favorited', fav);
         btn.querySelector('i').className = 'fa ' + (fav ? 'fa-bookmark' : 'fa-bookmark-o');
-        btn.querySelector('span').textContent = fav ? '已收藏' : '收藏';
+        btn.querySelector('span').textContent = fav ? __t('js.faved') : __t('js.fav_add');
         btn.setAttribute('data-favorited', fav ? 'true' : 'false');
         if(d.msg) showToast(d.msg, 'success');
       } else if(d.code === 401){
-        showToast('请先登录', 'warning');
+        showToast(__t('js.login_first'), 'warning');
       } else if(d.msg){
         showToast(d.msg, 'error');
       }
     })
-    .catch(function(){ showToast('操作失败', 'error'); });
+    .catch(function(){ showToast(__t('js.op_failed'), 'error'); });
 }
 </script>
 <script>
@@ -180,6 +180,15 @@ function toggleFav(btn){
 var WALLPAPER_CONFIG = {
   enabled: {{ if .Wallpaper }}true{{ else }}false{{ end }},
   api: "{{ .Wallpaper }}"
+};
+/* 前端文案表：服务端按当前语言导出 js.* 词条。app.js 用 __t(key, ...args) 取。 */
+window.I18N = {{ .I18NJS }};
+window.__t = function(key) {
+  var s = (window.I18N && window.I18N[key]) || key;
+  for (var i = 1; i < arguments.length; i++) {
+    s = s.replace('%s', arguments[i]).replace('%d', arguments[i]);
+  }
+  return s;
 };
 (function(){
   var d=localStorage.getItem('darkMode');
@@ -271,13 +280,13 @@ function applyWallpaper(url){
       <img class="gnav-icon" src="/static/favicon.png" alt="">
       <span>{{ .Site.SiteName }}</span>
     </a>
-    <nav class="gnav-links" id="gnavLinks" aria-label="主导航">
-      <a href="/">首页</a>
-      <a href="/archive">归档</a>
-      <a href="/album">相册</a>
-      <a href="/tags">标签</a>
-      <a href="/about">关于</a>
-      <a href="/guestbook">留言板</a>
+    <nav class="gnav-links" id="gnavLinks" aria-label="{{ call .T "nav.main" }}">
+      <a href="/">{{ call .T "nav.home" }}</a>
+      <a href="/archive">{{ call .T "nav.archive" }}</a>
+      <a href="/album">{{ call .T "nav.album" }}</a>
+      <a href="/tags">{{ call .T "nav.tags" }}</a>
+      <a href="/about">{{ call .T "nav.about" }}</a>
+      <a href="/guestbook">{{ call .T "nav.guestbook" }}</a>
     </nav>
     {{ template "nav-body" . }}
   </div>
@@ -286,6 +295,25 @@ function applyWallpaper(url){
 {{ end }}
 {{/* 导航右侧：常驻区（通知/账户）+ 工具区（背景/壁纸/明暗）
      窄屏时常驻区仍在浮条上可见，工具区收进「更多」菜单。 */}}
+{{/* 语言切换器：A4 纯文字「语言 ▾」下拉。
+     用 <a> 而不是 fetch，切换后可正常后退；next 带回当前路径保住位置。 */}}
+{{ define "lang-switcher" }}
+<div class="lv-menu" id="langSwitcher">
+  <button type="button" class="lv-btn icon-btn" id="langToggle" aria-haspopup="true" aria-expanded="false"
+          title="{{ call .T "lang.title" }}" aria-label="{{ call .T "lang.title" }}">
+    <i class="fa fa-globe" aria-hidden="true"></i>
+  </button>
+  <div class="lv-pop" role="menu">
+    <div class="lv-pop-hd">{{ call .T "lang.title" }}</div>
+    {{ $lang := .Lang }}{{ $next := .RequestURI }}
+    {{ range .Langs }}
+    <a class="lv-item{{ if eq .Code $lang }} on{{ end }}" role="menuitem"
+       href="/api/language?lang={{ .Code }}&amp;next={{ $next }}">{{ .Name }}</a>
+    {{ end }}
+  </div>
+</div>
+{{ end }}
+
 {{ define "nav-body" }}
     <div class="nav-tools">
       {{/* 常驻区：搜索 + 通知 + 账户，任何宽度都显示。
@@ -293,12 +321,12 @@ function applyWallpaper(url){
       <div class="nav-primary">
         {{/* 搜索：悬停/聚焦滑出输入框，回车跳搜索页；未登录也显示 */}}
         <div class="nav-search" data-search-url="/search">
-          <input type="text" id="navSearchInput" placeholder="搜索文章…" aria-label="搜索文章">
-          <button class="icon-btn nav-search-btn" id="navSearchBtn" type="button" title="搜索"><i class="fa fa-search"></i></button>
+          <input type="text" id="navSearchInput" placeholder="{{ call .T "nav.search_ph" }}" aria-label="{{ call .T "nav.search" }}">
+          <button class="icon-btn nav-search-btn" id="navSearchBtn" type="button" title="{{ call .T "nav.search" }}"><i class="fa fa-search"></i></button>
         </div>
         {{ if .CurrentUser }}
-        <a href="/me/notifications" class="nav-bell" title="通知">
-          <i class="fa fa-bell-o"></i><span class="nav-bell-text">通知</span>{{ if .UnreadNotifications }}<span class="nav-badge">{{ if gt .UnreadNotifications 99 }}99+{{ else }}{{ .UnreadNotifications }}{{ end }}</span>{{ end }}
+        <a href="/me/notifications" class="nav-bell" title="{{ call .T "nav.notifications" }}">
+          <i class="fa fa-bell-o"></i><span class="nav-bell-text">{{ call .T "nav.notifications" }}</span>{{ if .UnreadNotifications }}<span class="nav-badge">{{ if gt .UnreadNotifications 99 }}99+{{ else }}{{ .UnreadNotifications }}{{ end }}</span>{{ end }}
         </a>
         <div class="user-dropdown">
           <a href="/me" class="user-chip" id="userChip">
@@ -306,16 +334,16 @@ function applyWallpaper(url){
             <span class="user-chip-name">{{ .CurrentUser.Nickname }}</span>
           </a>
           <div class="dropdown-menu" id="dropdownMenu">
-            <a href="/user/{{ .CurrentUser.ID }}"><i class="fa fa-user"></i> 个人主页</a>
-            <a href="/me"><i class="fa fa-cog"></i> 个人中心</a>
-            {{ if .CurrentUser.IsAdmin }}<a href="/admin"><i class="fa fa-dashboard"></i> 后台管理</a>{{ end }}
+            <a href="/user/{{ .CurrentUser.ID }}"><i class="fa fa-user"></i> {{ call .T "nav.profile" }}</a>
+            <a href="/me"><i class="fa fa-cog"></i> {{ call .T "nav.center" }}</a>
+            {{ if .CurrentUser.IsAdmin }}<a href="/admin"><i class="fa fa-dashboard"></i> {{ call .T "nav.admin" }}</a>{{ end }}
             <hr>
-            <form action="/logout" method="post" class="inline-form"><button class="link-btn dropdown-btn"><i class="fa fa-sign-out"></i> 退出登录</button></form>
+            <form action="/logout" method="post" class="inline-form"><button class="link-btn dropdown-btn"><i class="fa fa-sign-out"></i> {{ call .T "nav.logout" }}</button></form>
           </div>
         </div>
         {{ else }}
-        <a href="/login" class="nav-auth-link">登录</a>
-        <a href="/register" class="nav-auth-link nav-auth-primary">注册</a>
+        <a href="/login" class="nav-auth-link">{{ call .T "nav.login" }}</a>
+        <a href="/register" class="nav-auth-link nav-auth-primary">{{ call .T "nav.register" }}</a>
         {{ end }}
       </div>
 
@@ -324,14 +352,16 @@ function applyWallpaper(url){
       <div class="nav-links">
         {{/* 窄屏浮层里的页面链接（宽屏由 .gnav-links 承担，这里隐藏） */}}
         <div class="nav-links-pages">
-          <a href="/">首页</a>
-          <a href="/archive">归档</a>
-          <a href="/album">相册</a>
-          <a href="/tags">标签</a>
-          <a href="/about">关于</a>
-          <a href="/guestbook">留言板</a>
+          <a href="/">{{ call .T "nav.home" }}</a>
+          <a href="/archive">{{ call .T "nav.archive" }}</a>
+          <a href="/album">{{ call .T "nav.album" }}</a>
+          <a href="/tags">{{ call .T "nav.tags" }}</a>
+          <a href="/about">{{ call .T "nav.about" }}</a>
+          <a href="/guestbook">{{ call .T "nav.guestbook" }}</a>
         </div>
-        <button class="icon-btn" id="colorPickerToggle" title="背景颜色"><i class="fa fa-paint-brush"></i></button>
+        {{/* 语言切换器（A4：纯文字「语言 ▾」下拉） */}}
+        {{ template "lang-switcher" . }}
+        <button class="icon-btn" id="colorPickerToggle" title="{{ call .T "nav.bg_color" }}"><i class="fa fa-paint-brush"></i></button>
         <button class="icon-btn" id="wpUpload" title="上传本地背景（仅自己可见）"><i class="fa fa-upload"></i></button>
         <input type="file" id="wpUploadInput" accept="image/*" style="display:none">
         {{/* 壁纸按钮 + 悬停浮层：可直接粘贴图片链接设为壁纸 */}}
@@ -339,10 +369,10 @@ function applyWallpaper(url){
           <button class="icon-btn" id="wpRefresh" title="换一张壁纸"><i class="fa fa-picture-o"></i></button>
           <div class="wp-pop" role="dialog" aria-label="壁纸设置">
             {{/* 随机源选择：选完直接换一张，并记住选择 */}}
-            <div class="wp-pop-hd">随机壁纸源</div>
+            <div class="wp-pop-hd">{{ call .T "nav.wallpaper_src" }}</div>
             <div class="wp-src-list" id="wpSrcList">
               <button type="button" class="wp-src" data-src="uapis">
-                <span class="wp-src-name">uapis 随机图</span><span class="wp-src-tag">默认</span>
+                <span class="wp-src-name">uapis</span><span class="wp-src-tag">{{ call .T "nav.wallpaper_default" }}</span>
               </button>
               {{/* uapis 子分类：选 uapis 后展开，按设备过滤掉不可用的档
                    （acg 的 pc / mb 是两个独立资源池） */}}
@@ -355,18 +385,18 @@ function applyWallpaper(url){
                 {{ end }}
               </div>
               <button type="button" class="wp-src" data-src="loliapi">
-                <span class="wp-src-name">LoliAPI 二次元</span>
+                <span class="wp-src-name">LoliAPI</span>
               </button>
               <button type="button" class="wp-src" data-src="alcy">
-                <span class="wp-src-name">Alcy 随机图</span>
+                <span class="wp-src-name">Alcy</span>
               </button>
             </div>
-            <div class="wp-pop-hd" style="margin-top:12px">从链接设置壁纸</div>
+            <div class="wp-pop-hd" style="margin-top:12px">{{ call .T "nav.wallpaper_from_url" }}</div>
             <div class="wp-pop-row">
               <input type="text" id="wpUrlInput" placeholder="https://example.com/bg.jpg" spellcheck="false" autocomplete="off">
-              <button type="button" id="wpUrlApply">应用</button>
+              <button type="button" id="wpUrlApply">{{ call .T "nav.wallpaper_apply" }}</button>
             </div>
-            <div class="wp-pop-ft">支持 jpg / png / webp 直链，仅对自己生效</div>
+            <div class="wp-pop-ft">{{ call .T "nav.wallpaper_hint" }}</div>
           </div>
         </div>
         {{/* 明/暗模式分段开关（smooth-option-switcher 平面两选项适配）：
@@ -390,8 +420,8 @@ function applyWallpaper(url){
     </div>
     <div id="color-picker">
       <div class="cp-mode-tabs">
-        <button class="cp-tab active" data-mode="light">浅色</button>
-        <button class="cp-tab" data-mode="dark">暗色</button>
+        <button class="cp-tab active" data-mode="light">{{ call .T "nav.color_light" }}</button>
+        <button class="cp-tab" data-mode="dark">{{ call .T "nav.color_dark" }}</button>
       </div>
       <div class="cp-presets" id="cp-presets-light">
         <button style="background:#f0f2f5" data-color="#f0f2f5" title="浅灰"></button>
@@ -414,12 +444,12 @@ function applyWallpaper(url){
         <button style="background:#282828" data-color="#282828" title="暗灰"></button>
       </div>
       <div class="cp-custom">
-        <label>自定义颜色</label>
+        <label>{{ call .T "nav.custom_color" }}</label>
         <div class="cp-slider-row">
           <input type="color" id="cp-color-input" value="#f0f2f5">
           <input type="text" id="cp-hex-input" value="#f0f2f5" maxlength="7" placeholder="#hex">
         </div>
-        <div class="cp-clear-wp"><a href="javascript:void(0)" id="wpClear">清除自定义背景</a></div>
+        <div class="cp-clear-wp"><a href="javascript:void(0)" id="wpClear">{{ call .T "nav.clear_bg" }}</a></div>
       </div>
     </div>
 {{- end }}
@@ -455,7 +485,7 @@ function applyWallpaper(url){
   </div>
 </footer>
 */}}
-<script src="/static/app.js?v=47" defer></script>
+<script src="/static/app.js?v=52" defer></script>
 </body>
 </html>
 {{ end }}
@@ -468,10 +498,10 @@ function applyWallpaper(url){
 {{ if .Status }}{{ $qs = printf "%s&status=%s" $qs .Status }}{{ end }}
 {{ if .ArticleID }}{{ $qs = printf "%s&article_id=%v" $qs .ArticleID }}{{ end }}
 {{ if .UserID }}{{ $qs = printf "%s&user_id=%v" $qs .UserID }}{{ end }}
-<nav class="pagination" style="margin-top:20px" aria-label="分页">
+<nav class="pagination" style="margin-top:20px" aria-label="{{ call .T "pg.prev" }}">
   {{ if .HasPrev }}
-    <a class="pg-edge" href="?page=1{{ $qs }}" aria-label="首页">&laquo;</a>
-    <a class="pg-edge" href="?page={{ sub .Page 1 }}{{ $qs }}" aria-label="上一页">&lsaquo;</a>
+    <a class="pg-edge" href="?page=1{{ $qs }}" aria-label="{{ call .T "pg.first" }}">&laquo;</a>
+    <a class="pg-edge" href="?page={{ sub .Page 1 }}{{ $qs }}" aria-label="{{ call .T "pg.prev" }}">&lsaquo;</a>
   {{ end }}
   {{ range $p := pageItems .Page .Total .PageSize 2 }}
     {{ if eq $p 0 }}
@@ -483,17 +513,17 @@ function applyWallpaper(url){
     {{ end }}
   {{ end }}
   {{ if .HasNext }}
-    <a class="pg-edge" href="?page={{ add .Page 1 }}{{ $qs }}" aria-label="下一页">&rsaquo;</a>
-    <a class="pg-edge" href="?page={{ $last }}{{ $qs }}" aria-label="末页">&raquo;</a>
+    <a class="pg-edge" href="?page={{ add .Page 1 }}{{ $qs }}" aria-label="{{ call .T "pg.next" }}">&rsaquo;</a>
+    <a class="pg-edge" href="?page={{ $last }}{{ $qs }}" aria-label="{{ call .T "pg.last" }}">&raquo;</a>
   {{ end }}
   <form class="pg-jump" onsubmit="return pgJump(this, {{ $last }})" novalidate>
-    <span class="pg-jump-label">跳至</span>
+    <span class="pg-jump-label">{{ call .T "pg.jump" }}</span>
     <span class="pg-jump-box">
-      <input type="text" name="page" inputmode="numeric" maxlength="7" aria-label="跳转到指定页">
-      <button type="submit" aria-label="跳转">&rarr;</button>
+      <input type="text" name="page" inputmode="numeric" maxlength="7" aria-label="{{ call .T "pg.jump_aria" }}">
+      <button type="submit" aria-label="{{ call .T "pg.go_aria" }}">&rarr;</button>
     </span>
   </form>
-  <span class="pg-total">共 {{ .Total }} 条 / {{ $last }} 页</span>
+  <span class="pg-total">{{ call .TF "pg.total" .Total $last }}</span>
 </nav>
 {{ end }}
 {{ end }}

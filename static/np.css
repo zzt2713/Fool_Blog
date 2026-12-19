@@ -116,6 +116,20 @@ html.dark .badge-rec {
   background: rgba(240, 172, 31, .13);
   border-color: rgba(240, 172, 31, .4);
 }
+/* 热门：沿用评论区 .cmt-pill-hot 的橙色调（浅橙底 + 橙字 + 无描边） */
+.badge-hot {
+  display: inline-flex; align-items: center; gap: 3px;
+  margin-left: 7px; padding: 1px 8px;
+  border-radius: 5px;
+  font-size: 10.5px; font-weight: 800; letter-spacing: .07em;
+  line-height: 1.5; vertical-align: middle;
+  color: #f97316;
+  background: rgba(249, 115, 22, .1);
+}
+html.dark .badge-hot {
+  color: #fb923c;
+  background: rgba(249, 115, 22, .18);
+}
 /* 注册按钮：与「登录」同为普通导航链接样式，仅保留加粗以作区分 */
 .nav-links > a.btn-mini {
   background: transparent; border: none; box-shadow: none;
@@ -622,6 +636,11 @@ html.dark .np-notify:hover { background: rgba(255, 255, 255, .03); }
   text-decoration: none; display: block;
 }
 .np-notify-text:hover { color: var(--primary); text-decoration: none; }
+/* 成就通知的奖杯图标，替代没有触发者时的空头像 */
+.np-ach-icon {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; font-size: 18px;
+}
 .np-notify-text strong { font-weight: 700; }
 .np-notify-article {
   display: inline-block; color: var(--primary);

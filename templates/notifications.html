@@ -1,16 +1,16 @@
 {{ define "notifications" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 {{ template "nav" . }}
 
 <div class="np">
 
   <header class="np-head">
     <p class="np-kicker">Notifications</p>
-    <h1 class="np-title">我的通知</h1>
-    <p class="np-sub">有人回复、评论或点赞你时，会出现在这里。</p>
+    <h1 class="np-title">{{ call .T "notif.title" }}</h1>
+    <p class="np-sub">{{ call .T "notif.sub" }}</p>
     {{ if .Notifications }}
-    <div class="np-head-meta"><span><b>{{ .Total }}</b> 条通知</span></div>
+    <div class="np-head-meta"><span><b>{{ .Total }}</b> {{ call .T "notif.count" }}</span></div>
     {{ end }}
   </header>
 
@@ -19,21 +19,32 @@
     <div class="np-panel np-body-flush">
       {{ range .Notifications }}
       {{ $link := printf "/article/%d#comments" .ArticleID }}{{ if .ArticleSlug }}{{ $link = printf "/article/%s#comments" .ArticleSlug }}{{ end }}
+      {{ if eq .Type "achievement" }}{{ $link = "/me" }}{{ end }}
       <div class="np-notify{{ if not .IsRead }} is-unread{{ end }}">
         <span class="np-avatar">
-          <a href="/user/{{ .ActorID }}" title="{{ .ActorNickname }}">
-            {{ if .ActorAvatar }}<img src="{{ .ActorAvatar }}" alt="">{{ else }}{{ firstChar .ActorNickname }}{{ end }}
-          </a>
+          {{ if eq .Type "achievement" }}
+            {{/* 成就通知没有触发者，显示奖杯而不是空头像 */}}
+            <span class="np-ach-icon">🏆</span>
+          {{ else }}
+            <a href="/user/{{ .ActorID }}" title="{{ .ActorNickname }}">
+              {{ if .ActorAvatar }}<img src="{{ .ActorAvatar }}" alt="">{{ else }}{{ firstChar .ActorNickname }}{{ end }}
+            </a>
+          {{ end }}
         </span>
         <div class="np-notify-body">
           <a class="np-notify-text" href="{{ $link }}">
-            <strong>{{ .ActorNickname }}</strong>
-            {{ if eq .Type "comment_reply" }}回复了你的评论
-            {{ else if eq .Type "comment_received" }}评论了你的文章
-            {{ else if eq .Type "article_liked" }}赞了你的文章
-            {{ else if eq .Type "comment_liked" }}赞了你的评论
-            {{ else }}给你发来一条通知{{ end }}
-            {{ if .ArticleTitle }}<span class="np-notify-article">《{{ .ArticleTitle }}》</span>{{ end }}
+            {{ if eq .Type "achievement" }}
+              {{/* 成就没有触发者，文案存在 Text 里 */}}
+              {{ call $.T "notif.achievement" }}<strong>{{ .Text }}</strong>
+            {{ else }}
+              <strong>{{ .ActorNickname }}</strong>
+              {{ if eq .Type "comment_reply" }}{{ call $.T "notif.reply" }}
+              {{ else if eq .Type "comment_received" }}{{ call $.T "notif.comment" }}
+              {{ else if eq .Type "article_liked" }}{{ call $.T "notif.like_post" }}
+              {{ else if eq .Type "comment_liked" }}{{ call $.T "notif.like_comment" }}
+              {{ else }}{{ call $.T "notif.generic" }}{{ end }}
+              {{ if .ArticleTitle }}<span class="np-notify-article">《{{ .ArticleTitle }}》</span>{{ end }}
+            {{ end }}
           </a>
           <span class="np-notify-time">{{ formatTime .CreatedAt }}</span>
         </div>
@@ -42,7 +53,7 @@
     </div>
     <div class="np-pagination">{{ template "pagination" . }}</div>
     {{ else }}
-    <div class="np-panel np-empty"><i class="fa fa-bell-o"></i><p>暂无通知。</p></div>
+    <div class="np-panel np-empty"><i class="fa fa-bell-o"></i><p>{{ call .T "notif.empty" }}</p></div>
     {{ end }}
   </section>
 

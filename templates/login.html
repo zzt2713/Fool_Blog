@@ -1,38 +1,38 @@
 {{ define "login" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 {{ template "nav" . }}
 
 <div class="np">
   <div class="np-auth-wrap">
     <div class="np-auth">
-      <h1 class="np-auth-title">欢迎回来</h1>
-      <p class="np-auth-sub">登录后即可评论、收藏与接收通知</p>
+      <h1 class="np-auth-title">{{ call .T "login.title" }}</h1>
+      <p class="np-auth-sub">{{ call .T "login.sub" }}</p>
 
       {{ if .Error }}<p class="np-alert" style="margin-bottom:18px">{{ .Error }}</p>{{ end }}
 
-      <form action="/login" method="post" class="np-form" data-loading-text="登录中…" novalidate>
+      <form action="/login" method="post" class="np-form" data-loading-text="{{ call .T "login.loading" }}" novalidate>
         <input type="hidden" name="next" value="{{ .Next }}">
         <label class="np-field">
-          <span>用户名</span>
-          <input name="username" value="{{ .Username }}" required autofocus autocomplete="username" placeholder="请输入用户名">
+          <span>{{ call .T "login.username" }}</span>
+          <input name="username" value="{{ .Username }}" required autofocus autocomplete="username" placeholder="{{ call .T "login.username_ph" }}">
         </label>
         <label class="np-field">
-          <span>密码</span>
+          <span>{{ call .T "login.password" }}</span>
           <span class="np-input-wrap">
-            <input type="password" name="password" required autocomplete="current-password" placeholder="请输入密码">
-            <button type="button" class="np-eye" onclick="togglePwd(this)" aria-label="显示密码">
+            <input type="password" name="password" required autocomplete="current-password" placeholder="{{ call .T "login.password_ph" }}">
+            <button type="button" class="np-eye" onclick="togglePwd(this)" aria-label="{{ call .T "login.show_pwd" }}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
           </span>
         </label>
-        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit">登 录</button>
+        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit">{{ call .T "login.submit" }}</button>
       </form>
 
       <div class="np-auth-foot">
-        没有账号？<a href="/register">立即注册</a>
+        {{ call .T "login.no_account" }}<a href="/register">{{ call .T "login.register_now" }}</a>
         <span style="opacity:.4;margin:0 8px">·</span>
-        <a href="/forgot">忘记密码</a>
+        <a href="/forgot">{{ call .T "login.forgot" }}</a>
       </div>
     </div>
   </div>

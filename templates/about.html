@@ -1,14 +1,14 @@
 {{ define "about" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 {{ template "nav" . }}
 
 <div class="np">
 
   <header class="np-head">
     <p class="np-kicker">About</p>
-    <h1 class="np-title">关于</h1>
-    <p class="np-sub">{{ if .Site.SiteSubtitle }}{{ .Site.SiteSubtitle }}{{ else }}认识一下这个站点与它的作者{{ end }}</p>
+    <h1 class="np-title">{{ call .T "about.title" }}</h1>
+    <p class="np-sub">{{ if .Site.SiteSubtitle }}{{ .Site.SiteSubtitle }}{{ else }}{{ call .T "about.sub" }}{{ end }}</p>
   </header>
 
   {{ if .AuthorUser }}
@@ -16,15 +16,15 @@
     <div class="np-panel np-author">
       <div class="np-author-id">
         <div class="np-hero-ava"{{ if .AuthorUser.AvatarFrame }} style="--avatar-frame: url('/static/avatar_frames/{{ .AuthorUser.AvatarFrame }}');"{{ end }}>
-          <a href="/user/{{ .AuthorUser.ID }}" class="avatar-link" title="查看 {{ .AuthorUser.Nickname }} 的主页">
+          <a href="/user/{{ .AuthorUser.ID }}" class="avatar-link" title="{{ call .TF "art.profile_home" .AuthorUser.Nickname }}">
             {{ if .AuthorUser.Avatar }}<img src="{{ .AuthorUser.Avatar }}" alt="">{{ else }}{{ firstChar .AuthorUser.Nickname }}{{ end }}
           </a>
         </div>
         <div class="np-author-name"><a href="/user/{{ .AuthorUser.ID }}">{{ .AuthorUser.Nickname }}</a></div>
         <span class="np-level np-level-{{ .AuthorUser.Level }}">Lv.{{ .AuthorUser.Level }} {{ levelTitle .AuthorUser.Level }}</span>
-        {{ if .AuthorUser.IsAI }}<span class="np-role np-role-ai"><b>AI</b> 管理员</span>
-        {{ else if .AuthorUser.IsSuperAdmin }}<span class="np-role np-role-super">超级管理员</span>
-        {{ else if .AuthorUser.IsAdmin }}<span class="np-role">网站管理员</span>{{ end }}
+        {{ if .AuthorUser.IsAI }}<span class="np-role np-role-ai"><b>AI</b> {{ call .T "role.ai_admin" }}</span>
+        {{ else if .AuthorUser.IsSuperAdmin }}<span class="np-role np-role-super">{{ call .T "role.super" }}</span>
+        {{ else if .AuthorUser.IsAdmin }}<span class="np-role">{{ call .T "role.admin" }}</span>{{ end }}
       </div>
       <div>
         {{ if .Site.AuthorIntro }}<p class="np-author-intro np-intro-quoted">{{ .Site.AuthorIntro }}</p>{{ end }}
@@ -63,7 +63,7 @@
         <button id="fav-btn" class="np-btn np-btn-sm {{ if .Favorited }}is-on{{ end }}" onclick="toggleFav(this)"
                 data-url="/article/{{ .AboutArticle.ID }}/favorite" data-favorited="{{ .Favorited }}">
           <i class="fa {{ if .Favorited }}fa-bookmark{{ else }}fa-bookmark-o{{ end }}"></i>
-          <span>{{ if .Favorited }}已收藏{{ else }}收藏{{ end }}</span>
+          <span>{{ if .Favorited }}{{ call .T "art.faved" }}{{ else }}{{ call .T "art.fav" }}{{ end }}</span>
         </button>
       </div>
     </div>

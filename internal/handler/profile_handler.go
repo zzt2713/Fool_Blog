@@ -116,12 +116,13 @@ func (h *Handler) ProfileUpdate() gin.HandlerFunc {
 		}
 		if errMsg == "" {
 			h.DB.Model(&model.User{}).Where("id = ?", u.ID).Updates(updates)
+			middleware.InvalidateUserCache(u.ID)
 		// 首次设置昵称奖励
 		if nickname != "" && u.Nickname == "" {
 			var cnt int64
 			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ?", u.ID, "profile_nickname").Count(&cnt)
 			if cnt == 0 {
-				service.GrantExp(h.DB, u.ID, 3, "profile_nickname")
+				service.GrantExp(h.DB, u.ID, service.ExpProfileEdit, "profile_nickname")
 			}
 		}
 		// 首次填写简介奖励
@@ -129,7 +130,7 @@ func (h *Handler) ProfileUpdate() gin.HandlerFunc {
 			var cnt int64
 			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ?", u.ID, "profile_bio").Count(&cnt)
 			if cnt == 0 {
-				service.GrantExp(h.DB, u.ID, 3, "profile_bio")
+				service.GrantExp(h.DB, u.ID, service.ExpProfileEdit, "profile_bio")
 			}
 		}
 			msg = "保存成功"
@@ -194,12 +195,13 @@ func (h *Handler) UploadAvatar() gin.HandlerFunc {
 			return
 		}
 		h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("avatar", url)
+		middleware.InvalidateUserCache(u.ID)
 		// 首次设置头像奖励
 		if u.Avatar == "" {
 			var count int64
 			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ?", u.ID, "profile_avatar").Count(&count)
 			if count == 0 {
-				service.GrantExp(h.DB, u.ID, 5, "profile_avatar")
+				service.GrantExp(h.DB, u.ID, service.ExpProfileEdit, "profile_avatar")
 			}
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"url": url}})
@@ -222,6 +224,7 @@ func (h *Handler) SetAvatarFrame() gin.HandlerFunc {
 			}
 		}
 		h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("avatar_frame", frame)
+		middleware.InvalidateUserCache(u.ID)
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"frame": frame}})
 	}
 }
@@ -275,15 +278,24 @@ func (h *Handler) CheckIn() gin.HandlerFunc {
 		}
 
 		nowT := time.Now()
-		h.DB.Model(&model.User{}).Where("id = ?", u.ID).Updates(map[string]any{
-			"last_check_in_at":      &nowT,
-			"consecutive_check_in": consecutive,
-		})
-		expAmount := consecutive
-		if expAmount > 7 {
-			expAmount = 7
+		// 用带条件的 UPDATE 抢占签到权，避免并发请求重复发经验
+		res := h.DB.Model(&model.User{}).
+			Where("id = ? AND (last_check_in_at IS NULL OR DATE(last_check_in_at) < ?)", u.ID, today).
+			Updates(map[string]any{
+				"last_check_in_at":      &nowT,
+				"consecutive_check_in": consecutive,
+			})
+		if res.Error != nil || res.RowsAffected == 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "今天已签到", "data": gin.H{"consecutive": u.ConsecutiveCheckIn}})
+			return
+		}
+
+		expAmount := consecutive*2 + service.ExpCheckinBase
+		if expAmount > service.ExpCheckinMax {
+			expAmount = service.ExpCheckinMax
 		}
 		service.GrantExp(h.DB, u.ID, expAmount, "checkin")
+		service.CheckStreakAchievement(h.DB, u.ID, consecutive)
 
 		// 签到连续里程碑奖励
 		msg := fmt.Sprintf("签到成功，+%d EXP", expAmount)
@@ -443,12 +455,13 @@ func (h *Handler) RandomAvatar() gin.HandlerFunc {
 
 		url := "/" + filepath.ToSlash(dst)
 		h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("avatar", url)
+		middleware.InvalidateUserCache(u.ID)
 		// 首次设置头像奖励
 		if u.Avatar == "" {
 			var count int64
 			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ?", u.ID, "profile_avatar").Count(&count)
 			if count == 0 {
-				service.GrantExp(h.DB, u.ID, 5, "profile_avatar")
+				service.GrantExp(h.DB, u.ID, service.ExpProfileEdit, "profile_avatar")
 			}
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"url": url}})

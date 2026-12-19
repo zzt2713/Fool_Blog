@@ -1,29 +1,29 @@
 {{ define "forgot" }}
 {{ template "head" . }}
-<link rel="stylesheet" href="/static/np.css?v=20">
+<link rel="stylesheet" href="/static/np.css?v=23">
 {{ template "nav" . }}
 
 <div class="np">
   <div class="np-auth-wrap">
     <div class="np-auth">
-      <h1 class="np-auth-title">忘记密码</h1>
-      <p class="np-auth-sub">用注册邮箱接收验证码，然后设置新密码</p>
+      <h1 class="np-auth-title">{{ call .T "forgot.title" }}</h1>
+      <p class="np-auth-sub">{{ call .T "forgot.sub" }}</p>
 
       {{ if .Error }}<p class="np-alert" id="err-msg" style="display:none;margin-bottom:18px">{{ .Error }}</p>{{ end }}
 
       <form method="post" action="/forgot" class="np-form" novalidate>
         <label class="np-field">
-          <span>用户名</span>
-          <input type="text" name="username" value="{{ .Username }}" required placeholder="输入用户名">
+          <span>{{ call .T "forgot.username" }}</span>
+          <input type="text" name="username" value="{{ .Username }}" required placeholder="{{ call .T "forgot.username_ph" }}">
         </label>
         <label class="np-field">
-          <span>注册邮箱</span>
-          <input type="email" name="email" value="{{ .Email }}" required placeholder="输入注册时的邮箱">
+          <span>{{ call .T "forgot.email" }}</span>
+          <input type="email" name="email" value="{{ .Email }}" required placeholder="{{ call .T "forgot.email_ph" }}">
         </label>
-        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit">发送验证码</button>
+        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit">{{ call .T "forgot.send" }}</button>
       </form>
 
-      <div class="np-auth-foot"><a href="/login">返回登录</a></div>
+      <div class="np-auth-foot"><a href="/login">{{ call .T "forgot.back_login" }}</a></div>
     </div>
   </div>
 </div>
