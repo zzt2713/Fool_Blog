@@ -1,0 +1,57 @@
+{{ define "admin_releases" }}
+{{ template "admin_head" . }}
+{{ template "admin_shell_open" . }}
+
+<div class="page-hd">
+  <div>
+    <h2>更新公告</h2>
+    <p class="page-sub">发布前台更新弹窗内容 · 支持 Markdown 格式说明</p>
+  </div>
+</div>
+
+<div class="panel">
+  {{ if .Editing }}
+    <h3>编辑更新公告 <span class="muted" style="font-size:12px;font-weight:400">#{{ .Editing.ID }}</span></h3>
+    <form method="post" action="/admin/releases/{{ .Editing.ID }}" class="form">
+      <label>标题<input name="title" value="{{ .Editing.Title }}" required placeholder="更新标题"></label>
+      <label>作者<input name="author" value="{{ .Editing.Author }}" placeholder="选填，不填则默认使用当前用户昵称"></label>
+      <label>内容（支持 Markdown）<textarea name="content_md" rows="12" placeholder="更新说明内容">{{ .Editing.ContentMD }}</textarea></label>
+      <div style="display:flex;gap:10px">
+        <button type="submit" class="btn primary">保存修改</button>
+        <a class="btn" href="/admin/releases">取消</a>
+      </div>
+    </form>
+  {{ else }}
+    <h3>发布更新公告</h3>
+    <form method="post" action="/admin/releases" class="form">
+      <label>标题<input name="title" required placeholder="如：博客系统 v1.8.1 更新：新增合集功能"></label>
+      <label>作者<input name="author" placeholder="选填，不填则默认使用当前用户昵称"></label>
+      <label>内容（支持 Markdown）<textarea name="content_md" rows="12" placeholder="写更新说明，支持 Markdown 语法"></textarea></label>
+      <div><button type="submit" class="btn primary"><i class="fa fa-paper-plane"></i> 发布更新公告</button></div>
+    </form>
+  {{ end }}
+</div>
+
+<div class="table-scroll">
+<table class="data-table">
+  <thead><tr><th>标题</th><th>作者</th><th>发布时间</th><th style="width:120px">操作</th></tr></thead>
+  <tbody>
+  {{ range .Releases }}
+    <tr>
+      <td><strong>{{ .Title }}</strong><div class="muted" style="font-size:11.5px">#{{ .ID }}</div></td>
+      <td class="muted">{{ .Author }}</td>
+      <td class="muted dt-col" style="font-size:12.5px">{{ formatTime .CreatedAt }}</td>
+      <td>
+        <div class="actions">
+          <a class="link-btn" href="/admin/releases?edit={{ .ID }}">编辑</a>
+          <button type="button" class="link-btn danger" onclick="deleteItem('/admin/releases/{{ .ID }}/delete', this, '确认删除该更新公告？')">删除</button>
+        </div>
+      </td>
+    </tr>
+  {{ else }}<tr><td colspan="4" class="empty-state">暂无更新公告</td></tr>{{ end }}
+  </tbody>
+</table>
+</div>
+
+{{ template "admin_shell_close" . }}
+{{ end }}

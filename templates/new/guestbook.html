@@ -1,0 +1,56 @@
+{{ define "new_guestbook" }}
+{{ template "new_head" . }}
+{{ template "new_nav" . }}
+
+<div class="ns-wrap-narrow" style="padding-top:32px">
+  <h1 style="font-size:28px;margin:0;font-weight:750;letter-spacing:-.02em">留言板</h1>
+  <p style="color:var(--ns-muted);font-size:13.5px;margin:6px 0 22px">共 <b style="color:var(--ns-text)">{{ .Total }}</b> 条留言 · 路过留个脚印</p>
+
+  <div class="ns-card ns-card-p" style="margin-bottom:22px">
+    {{ if .CurrentUser }}
+    <form method="post" action="/guestbook_new">
+      <textarea class="ns-inp" name="content" rows="3" placeholder="写下你的留言…（发布留言 +3 EXP）" required></textarea>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+        <span class="ns-faint" style="font-size:12px">请友善交流，勿发广告</span>
+        <button type="submit" class="ns-btn ns-btn-sm ns-btn-pri">提交留言</button>
+      </div>
+    </form>
+    {{ else }}
+    <div style="font-size:13.5px" class="ns-muted"><a href="/login?next=/guestbook_new" style="color:var(--ns-accent)">登录</a> 后即可发布留言。</div>
+    {{ end }}
+  </div>
+
+  {{ range .Messages }}
+  <div class="ns-card ns-card-p" style="margin-bottom:12px">
+    <div style="display:flex;gap:12px">
+      <div class="ns-ava">{{ if .User }}{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}{{ firstChar .Nickname }}{{ end }}{{ else }}{{ firstChar .Nickname }}{{ end }}</div>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap">
+          <b>{{ .Nickname }}</b>
+          {{ if .User }}<span class="ns-pill">Lv.{{ .User.Level }}</span>{{ end }}
+          <span class="ns-faint ns-num" style="margin-left:auto;font-size:12px">{{ formatTime .CreatedAt }}</span>
+        </div>
+        <div style="font-size:14.5px;line-height:1.7;margin-top:6px;white-space:pre-wrap;overflow-wrap:break-word">{{ .Content }}</div>
+      </div>
+    </div>
+  </div>
+  {{ else }}
+  <div class="ns-card ns-card-p ns-muted" style="text-align:center">暂无留言</div>
+  {{ end }}
+
+  {{ $last := pageTotal .Total .PageSize }}
+  {{ if gt $last 1 }}
+  <nav class="ns-pager">
+    {{ if .HasPrev }}<a href="/guestbook_new?page={{ sub .Page 1 }}">上一页</a>{{ end }}
+    {{ range $p := pageItems .Page .Total .PageSize 2 }}
+      {{ if eq $p 0 }}<span style="border:0;background:none">…</span>
+      {{ else if eq $p $.Page }}<span class="cur">{{ $p }}</span>
+      {{ else }}<a href="/guestbook_new?page={{ $p }}">{{ $p }}</a>{{ end }}
+    {{ end }}
+    {{ if .HasNext }}<a href="/guestbook_new?page={{ add .Page 1 }}">下一页</a>{{ end }}
+  </nav>
+  {{ end }}
+</div>
+
+{{ template "new_foot" . }}
+{{ end }}

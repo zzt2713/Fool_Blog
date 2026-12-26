@@ -2,13 +2,13 @@
 {{ template "admin_head" . }}
 {{ template "admin_shell_open" . }}
 
-<div class="toolbar">
-  <div class="album-summary">
-    <i class="fa fa-picture-o"></i>
-    共 <b>{{ .Total }}</b> 张图片 · 占用 <b>{{ formatSize .TotalSize }}</b>
+<div class="page-hd">
+  <div>
+    <h2>相册图库</h2>
+    <p class="page-sub">共 <b>{{ .Total }}</b> 张图片 · 占用 <b>{{ formatSize .TotalSize }}</b> · 来自 uploads/article/</p>
   </div>
-  <div class="right">
-    <button class="btn" id="albumRefresh" onclick="location.reload()"><i class="fa fa-refresh"></i> 刷新</button>
+  <div class="page-hd-r">
+    <button type="button" class="btn" id="albumRefresh" onclick="location.reload()"><i class="fa fa-refresh"></i> 刷新</button>
   </div>
 </div>
 

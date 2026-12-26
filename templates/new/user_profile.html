@@ -1,0 +1,61 @@
+{{ define "new_user_profile" }}
+{{ template "new_head" . }}
+{{ template "new_nav" . }}
+
+<div class="ns-wrap-narrow" style="padding-top:32px">
+  <div class="ns-card ns-card-p" style="padding:26px 28px;background:linear-gradient(115deg,var(--ns-accent-soft),transparent 70%),var(--ns-surface)">
+    <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+      <div style="position:relative">
+        <div class="ns-ava" style="width:84px;height:84px;font-size:32px">{{ if .ProfileUser.Avatar }}<img src="{{ .ProfileUser.Avatar }}" alt="">{{ else }}{{ firstChar .ProfileUser.Nickname }}{{ end }}</div>
+        {{ if .ProfileUser.AvatarFrame }}<img src="/static/avatar_frames/{{ .ProfileUser.AvatarFrame }}" alt="" style="position:absolute;left:-20px;top:-20px;width:124px;height:124px;pointer-events:none">{{ end }}
+      </div>
+      <div style="flex:1;min-width:220px">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h1 style="margin:0;font-size:24px">{{ .ProfileUser.Nickname }}</h1>
+          <span class="ns-pill ns-pill-acc">Lv.{{ .ProfileUser.Level }} {{ .LevelTitle }}</span>
+          {{ if .ProfileUser.IsAdmin }}<span class="ns-pill">博主</span>{{ end }}
+        </div>
+        <div class="ns-faint ns-num" style="font-size:12.5px;margin-top:4px">@{{ .ProfileUser.Username }} · 注册于 {{ formatDateOnly .ProfileUser.CreatedAt }}</div>
+        {{ if .ProfileUser.Bio }}<p style="font-size:14px;color:var(--ns-muted);margin:8px 0 0">{{ .ProfileUser.Bio }}</p>{{ end }}
+      </div>
+      <a class="ns-btn ns-btn-sm ns-btn-pri" href="/user_new/{{ .ProfileUser.ID }}?tab=favorites">TA 的收藏</a>
+    </div>
+  </div>
+
+  <div class="ns-card ns-card-p" style="margin:18px 0">
+    <div style="font-weight:600;font-size:14px;margin-bottom:12px">贡献热力图</div>
+    <div data-ns-heatmap="/user/{{ .ProfileUser.ID }}/contributions"></div>
+  </div>
+
+  <div class="ns-tabs">
+    <a class="ns-tab {{ if eq .Tab "favorites" }}on{{ end }}" href="/user_new/{{ .ProfileUser.ID }}?tab=favorites">收藏的文章</a>
+    {{ if .ProfileUser.IsAdmin }}<a class="ns-tab {{ if eq .Tab "articles" }}on{{ end }}" href="/user_new/{{ .ProfileUser.ID }}?tab=articles">发布的文章</a>{{ end }}
+    <a class="ns-tab {{ if eq .Tab "comments" }}on{{ end }}" href="/user_new/{{ .ProfileUser.ID }}?tab=comments">评论记录</a>
+  </div>
+
+  {{ if eq .Tab "comments" }}
+  <div class="ns-card ns-card-p">
+    {{ range .Comments }}
+    <div style="padding:12px 0;border-bottom:1px solid var(--ns-rule)">
+      <div style="font-size:14px;line-height:1.65">{{ .Content }}</div>
+      <div class="ns-faint" style="font-size:12px;margin-top:6px">评论于 <a href="/article_new/{{ .ArticleID }}" style="color:var(--ns-accent)">《{{ .ArticleTitle }}》</a> · {{ formatTime .CreatedAt }}</div>
+    </div>
+    {{ else }}<div class="ns-muted" style="padding:20px;text-align:center">暂无评论记录</div>{{ end }}
+  </div>
+  {{ else }}
+  <div class="ns-card ns-card-p" style="padding-top:4px;padding-bottom:4px">
+    {{ range .Articles }}{{ template "new_row" . }}{{ else }}<div class="ns-muted" style="padding:24px;text-align:center">暂无内容</div>{{ end }}
+  </div>
+  {{ end }}
+
+  {{ $last := pageTotal .Total .PageSize }}
+  {{ if gt $last 1 }}
+  <nav class="ns-pager">
+    {{ if .HasPrev }}<a href="/user_new/{{ .ProfileUser.ID }}?tab={{ .Tab }}&page={{ sub .Page 1 }}">上一页</a>{{ end }}
+    {{ if .HasNext }}<a href="/user_new/{{ .ProfileUser.ID }}?tab={{ .Tab }}&page={{ add .Page 1 }}">下一页</a>{{ end }}
+  </nav>
+  {{ end }}
+</div>
+
+{{ template "new_foot" . }}
+{{ end }}

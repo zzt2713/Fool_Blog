@@ -3,7 +3,6 @@ package handler
 import (
 	"net/http"
 	"net/url"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -44,10 +43,7 @@ func (h *Handler) SetLanguage() gin.HandlerFunc {
 			next = "/"
 		}
 
-		// 只接受站内路径：必须以单个 / 开头，且不能是 //evil.com 这种协议相对地址
-		if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
-			next = "/"
-		}
+		next = safeNext(next)
 		if next == "/api/language" {
 			next = "/"
 		}

@@ -1,0 +1,184 @@
+{{ define "new_head" }}
+<!DOCTYPE html>
+<html lang="{{ .Lang }}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ .Title }} · {{ .Site.SiteName }}</title>
+{{ if .Site.SiteSubtitle }}<meta name="description" content="{{ .Site.SiteSubtitle }}">{{ end }}
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<link rel="stylesheet" href="/static/fa/css/font-awesome.min.css?v=4.7.0">
+<link rel="stylesheet" href="/static/new-site.css?v=1">
+<script>
+(function(){
+  var d=localStorage.getItem('darkMode');
+  var dark=d==='true'||(!d&&matchMedia('(prefers-color-scheme:dark)').matches);
+  if(dark)document.documentElement.classList.add('dark');
+})();
+</script>
+</head>
+<body class="ns-site">
+{{ end }}
+
+{{ define "new_nav" }}
+<header class="ns-gnav">
+  <div class="ns-gnav-in">
+    <a class="ns-brand" href="/_new"><img src="/static/favicon.png" alt=""><span>{{ .Site.SiteName }}</span></a>
+    <nav class="ns-links">
+      <a href="/_new" class="{{ if or (eq .Title "首页") }}on{{ end }}">{{ call .T "nav.home" }}</a>
+      <a href="/archive_new" class="{{ if eq .PageKey "archive" }}on{{ end }}">{{ call .T "nav.archive" }}</a>
+      <a href="/album_new" class="{{ if eq .PageKey "album" }}on{{ end }}">{{ call .T "nav.album" }}</a>
+      <a href="/tags_new" class="{{ if or (eq .PageKey "tags") (eq .PageKey "tag") }}on{{ end }}">{{ call .T "nav.tags" }}</a>
+      <a href="/about_new" class="{{ if eq .PageKey "about" }}on{{ end }}">{{ call .T "nav.about" }}</a>
+      <a href="/guestbook_new" class="{{ if eq .PageKey "guestbook" }}on{{ end }}">{{ call .T "nav.guestbook" }}</a>
+      <a href="/ai_new" class="{{ if eq .PageKey "ai" }}on{{ end }}" style="color:var(--ns-accent)">AI 专区</a>
+    </nav>
+    <div class="ns-nav-r">
+      <div class="ns-search-box" data-search-url="/search_new" style="display:inline-flex;align-items:center">
+        <input type="text" placeholder="{{ call .T "nav.search_ph" }}" onkeydown="if(event.key==='Enter'&&this.value.trim()){window.location.href='/search_new?q='+encodeURIComponent(this.value.trim());}" style="width:0;opacity:0;border:0;background:var(--ns-surface);color:var(--ns-text);height:32px;border-radius:8px;font-size:13px;outline:none;transition:width .2s">
+        <button type="button" class="ns-ic" data-ns-search-btn title="{{ call .T "nav.search" }}"><i class="fa fa-search"></i></button>
+      </div>
+      {{ if .CurrentUser }}
+      <button type="button" class="ns-ic" data-ns-pop="bell" title="通知"><i class="fa fa-bell-o"></i>{{ if .UnreadNotifications }}<span class="ns-bell-badge">{{ .UnreadNotifications }}</span>{{ end }}</button>
+      <div class="ns-user-menu">
+        <a class="ns-ava" href="/me_new" style="display:inline-flex">{{ if .CurrentUser.Avatar }}<img src="{{ .CurrentUser.Avatar }}" alt="">{{ else }}{{ firstChar .CurrentUser.Nickname }}{{ end }}</a>
+        <div class="ns-drop">
+          <a href="/me_new"><i class="fa fa-cog"></i> {{ call .T "nav.center" }}</a>
+          <a href="/user_new/{{ .CurrentUser.ID }}"><i class="fa fa-user"></i> 我的主页</a>
+          <a href="/me_new/notifications"><i class="fa fa-bell-o"></i> 消息通知</a>
+          {{ if .CurrentUser.IsAdmin }}<a href="/admin"><i class="fa fa-dashboard"></i> {{ call .T "nav.admin" }}</a>{{ end }}
+          <a href="javascript:void(0)" onclick="var f=document.createElement('form');f.method='post';f.action='/logout';document.body.appendChild(f);f.submit();" style="color:var(--ns-err)"><i class="fa fa-sign-out"></i> {{ call .T "nav.logout" }}</a>
+        </div>
+      </div>
+      {{ else }}
+      <a href="/login?next={{ .RequestURI | urlquery }}" class="ns-btn-auth">登录</a>
+      <a href="/register" class="ns-btn-auth solid ns-hide-sm">注册</a>
+      {{ end }}
+      <button type="button" class="ns-ic" data-ns-pop="wp" title="壁纸设置"><i class="fa fa-picture-o"></i></button>
+      <button type="button" class="ns-ic" data-ns-pop="lang" title="语言切换"><i class="fa fa-globe"></i></button>
+      <div class="ns-mode">
+        <button type="button" data-ns-mode="light" title="明亮"><i class="fa fa-sun-o"></i></button>
+        <button type="button" data-ns-mode="dark" title="暗黑"><i class="fa fa-moon-o"></i></button>
+      </div>
+      <button type="button" class="ns-ic ns-burger" data-ns-pop="menu" title="菜单"><i class="fa fa-bars"></i></button>
+    </div>
+  </div>
+</header>
+{{ end }}
+
+{{ define "new_foot" }}
+<footer class="ns-gfoot">
+  <div class="ns-gfoot-in">
+    <div>
+      <div style="font-weight:700;font-size:16px;color:var(--ns-text);margin-bottom:4px">{{ .Site.SiteName }}</div>
+      <div>{{ .Site.SiteSubtitle }}</div>
+      <div style="font-size:12px;color:var(--ns-faint);margin-top:10px">Powered by Fool Blog · Go</div>
+    </div>
+    <div style="font-size:12.5px;line-height:2">
+      <a href="/_new">新版首页</a> · <a href="/posts_new">全部文章</a> · <a href="/ai_new">AI 专区</a> · <a href="/about_new">关于</a><br>
+      <a href="/" style="color:var(--ns-accent)">切换回经典版首页 →</a>
+      {{ if .Site.ICPInfo }}<div style="color:var(--ns-faint)">{{ .Site.ICPInfo }}</div>{{ end }}
+    </div>
+  </div>
+</footer>
+{{ template "new_release" . }}
+{{ if .VisitNonce }}<script>
+(function(){
+  var nonce = "{{ .VisitNonce }}", sent = false;
+  function send(){ if (sent || document.visibilityState === 'hidden') return; sent = true; var b = new FormData(); b.append('nonce', nonce); try { navigator.sendBeacon('/api/visit', b); } catch(e){} }
+  if (document.readyState === 'complete') send(); else window.addEventListener('load', send, { once: true });
+  setTimeout(send, 15000);
+  document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') send(); });
+})();
+</script>{{ end }}
+<script src="/static/new-site.js?v=1"></script>
+</body>
+</html>
+{{ end }}
+
+{{ define "new_release" }}
+{{ with .LatestRelease }}
+<div id="nsRelMask" hidden style="position:fixed;inset:0;z-index:3000;background:rgba(5,10,26,.62);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px">
+  <div style="width:min(560px,100%);max-height:86vh;overflow:hidden;display:flex;flex-direction:column;border-radius:18px;background:rgba(15,24,48,.95);color:#eef4ff;border:1px solid rgba(120,170,255,.24);box-shadow:0 28px 80px rgba(0,0,0,.55)">
+    <div style="padding:20px 24px 12px;display:flex;gap:12px;align-items:flex-start">
+      <h3 style="margin:0;font-size:19px;line-height:1.4;flex:1">{{ .Title }}</h3>
+      <button type="button" id="nsRelX" style="border:0;background:none;color:#94a3b8;font-size:18px;cursor:pointer">✕</button>
+    </div>
+    <div class="ns-prose" style="padding:0 24px 18px;overflow-y:auto;color:#dbeafe;font-size:14px">{{ safehtml .ContentHTML }}</div>
+    <div style="padding:12px 24px;border-top:1px solid rgba(255,255,255,.1);display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:12px;color:#94a3b8">本次更新说明只显示一次</span>
+      <button type="button" id="nsRelOk" class="ns-btn ns-btn-pri ns-btn-sm" style="height:34px;padding:0 20px">我知道了</button>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var mask=document.getElementById('nsRelMask');
+  if(!mask)return;
+  var id='{{ .ID }}';
+  if(localStorage.getItem('release_seen')===id){ mask.style.display='none'; return; }
+  mask.hidden=false;
+  function close(){ mask.style.display='none'; localStorage.setItem('release_seen', id); }
+  document.getElementById('nsRelX').addEventListener('click', close);
+  document.getElementById('nsRelOk').addEventListener('click', close);
+  mask.addEventListener('click', function(e){ if(e.target===mask) close(); });
+})();
+</script>
+{{ end }}
+{{ end }}
+
+{{ define "new_card" }}
+<article class="ns-cov-card" data-ns-href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}" style="cursor:pointer">
+  <div class="ns-cov-img">
+    {{ $cover := .Cover }}
+    {{ if $cover }}<img src="{{ thumbURL $cover }}" alt="{{ .Title }}" loading="lazy" onerror="this.onerror=null;this.src='{{ $cover }}'">{{ else }}<div style="height:100%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#2563eb,#60a5fa);color:#fff;font-weight:700;padding:16px;text-align:center;font-size:15px">{{ .Title }}</div>{{ end }}
+    <div style="position:absolute;top:10px;left:10px;display:flex;gap:5px">
+      {{ if eq .IsTop 1 }}<span class="ns-pill ns-pill-red">置顶</span>{{ else if .IsRecommended }}<span class="ns-pill" style="background:#2563eb;color:#fff">推荐</span>{{ end }}
+      {{ if .IsAI }}<span class="ns-pill" style="background:rgba(255,255,255,.92);color:#1e40af">AI</span>{{ end }}
+    </div>
+  </div>
+  <div class="ns-cov-bd">
+    <h3 class="ns-cov-tt">{{ .Title }}</h3>
+    <p class="ns-cov-ex">{{ .Summary }}</p>
+    <div class="ns-cov-meta">
+      <span class="ns-num">{{ .ViewCount }} 阅读 · {{ .CommentCount }} 评论</span>
+      <span class="ns-num">{{ formatDateOnly .CreatedAt }}</span>
+    </div>
+  </div>
+</article>
+{{ end }}
+
+{{ define "new_row" }}
+<div class="ns-lrow" data-ns-href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}" style="cursor:pointer">
+  {{ if .Cover }}<img class="ns-lthumb" src="{{ thumbURL .Cover }}" alt="" loading="lazy" onerror="this.style.display='none'">{{ end }}
+  <div class="ns-lbody">
+    <div style="display:flex;gap:5px;margin-bottom:5px">
+      {{ if eq .IsTop 1 }}<span class="ns-pill ns-pill-red">置顶</span>{{ else if .IsRecommended }}<span class="ns-pill ns-pill-acc">推荐</span>{{ end }}
+      {{ if .IsAI }}<span class="ns-pill-ai ns-pill">AI 生成</span>{{ end }}
+    </div>
+    <a class="ns-ltt" href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
+    <p class="ns-lex">{{ .Summary }}</p>
+    <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--ns-faint);gap:8px">
+      <span class="ns-num">{{ .ViewCount }} 阅读 · {{ .CommentCount }} 评论</span>
+      <span>{{ range $i, $t := .Tags }}{{ if $i }} {{ end }}#{{ $t.Name }}{{ end }}</span>
+    </div>
+  </div>
+</div>
+{{ end }}
+
+{{ define "new_pager" }}
+{{ $last := pageTotal .Total .PageSize }}
+{{ if gt $last 1 }}
+{{ $base := .BasePath }}{{ if not $base }}{{ $base = .RequestURI }}{{ end }}
+<nav class="ns-pager" aria-label="分页">
+  {{ if .HasPrev }}<a href="{{ $base }}?page={{ sub .Page 1 }}">上一页</a>{{ end }}
+  {{ range $p := pageItems .Page .Total .PageSize 2 }}
+    {{ if eq $p 0 }}<span style="border:0;background:none">…</span>
+    {{ else if eq $p $.Page }}<span class="cur">{{ $p }}</span>
+    {{ else }}<a href="{{ $base }}?page={{ $p }}">{{ $p }}</a>{{ end }}
+  {{ end }}
+  {{ if .HasNext }}<a href="{{ $base }}?page={{ add .Page 1 }}">下一页</a>{{ end }}
+  <span style="border:0;background:none;color:var(--ns-faint)">共 {{ .Total }} 篇</span>
+</nav>
+{{ end }}
+{{ end }}

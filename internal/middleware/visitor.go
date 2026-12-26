@@ -51,13 +51,10 @@ func isBot(ua string) bool {
 }
 
 // clientIP 取访客真实 IP。
-// 站点在 Cloudflare 后面：CF-Connecting-IP 是 CF 写入的原始 IP，最准。
-// nginx 侧也配了 real_ip 模块，正常情况下 c.ClientIP() 已经是真实 IP，
-// 这里保留 CF 头读取作为兜底。
+// 不能直接信任 CF-Connecting-IP：nginx 没有覆盖这个请求头，客户端伪造的值会原样透传。
+// nginx 已按 Cloudflare realip 还原 $remote_addr 并通过 X-Forwarded-For 传给后端，
+// Gin 只信任本机代理，所以 c.ClientIP() 拿到的就是可信的真实 IP。
 func clientIP(c *gin.Context) string {
-	if ip := strings.TrimSpace(c.GetHeader("CF-Connecting-IP")); ip != "" {
-		return ip
-	}
 	return c.ClientIP()
 }
 
@@ -84,6 +81,33 @@ var probePaths = []string{
 	"/boaform", "/solr/", "/hudson", "/jenkins",
 }
 
+// hasNonPageExt 判断路径后缀是不是静态资源（css/js/图片/字体等）
+func hasNonPageExt(path string) bool {
+	// 去掉查询串后再判断后缀
+	if i := strings.LastIndex(path, "."); i >= 0 {
+		ext := path[i:]
+		if j := strings.IndexAny(ext, "/?"); j >= 0 {
+			ext = ext[:j]
+		}
+		for _, e := range nonPageExts {
+			if ext == e {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isProbePath 判断是否是扫描器/漏洞探测的典型路径
+func isProbePath(path string) bool {
+	for _, p := range probePaths {
+		if strings.HasPrefix(path, p) {
+			return true
+		}
+	}
+	return false
+}
+
 // shouldCountVisit 判断这次请求是否算一次「页面访问」。
 // 只统计真正的页面打开：GET + 非静态资源 + 非探测路径 + Accept 含 text/html。
 // 这样扫描器（打 /.git/config、/.env）和资源请求都不会污染访客统计。
@@ -93,23 +117,8 @@ func shouldCountVisit(c *gin.Context) bool {
 	}
 	path := strings.ToLower(c.Request.URL.Path)
 
-	for _, p := range probePaths {
-		if strings.HasPrefix(path, p) {
-			return false
-		}
-	}
-
-	// 去掉查询串后再判断后缀
-	if i := strings.LastIndex(path, "."); i >= 0 {
-		ext := path[i:]
-		if j := strings.IndexAny(ext, "/?"); j >= 0 {
-			ext = ext[:j]
-		}
-		for _, e := range nonPageExts {
-			if ext == e {
-				return false
-			}
-		}
+	if isProbePath(path) || hasNonPageExt(path) {
+		return false
 	}
 
 	// 浏览器打开页面会带 Accept: text/html。脚本/爬虫常带 */* 或不带。
@@ -121,6 +130,16 @@ func shouldCountVisit(c *gin.Context) bool {
 	return true
 }
 
+// needsVisitorStats 判断这次请求会不会渲染前台页面（页脚/首页要显示访客数字）。
+// API、后台、静态资源、探测路径都不渲染前台模板，没必要为了两个数字去查 visitor_stats。
+func needsVisitorStats(c *gin.Context) bool {
+	path := strings.ToLower(c.Request.URL.Path)
+	if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/admin") {
+		return false
+	}
+	return !isProbePath(path) && !hasNonPageExt(path)
+}
+
 // TrackVisitor 中间件：
 //  1. 给页面请求下发一次性 nonce（前端信标要用）
 //  2. 读取访客统计放进 context（页脚展示）
@@ -129,23 +148,19 @@ func shouldCountVisit(c *gin.Context) bool {
 // 只有真正跑了 JS 的浏览器才会发，UA 伪装的简单爬虫进不来。
 func TrackVisitor(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		today := time.Now().Format("2006-01-02")
-
 		// 只有「像页面」的请求才需要 nonce；静态资源、爬虫都不发。
-		// 但统计读取是每个请求都要的（页脚、首页作者卡都要显示数字）。
 		if !isBot(c.GetHeader("User-Agent")) && shouldCountVisit(c) &&
 			c.Request.Method == http.MethodGet {
 			c.Set("visitNonce", NewVisitNonce(clientIP(c)))
 		}
 
-		var stats model.VisitorStats
-		if err := db.Where("date = ?", today).First(&stats).Error; err != nil {
-			stats = model.VisitorStats{Date: today, TodayCount: 0, TotalCount: 0}
+		// 只有会渲染前台模板的请求才需要读访客数字（页脚、首页作者卡）。
+		if needsVisitorStats(c) {
+			c.Set("visitorStats", VisitorStatsData{
+				TodayCount: currentTodayCount(db),
+				TotalCount: currentTotalCount(db),
+			})
 		}
-		c.Set("visitorStats", VisitorStatsData{
-			TodayCount: stats.TodayCount,
-			TotalCount: currentTotalCount(db),
-		})
 
 		c.Next()
 	}
@@ -181,6 +196,8 @@ func RecordVisit(db *gorm.DB, ip string) {
 				"updated_at":  time.Now(),
 			})
 	}
+	// 统计更新完再让当日缓存失效，避免并发请求在更新前又把旧值缓存回来
+	invalidateTodayCount()
 
 	// 每日唯一访客给所有管理员加 1 经验
 	var admins []model.User
@@ -210,6 +227,41 @@ var (
 )
 
 const totalCountTTL = 60 * time.Second
+
+// 今日访问数缓存：原来每个页面请求都要查一次 visitor_stats，
+// 缓存 15 秒 + 记录新访客时主动失效，数字基本实时又不至于每请求一条 SQL。
+var (
+	todayCountCache     int64
+	todayCountCacheDate string
+	todayCountCacheTime time.Time
+	todayCountMu        sync.Mutex
+)
+
+const todayCountTTL = 15 * time.Second
+
+func currentTodayCount(db *gorm.DB) int64 {
+	today := time.Now().Format("2006-01-02")
+	todayCountMu.Lock()
+	defer todayCountMu.Unlock()
+
+	if todayCountCacheDate == today && time.Since(todayCountCacheTime) < todayCountTTL {
+		return todayCountCache
+	}
+	var stats model.VisitorStats
+	if err := db.Where("date = ?", today).First(&stats).Error; err != nil {
+		stats = model.VisitorStats{Date: today}
+	}
+	todayCountCache = stats.TodayCount
+	todayCountCacheDate = today
+	todayCountCacheTime = time.Now()
+	return todayCountCache
+}
+
+func invalidateTodayCount() {
+	todayCountMu.Lock()
+	todayCountCacheTime = time.Time{}
+	todayCountMu.Unlock()
+}
 
 func currentTotalCount(db *gorm.DB) int64 {
 	totalCountMu.Lock()

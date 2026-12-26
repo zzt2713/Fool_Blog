@@ -4,150 +4,219 @@
 
 {{ if .Saved }}<script>showToast('设置已保存', 'success');</script>{{ end }}
 
-<form method="post" action="/admin/site" class="form">
-  <label>网站名称
-    <input name="site_name" value="{{ .Setting.SiteName }}">
-  </label>
-  <label>签名 / 副标题
-    <input name="site_subtitle" value="{{ .Setting.SiteSubtitle }}">
-  </label>
-  <label>首页欢迎语
-    <input name="welcome_text" value="{{ .Setting.WelcomeText }}" placeholder="留空则显示：欢迎来到 网站名">
-  </label>
-  <label>页脚文字
-    <input name="footer_text" value="{{ .Setting.FooterText }}" placeholder="留空则显示：Powered by Fool Blog · Go">
-  </label>
-  <label>页脚附加信息
-    <textarea name="footer_extra" rows="3" placeholder="如：本站已开源 https://github.com/xxx/fool-blog" class="auto-resize">{{ .Setting.FooterExtra }}</textarea>
-    <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">显示在页脚底部，支持多行文本</span>
-  </label>
-  <label>建站时间
-    <input type="datetime-local" name="site_created_at" value="{{ formatInputTime .Setting.SiteCreatedAt }}">
-  </label>
-  <label>公告文字
-    <textarea name="announcement" rows="3" placeholder="纯文本公告内容" class="auto-resize">{{ .Setting.Announcement }}</textarea>
-  </label>
-  <label>公告文章
-    <select name="announcement_article_id">
-      <option value="">不关联文章</option>
-      {{ range .Articles }}
-      <option value="{{ .ID }}" {{ if and $.SelectedArticleID (eq .ID $.SelectedArticleID) }}selected{{ end }}>{{ .Title }}</option>
-      {{ end }}
-    </select>
-    <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">选择一篇文章，在首页公告区域显示链接</span>
-  </label>
-  <label>作者介绍
-    <textarea name="author_intro" rows="3" class="auto-resize">{{ .Setting.AuthorIntro }}</textarea>
-  </label>
-  <label>绑定作者用户
-    <select name="author_id">
-      <option value="">不绑定</option>
-      {{ range .Users }}
-      <option value="{{ .ID }}" {{ if and $.SelectedAuthorID (eq .ID $.SelectedAuthorID) }}selected{{ end }}>{{ .Username }} ({{ .Nickname }})</option>
-      {{ end }}
-    </select>
-    <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">选择后将在关于页展示头像、昵称、头衔</span>
-  </label>
-  <label>AI 作者账号
-    <select name="ai_author_id">
-      <option value="">未配置（不启用 AI 专区）</option>
-      {{ range .Users }}
-      <option value="{{ .ID }}" {{ if and $.SelectedAIAuthorID (eq .ID $.SelectedAIAuthorID) }}selected{{ end }}>{{ .Username }} ({{ .Nickname }})</option>
-      {{ end }}
-    </select>
-    <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">该账号发布的文章会从归档、全部文章中排除，只出现在首页 AI 专区和 /ai 列表页</span>
-  </label>
-  <label>关于页文章
-    <select name="about_article_id">
-      <option value="">不关联文章</option>
-      {{ range .Articles }}
-      <option value="{{ .ID }}" {{ if and $.SelectedAboutArticleID (eq .ID $.SelectedAboutArticleID) }}selected{{ end }}>{{ .Title }}</option>
-      {{ end }}
-    </select>
-    <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">选择一篇文章，在关于页面和首页"关于"区域显示</span>
-  </label>
-  <label>隐私政策文章
-    <select name="privacy_article_id">
-      <option value="">不关联文章</option>
-      {{ range .Articles }}
-      <option value="{{ .ID }}" {{ if and $.SelectedPrivacyArticleID (eq .ID $.SelectedPrivacyArticleID) }}selected{{ end }}>{{ .Title }}</option>
-      {{ end }}
-    </select>
-    <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">选择一篇文章作为隐私政策页面</span>
-  </label>
-  <label>用户协议文章
-    <select name="terms_article_id">
-      <option value="">不关联文章</option>
-      {{ range .Articles }}
-      <option value="{{ .ID }}" {{ if and $.SelectedTermsArticleID (eq .ID $.SelectedTermsArticleID) }}selected{{ end }}>{{ .Title }}</option>
-      {{ end }}
-    </select>
-    <span style="font-size:12px;color:var(--text-secondary);margin-top:4px">选择一篇文章作为用户协议页面</span>
-  </label>
-  <label>壁纸 API
-    <input name="wallpaper_api" value="{{ .Setting.WallpaperAPI }}">
-  </label>
-  <label>自定义壁纸 URL
-    <input name="custom_wallpaper" value="{{ .Setting.CustomWallpaper }}">
-  </label>
-  <label class="check">
-    <input type="checkbox" name="enable_wallpaper" {{ if .Setting.EnableWallpaper }}checked{{ end }}> 启用随机壁纸背景
-  </label>
-  <label>默认文章封面
-    <input name="default_cover" value="{{ .Setting.DefaultCover }}">
-  </label>
-  <div class="site-colors">
-    <label>默认背景色
-      <span class="color-row">
-        <input type="color" id="bgColorPick" value="{{ if .Setting.DefaultBgColor }}{{ .Setting.DefaultBgColor }}{{ else }}#f0f2f5{{ end }}">
-        <input type="text" name="default_bg_color" id="bgColorText" value="{{ .Setting.DefaultBgColor }}" placeholder="#f0f2f5">
-      </span>
-      <span class="field-hint">访客首次访问时的页面底色（用户可在前台自选覆盖）</span>
-    </label>
-    <label>默认主题色
-      <span class="color-row">
-        <input type="color" id="primaryColorPick" value="{{ if .Setting.DefaultPrimaryColor }}{{ .Setting.DefaultPrimaryColor }}{{ else }}#2563eb{{ end }}">
-        <input type="text" name="default_primary_color" id="primaryColorText" value="{{ .Setting.DefaultPrimaryColor }}" placeholder="#2563eb">
-      </span>
-      <span class="field-hint">按钮、链接、强调色（留空则用内置默认）</span>
-    </label>
+<div class="page-hd">
+  <div>
+    <h2>站点设置</h2>
+    <p class="page-sub">按主题拆分为 5 个分区 · 左侧切换分区不会丢失未保存输入，最后统一保存全部设置</p>
   </div>
-  <script>
-  (function(){
-    function bind(pickId, textId){
-      var pick = document.getElementById(pickId);
-      var text = document.getElementById(textId);
-      if (!pick || !text) return;
-      pick.addEventListener('input', function(){ text.value = this.value; });
-      text.addEventListener('input', function(){
-        var v = this.value.trim();
-        if (/^#[0-9a-fA-F]{6}$/.test(v)) pick.value = v;
-      });
-    }
-    bind('bgColorPick', 'bgColorText');
-    bind('primaryColorPick', 'primaryColorText');
-  })();
-  </script>
-  <fieldset style="border:1px solid var(--border);border-radius:8px;padding:16px;margin:8px 0">
-    <legend style="font-size:14px;font-weight:600;color:var(--text-secondary);padding:0 8px">社交账号</legend>
-    <label>GitHub
-      <input name="github_url" value="{{ .Setting.GitHubURL }}" placeholder="https://github.com/username">
-    </label>
-    <label>Bilibili
-      <input name="bilibili_url" value="{{ .Setting.BilibiliURL }}" placeholder="https://space.bilibili.com/uid">
-    </label>
-    <label>CSDN
-      <input name="csdn_url" value="{{ .Setting.CSDNURL }}" placeholder="https://blog.csdn.net/username">
-    </label>
-  </fieldset>
-  <label>ICP 信息
-    <input name="icp_info" value="{{ .Setting.ICPInfo }}" placeholder="京ICP备XXXXXXXX号">
-  </label>
-  <label>公安备案信息
-    <input name="security_record_info" value="{{ .Setting.SecurityRecordInfo }}" placeholder="京公网安备 XXXXXXXXXXXXX号">
-  </label>
-  <button type="submit" class="btn primary" style="align-self:flex-start">💾 保存设置</button>
+  <div class="page-hd-r">
+    <a class="btn" href="/" target="_blank"><i class="fa fa-external-link"></i> 查看前台</a>
+    <button type="submit" form="siteForm" class="btn primary"><i class="fa fa-check"></i> 保存全部设置</button>
+  </div>
+</div>
+
+<form method="post" action="/admin/site" id="siteForm">
+  <div class="st-layout">
+    <div class="st-nav" id="siteStNav">
+      <button type="button" class="on" data-pane="basic">基本资料</button>
+      <button type="button" data-pane="content">内容与公告</button>
+      <button type="button" data-pane="look">外观与壁纸</button>
+      <button type="button" data-pane="social">社交与备案</button>
+    </div>
+
+    <div>
+      {{/* ========= 1. 基本资料 ========= */}}
+      <div class="panel st-pane" data-pane="basic">
+        <h3>基本资料 <span class="muted" style="font-size:12px;font-weight:400">网站名称、签名与页脚信息</span></h3>
+        <div style="padding:6px 20px 20px">
+          <div class="st-sec">
+            <div><div class="st-sec-lb">站点身份</div><div class="st-sec-ds">展示在浏览器标题、首页左上角和分享卡片上</div></div>
+            <div class="st-sec-ctl">
+              <div class="form-2col" style="display:grid;grid-template-columns:1fr 1fr;gap:0 16px" data-2col>
+                <div class="field-block"><label class="field-label">网站名称</label><input name="site_name" value="{{ .Setting.SiteName }}"></div>
+                <div class="field-block"><label class="field-label">签名 / 副标题</label><input name="site_subtitle" value="{{ .Setting.SiteSubtitle }}"></div>
+              </div>
+              <div class="field-block" style="margin-top:14px"><label class="field-label">首页欢迎语</label><input name="welcome_text" value="{{ .Setting.WelcomeText }}" placeholder="留空则显示：欢迎来到 网站名"></div>
+              <div class="field-block" style="margin-top:14px"><label class="field-label">建站时间</label><input type="datetime-local" name="site_created_at" value="{{ formatInputTime .Setting.SiteCreatedAt }}"></div>
+            </div>
+          </div>
+          <div class="st-sec">
+            <div><div class="st-sec-lb">页脚文字</div><div class="st-sec-ds">展示在页面底部的版权与附加说明</div></div>
+            <div class="st-sec-ctl">
+              <div class="field-block"><label class="field-label">页脚文字</label><input name="footer_text" value="{{ .Setting.FooterText }}" placeholder="留空则显示：Powered by Fool Blog · Go"></div>
+              <div class="field-block" style="margin-top:14px"><label class="field-label">页脚附加信息</label><textarea name="footer_extra" rows="3" placeholder="如：本站已开源 https://github.com/xxx/fool-blog">{{ .Setting.FooterExtra }}</textarea><span class="hint">支持多行文本</span></div>
+            </div>
+          </div>
+          <div class="st-sec">
+            <div><div class="st-sec-lb">作者介绍</div><div class="st-sec-ds">首页作者卡个性签名与关于页简介</div></div>
+            <div class="st-sec-ctl">
+              <div class="field-block"><textarea name="author_intro" rows="3">{{ .Setting.AuthorIntro }}</textarea></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {{/* ========= 2. 内容与公告 ========= */}}
+      <div class="panel st-pane" data-pane="content" hidden>
+        <h3>内容与公告 <span class="muted" style="font-size:12px;font-weight:400">首页公告、作者账号与关联文章</span></h3>
+        <div style="padding:6px 20px 20px">
+          <div class="st-sec">
+            <div><div class="st-sec-lb">首页公告</div><div class="st-sec-ds">纯文本直接展示，关联文章后附带跳转链接</div></div>
+            <div class="st-sec-ctl">
+              <div class="field-block"><label class="field-label">公告文字</label><textarea name="announcement" rows="3" placeholder="纯文本公告内容">{{ .Setting.Announcement }}</textarea></div>
+              <div class="field-block" style="margin-top:14px">
+                <label class="field-label">公告文章</label>
+                <select name="announcement_article_id">
+                  <option value="">不关联文章</option>
+                  {{ range .Articles }}<option value="{{ .ID }}" {{ if and $.SelectedArticleID (eq .ID $.SelectedArticleID) }}selected{{ end }}>{{ .Title }}</option>{{ end }}
+                </select>
+                <span class="hint">选择一篇文章，在首页公告区域显示链接</span>
+              </div>
+            </div>
+          </div>
+          <div class="st-sec">
+            <div><div class="st-sec-lb">作者与 AI 账号</div><div class="st-sec-ds">关于页作者与 AI 专区作者账号绑定</div></div>
+            <div class="st-sec-ctl">
+              <div class="field-block">
+                <label class="field-label">绑定作者用户</label>
+                <select name="author_id">
+                  <option value="">不绑定</option>
+                  {{ range .Users }}<option value="{{ .ID }}" {{ if and $.SelectedAuthorID (eq .ID $.SelectedAuthorID) }}selected{{ end }}>{{ .Username }} ({{ .Nickname }})</option>{{ end }}
+                </select>
+                <span class="hint">选择后将在关于页展示头像、昵称、头衔</span>
+              </div>
+              <div class="field-block" style="margin-top:14px">
+                <label class="field-label">AI 作者账号</label>
+                <select name="ai_author_id">
+                  <option value="">未配置（不启用 AI 专区）</option>
+                  {{ range .Users }}<option value="{{ .ID }}" {{ if and $.SelectedAIAuthorID (eq .ID $.SelectedAIAuthorID) }}selected{{ end }}>{{ .Username }} ({{ .Nickname }})</option>{{ end }}
+                </select>
+                <span class="hint">只决定「勾选 AI 发布」挂到哪个账号；文章是否进 AI 专区由文章自身 is_ai 标记决定</span>
+              </div>
+            </div>
+          </div>
+          <div class="st-sec">
+            <div><div class="st-sec-lb">页面关联文章</div><div class="st-sec-ds">关于页、隐私政策与用户协议正文来源</div></div>
+            <div class="st-sec-ctl">
+              <div class="field-block">
+                <label class="field-label">关于页文章</label>
+                <select name="about_article_id">
+                  <option value="">不关联文章</option>
+                  {{ range .Articles }}<option value="{{ .ID }}" {{ if and $.SelectedAboutArticleID (eq .ID $.SelectedAboutArticleID) }}selected{{ end }}>{{ .Title }}</option>{{ end }}
+                </select>
+              </div>
+              <div class="field-block" style="margin-top:14px">
+                <label class="field-label">隐私政策文章</label>
+                <select name="privacy_article_id">
+                  <option value="">不关联文章</option>
+                  {{ range .Articles }}<option value="{{ .ID }}" {{ if and $.SelectedPrivacyArticleID (eq .ID $.SelectedPrivacyArticleID) }}selected{{ end }}>{{ .Title }}</option>{{ end }}
+                </select>
+              </div>
+              <div class="field-block" style="margin-top:14px">
+                <label class="field-label">用户协议文章</label>
+                <select name="terms_article_id">
+                  <option value="">不关联文章</option>
+                  {{ range .Articles }}<option value="{{ .ID }}" {{ if and $.SelectedTermsArticleID (eq .ID $.SelectedTermsArticleID) }}selected{{ end }}>{{ .Title }}</option>{{ end }}
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {{/* ========= 3. 外观与壁纸 ========= */}}
+      <div class="panel st-pane" data-pane="look" hidden>
+        <h3>外观与壁纸 <span class="muted" style="font-size:12px;font-weight:400">默认背景色、主题色与随机壁纸源</span></h3>
+        <div style="padding:6px 20px 20px">
+          <div class="st-sec">
+            <div><div class="st-sec-lb">默认配色</div><div class="st-sec-ds">访客首次访问时的颜色（访客自选覆盖后不生效）</div></div>
+            <div class="st-sec-ctl">
+              <div class="site-colors">
+                <div class="field-block">
+                  <label class="field-label">默认背景色</label>
+                  <div class="color-row">
+                    <input type="color" id="bgColorPick" value="{{ if .Setting.DefaultBgColor }}{{ .Setting.DefaultBgColor }}{{ else }}#f0f2f5{{ end }}">
+                    <input type="text" name="default_bg_color" id="bgColorText" value="{{ .Setting.DefaultBgColor }}" placeholder="#f0f2f5" style="flex:1">
+                  </div>
+                </div>
+                <div class="field-block">
+                  <label class="field-label">默认主题色</label>
+                  <div class="color-row">
+                    <input type="color" id="primaryColorPick" value="{{ if .Setting.DefaultPrimaryColor }}{{ .Setting.DefaultPrimaryColor }}{{ else }}#2563eb{{ end }}">
+                    <input type="text" name="default_primary_color" id="primaryColorText" value="{{ .Setting.DefaultPrimaryColor }}" placeholder="#2563eb" style="flex:1">
+                  </div>
+                </div>
+              </div>
+              <div class="field-block" style="margin-top:14px">
+                <label class="field-label">默认文章封面</label>
+                <input name="default_cover" value="{{ .Setting.DefaultCover }}" placeholder="https://... 或 /uploads/...">
+              </div>
+            </div>
+          </div>
+          <div class="st-sec">
+            <div><div class="st-sec-lb">随机壁纸</div><div class="st-sec-ds">开启后访客页面顶部可展示壁纸背景（文章页强制关闭）</div></div>
+            <div class="st-sec-ctl">
+              <div class="field-block">
+                <label class="pin-card" style="border:0;padding:0">
+                  <input type="checkbox" name="enable_wallpaper" {{ if .Setting.EnableWallpaper }}checked{{ end }}>
+                  <span class="pin-card-body">启用随机壁纸背景</span>
+                </label>
+              </div>
+              <div class="field-block" style="margin-top:14px"><label class="field-label">壁纸 API</label><input name="wallpaper_api" value="{{ .Setting.WallpaperAPI }}"></div>
+              <div class="field-block" style="margin-top:14px"><label class="field-label">自定义壁纸 URL</label><input name="custom_wallpaper" value="{{ .Setting.CustomWallpaper }}"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {{/* ========= 4. 社交与备案 ========= */}}
+      <div class="panel st-pane" data-pane="social" hidden>
+        <h3>社交与备案 <span class="muted" style="font-size:12px;font-weight:400">主页社交链接与 ICP / 公安备案</span></h3>
+        <div style="padding:6px 20px 20px">
+          <div class="st-sec">
+            <div><div class="st-sec-lb">社交账号</div><div class="st-sec-ds">显示在个人主页或页脚的社交入口</div></div>
+            <div class="st-sec-ctl">
+              <div class="field-block"><label class="field-label">GitHub</label><input name="github_url" value="{{ .Setting.GitHubURL }}" placeholder="https://github.com/username"></div>
+              <div class="field-block" style="margin-top:14px"><label class="field-label">Bilibili</label><input name="bilibili_url" value="{{ .Setting.BilibiliURL }}" placeholder="https://space.bilibili.com/uid"></div>
+              <div class="field-block" style="margin-top:14px"><label class="field-label">CSDN</label><input name="csdn_url" value="{{ .Setting.CSDNURL }}" placeholder="https://blog.csdn.net/username"></div>
+            </div>
+          </div>
+          <div class="st-sec">
+            <div><div class="st-sec-lb">备案信息</div><div class="st-sec-ds">依法展示的 ICP 与公安备案编号</div></div>
+            <div class="st-sec-ctl">
+              <div class="field-block"><label class="field-label">ICP 备案</label><input name="icp_info" value="{{ .Setting.ICPInfo }}" placeholder="京ICP备XXXXXXXX号"></div>
+              <div class="field-block" style="margin-top:14px"><label class="field-label">公安备案</label><input name="security_record_info" value="{{ .Setting.SecurityRecordInfo }}" placeholder="京公网安备 XXXXXXXXXXXXX号"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:4px">
+        <button type="submit" class="btn primary" style="height:36px;padding:0 20px"><i class="fa fa-check"></i> 保存全部设置</button>
+      </div>
+    </div>
+  </div>
 </form>
+
+<script>
+(function(){
+  document.querySelectorAll('#siteStNav [data-pane]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var key = btn.getAttribute('data-pane');
+      document.querySelectorAll('#siteStNav button').forEach(function(b){ b.classList.toggle('on', b === btn); });
+      document.querySelectorAll('.st-pane').forEach(function(p){ p.hidden = p.getAttribute('data-pane') !== key; });
+    });
+  });
+  function bind(pickId, textId){
+    var pick = document.getElementById(pickId), text = document.getElementById(textId);
+    if (!pick || !text) return;
+    pick.addEventListener('input', function(){ text.value = this.value; });
+    text.addEventListener('input', function(){ var v = this.value.trim(); if (/^#[0-9a-fA-F]{6}$/.test(v)) pick.value = v; });
+  }
+  bind('bgColorPick', 'bgColorText');
+  bind('primaryColorPick', 'primaryColorText');
+})();
+</script>
 
 {{ template "admin_shell_close" . }}
 {{ end }}

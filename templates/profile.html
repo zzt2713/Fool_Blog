@@ -64,8 +64,99 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
   color: var(--text);
 }
 
+/* ---- 头像裁剪弹窗 ---- */
+.avatar-crop-modal {
+  display: none; padding: 16px;
+  background: rgba(8, 12, 22, .62);
+}
+.avatar-crop-modal.show { display: flex; }
+.avatar-crop-modal .avatar-crop-box {
+  width: min(680px, calc(100vw - 32px)); max-width: 680px; min-width: 0;
+  max-height: calc(100vh - 32px); overflow-y: auto;
+  padding: 24px 28px;
+}
+.avatar-crop-modal .modal-title { margin-bottom: 16px; }
+.avatar-crop-layout {
+  display: flex; align-items: stretch; gap: 24px; margin-bottom: 20px;
+}
+.avatar-crop-stage-wrap { flex: 0 1 360px; min-width: 0; }
+.avatar-crop-stage {
+  position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden;
+  border-radius: 18px; background: #0b1220; cursor: grab;
+  touch-action: none; user-select: none; outline: none;
+}
+.avatar-crop-stage:focus-visible {
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb), .35);
+}
+.avatar-crop-stage.is-dragging { cursor: grabbing; }
+.avatar-crop-stage img {
+  position: absolute; max-width: none; max-height: none;
+  pointer-events: none; user-select: none; -webkit-user-drag: none;
+  transform: translate(-50%, -50%);
+  will-change: left, top, width, height;
+}
+.avatar-crop-mask {
+  position: absolute; inset: 0; z-index: 2; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .95);
+  box-shadow: 0 0 0 999px rgba(4, 9, 18, .66);
+  pointer-events: none;
+}
+.avatar-crop-hint {
+  margin: 10px 0 0; text-align: center;
+  font-size: 12px; line-height: 1.55; color: var(--text-secondary);
+}
+.avatar-crop-side {
+  flex: 1; min-width: 140px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 14px; text-align: center;
+}
+.avatar-crop-preview-label {
+  margin: 0 0 -6px; font-size: 12px; color: var(--text-secondary);
+}
+.avatar-crop-preview {
+  width: 132px; height: 132px; flex: 0 0 auto; overflow: hidden;
+  border-radius: 50%; border: 1px solid var(--border); background: #fff;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, .14);
+}
+.avatar-crop-preview canvas { width: 100%; height: 100%; display: block; }
+.avatar-crop-zoom {
+  width: 100%; max-width: 190px; display: flex; flex-direction: column;
+  gap: 7px; text-align: left;
+}
+.avatar-crop-zoom-head {
+  display: flex; justify-content: space-between; gap: 10px;
+  font-size: 12.5px; color: var(--text-secondary);
+}
+.avatar-crop-zoom input[type="range"] {
+  width: 100%; margin: 0; accent-color: var(--primary); cursor: pointer;
+}
+.avatar-crop-modal .modal-actions .btn:disabled {
+  opacity: .55; cursor: not-allowed;
+}
+
 @media (max-width: 900px) {
   .me-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 620px) {
+  .avatar-crop-modal { padding: 10px; }
+  .avatar-crop-modal .avatar-crop-box {
+    width: 100%; max-width: 440px; max-height: calc(100vh - 20px);
+    padding: 18px 16px 16px; border-radius: 18px;
+  }
+  .avatar-crop-layout {
+    flex-direction: column; gap: 14px; margin-bottom: 14px;
+  }
+  .avatar-crop-stage-wrap {
+    flex: none; width: 100%; max-width: 360px; margin: 0 auto;
+  }
+  .avatar-crop-side {
+    flex-direction: row; align-items: center; justify-content: center;
+    gap: 16px; text-align: left;
+  }
+  .avatar-crop-preview-label { display: none; }
+  .avatar-crop-preview { width: 76px; height: 76px; }
+  .avatar-crop-zoom { flex: 1; max-width: none; min-width: 0; }
+  .avatar-crop-hint { margin-top: 8px; font-size: 11.5px; }
 }
 </style>
 
@@ -167,9 +258,16 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
             <span>{{ call .T "profile.nickname" }}</span>
             <input name="nickname" value="{{ .Me.Nickname }}" required>
           </label>
+          <div class="np-row-inline">
+            <label class="np-field">
+              <span>{{ call .T "profile.email" }}</span>
+              <input type="email" name="email" id="me-email" value="{{ .Me.Email }}">
+            </label>
+            <button type="button" class="np-btn" id="me-send-code-btn" onclick="sendEmailChangeCode()">{{ call .T "profile.send_code" }}</button>
+          </div>
           <label class="np-field">
-            <span>{{ call .T "profile.email" }}</span>
-            <input type="email" name="email" value="{{ .Me.Email }}">
+            <span>{{ call .T "profile.email_code" }}</span>
+            <input name="email_code" maxlength="6" placeholder="{{ call .T "reg.code_ph" }}" style="text-transform:uppercase;letter-spacing:4px;font-size:16px">
           </label>
           <label class="np-field">
             <span>{{ call .T "profile.bio" }}</span>
@@ -237,6 +335,38 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
 
 </div>
 
+<div class="modal-overlay avatar-crop-modal" id="avatar-crop-modal" aria-hidden="true">
+  <div class="modal-box avatar-crop-box" role="dialog" aria-modal="true" aria-labelledby="avatar-crop-title">
+    <p class="modal-title info" id="avatar-crop-title"><i class="fa fa-crop"></i> {{ call .T "profile.avatar_crop_title" }}</p>
+    <div class="avatar-crop-layout">
+      <div class="avatar-crop-stage-wrap">
+        <div class="avatar-crop-stage" id="avatar-crop-stage" tabindex="0" aria-label="{{ call .T "profile.avatar_crop_title" }}">
+          <img id="avatar-crop-image" alt="" draggable="false">
+          <div class="avatar-crop-mask" aria-hidden="true"></div>
+        </div>
+        <p class="avatar-crop-hint">{{ call .T "profile.avatar_crop_hint" }}</p>
+      </div>
+      <aside class="avatar-crop-side">
+        <p class="avatar-crop-preview-label">{{ call .T "profile.avatar_crop_preview" }}</p>
+        <div class="avatar-crop-preview">
+          <canvas id="avatar-crop-preview" width="200" height="200" role="img" aria-label="{{ call .T "profile.avatar_crop_preview" }}"></canvas>
+        </div>
+        <label class="avatar-crop-zoom">
+          <span class="avatar-crop-zoom-head">
+            <span>{{ call .T "profile.avatar_crop_zoom" }}</span>
+            <span id="avatar-crop-zoom-val">100%</span>
+          </span>
+          <input type="range" id="avatar-crop-zoom" min="1" max="3" step="0.01" value="1" aria-label="{{ call .T "profile.avatar_crop_zoom" }}">
+        </label>
+      </aside>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="avatar-crop-cancel">{{ call .T "js.cancel" }}</button>
+      <button type="button" class="btn primary" id="avatar-crop-confirm">{{ call .T "profile.avatar_crop_confirm" }}</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay frame-modal" id="frame-modal">
   <div class="modal-box">
     <p class="modal-title info"><i class="fa fa-image"></i> {{ call .T "profile.frame_title" }}</p>
@@ -264,22 +394,455 @@ html.dark .me-ok { background: rgba(34, 197, 94, .16); color: #86efac; }
 var _initialCheckinDates = [{{ range $i, $d := .CheckInDates }}{{ if $i }},{{ end }}"{{ $d }}"{{ end }}];
 </script>
 <script>
-document.getElementById('avatar-input').addEventListener('change', async (e) => {
-  const f = e.target.files[0];
-  if (!f) return;
-  const fd = new FormData();
-  fd.append('file', f);
-  try {
-    const r = await fetch('/me/avatar', { method: 'POST', body: fd });
-    const data = await r.json();
-    if (data.code === 0) {
-      const url = data.data.url + '?t=' + Date.now();
-      document.getElementById('avatar-display').innerHTML = '<img src="' + url + '">';
-    } else {
-      alert(data.msg || __t('js.upload_fail'));
+var _emailCodeTimer = null;
+function sendEmailChangeCode() {
+  var email = document.getElementById('me-email').value.trim();
+  if (!email) { showToast(__t('js.email_required'), 'warning'); return; }
+  var btn = document.getElementById('me-send-code-btn');
+  btn.disabled = true;
+  fetch('/me/email/send-code', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: 'email=' + encodeURIComponent(email)
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (d.code !== 0) { showToast(d.msg || __t('js.send_fail'), 'error'); btn.disabled = false; return; }
+    showToast(__t('js.code_sent'), 'success');
+    var sec = 60;
+    btn.textContent = sec + 's';
+    _emailCodeTimer = setInterval(function() {
+      sec--;
+      if (sec <= 0) { clearInterval(_emailCodeTimer); btn.textContent = __t('js.send_code_btn'); btn.disabled = false; }
+      else { btn.textContent = sec + 's'; }
+    }, 1000);
+  }).catch(function() { showToast(__t('js.send_fail'), 'error'); btn.disabled = false; });
+}
+</script>
+<script>
+(function () {
+  var input = document.getElementById('avatar-input');
+  var modal = document.getElementById('avatar-crop-modal');
+  var stage = document.getElementById('avatar-crop-stage');
+  var imageEl = document.getElementById('avatar-crop-image');
+  var previewCanvas = document.getElementById('avatar-crop-preview');
+  var previewCtx = previewCanvas ? previewCanvas.getContext('2d') : null;
+  var zoomInput = document.getElementById('avatar-crop-zoom');
+  var zoomValue = document.getElementById('avatar-crop-zoom-val');
+  var cancelBtn = document.getElementById('avatar-crop-cancel');
+  var confirmBtn = document.getElementById('avatar-crop-confirm');
+  if (!input || !modal || !stage || !imageEl || !previewCanvas || !zoomInput || !cancelBtn || !confirmBtn) return;
+
+  var MAX_ZOOM = 3;
+  var OUTPUT_SIZE = 512;
+  var state = null;
+  var pointers = new Map();
+  var drag = null;
+  var pinch = null;
+  var previewRaf = 0;
+  var uploading = false;
+  var loadSeq = 0;
+  var previousFocus = null;
+  var previousBodyOverflow = '';
+
+  function clamp(v, min, max) {
+    return Math.min(max, Math.max(min, v));
+  }
+
+  function notify(msg, type) {
+    if (typeof showToast === 'function') showToast(msg, type || 'error');
+    else alert(msg);
+  }
+
+  function cropInfo() {
+    var S = state.stageSize;
+    var W = state.w;
+    var H = state.h;
+    var scale = state.baseScale * state.zoom;
+    var size = Math.min(W, H) / state.zoom;
+    var sx = W / 2 - (S / 2 + state.x) / scale;
+    var sy = H / 2 - (S / 2 + state.y) / scale;
+    return {
+      sx: clamp(sx, 0, W - size),
+      sy: clamp(sy, 0, H - size),
+      size: size
+    };
+  }
+
+  function clampOffset() {
+    var S = state.stageSize;
+    var scale = state.baseScale * state.zoom;
+    var maxX = Math.max(0, (state.w * scale - S) / 2);
+    var maxY = Math.max(0, (state.h * scale - S) / 2);
+    state.x = clamp(state.x, -maxX, maxX);
+    state.y = clamp(state.y, -maxY, maxY);
+  }
+
+  function syncZoomUI() {
+    zoomInput.value = String(state.zoom);
+    if (zoomValue) zoomValue.textContent = Math.round(state.zoom * 100) + '%';
+  }
+
+  function updateImage() {
+    if (!state) return;
+    var S = state.stageSize;
+    var scale = state.baseScale * state.zoom;
+    imageEl.style.width = (state.w * scale) + 'px';
+    imageEl.style.height = (state.h * scale) + 'px';
+    imageEl.style.left = (S / 2 + state.x) + 'px';
+    imageEl.style.top = (S / 2 + state.y) + 'px';
+  }
+
+  function drawPreview() {
+    previewRaf = 0;
+    if (!state || !previewCtx) return;
+    var c = cropInfo();
+    var size = previewCanvas.width;
+    previewCtx.fillStyle = '#fff';
+    previewCtx.fillRect(0, 0, size, size);
+    previewCtx.imageSmoothingEnabled = true;
+    previewCtx.imageSmoothingQuality = 'high';
+    previewCtx.drawImage(state.img, c.sx, c.sy, c.size, c.size, 0, 0, size, size);
+  }
+
+  function schedulePreview() {
+    if (previewRaf) return;
+    previewRaf = requestAnimationFrame(drawPreview);
+  }
+
+  function setZoom(next, keepCenter) {
+    if (!state || uploading) return;
+    next = clamp(next, 1, MAX_ZOOM);
+    if (keepCenter) {
+      var ratio = next / state.zoom;
+      state.x *= ratio;
+      state.y *= ratio;
     }
-  } catch (err) { alert(__t('js.upload_fail')); }
-});
+    state.zoom = next;
+    clampOffset();
+    updateImage();
+    syncZoomUI();
+    schedulePreview();
+  }
+
+  function resetView() {
+    var S = stage.clientWidth || 320;
+    state.stageSize = S;
+    state.baseScale = S / Math.min(state.w, state.h);
+    state.zoom = 1;
+    state.x = 0;
+    state.y = 0;
+    clampOffset();
+    updateImage();
+    syncZoomUI();
+    schedulePreview();
+  }
+
+  function closeCropper() {
+    if (!state || uploading) return;
+    if (previewRaf) {
+      cancelAnimationFrame(previewRaf);
+      previewRaf = 0;
+    }
+    modal.classList.remove('show');
+    document.body.style.overflow = previousBodyOverflow;
+    state = null;
+    pointers.clear();
+    drag = null;
+    pinch = null;
+    stage.classList.remove('is-dragging');
+    imageEl.removeAttribute('src');
+    if (previewCtx) previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+    if (previousFocus && typeof previousFocus.focus === 'function') {
+      try { previousFocus.focus({ preventScroll: true }); } catch (err) { previousFocus.focus(); }
+    }
+    previousFocus = null;
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  function openCropper(img) {
+    if (state) closeCropper();
+    state = {
+      img: img,
+      w: img.naturalWidth,
+      h: img.naturalHeight,
+      stageSize: 320,
+      baseScale: 1,
+      zoom: 1,
+      x: 0,
+      y: 0
+    };
+    previousFocus = document.activeElement;
+    previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    imageEl.src = img.src;
+    modal.classList.add('show');
+    modal.setAttribute('aria-hidden', 'false');
+    resetView();
+    try { stage.focus({ preventScroll: true }); } catch (err) { stage.focus(); }
+  }
+
+  function loadFile(file) {
+    if (file.type && file.type.indexOf('image/') !== 0) {
+      notify(__t('js.pick_image'), 'warning');
+      return;
+    }
+    var seq = ++loadSeq;
+    var reader = new FileReader();
+    reader.onload = function () {
+      if (seq !== loadSeq) return;
+      var dataUrl = String(reader.result || '');
+      if (!dataUrl) {
+        notify(__t('profile.avatar_crop_load_fail'), 'error');
+        return;
+      }
+      var img = new Image();
+      img.decoding = 'async';
+      img.onload = function () {
+        if (seq !== loadSeq) return;
+        if (!img.naturalWidth || !img.naturalHeight) {
+          notify(__t('profile.avatar_crop_load_fail'), 'error');
+          return;
+        }
+        openCropper(img);
+      };
+      img.onerror = function () {
+        if (seq === loadSeq) notify(__t('profile.avatar_crop_load_fail'), 'error');
+      };
+      img.src = dataUrl;
+    };
+    reader.onerror = function () {
+      if (seq === loadSeq) notify(__t('profile.avatar_crop_load_fail'), 'error');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function beginPinch() {
+    var pts = Array.from(pointers.values());
+    if (pts.length < 2) {
+      pinch = null;
+      return;
+    }
+    var dx = pts[0].x - pts[1].x;
+    var dy = pts[0].y - pts[1].y;
+    pinch = {
+      dist: Math.sqrt(dx * dx + dy * dy) || 1,
+      zoom: state.zoom,
+      mx: (pts[0].x + pts[1].x) / 2,
+      my: (pts[0].y + pts[1].y) / 2,
+      ox: state.x,
+      oy: state.y
+    };
+  }
+
+  function updatePinch() {
+    var pts = Array.from(pointers.values());
+    if (pts.length < 2) return;
+    var dx = pts[0].x - pts[1].x;
+    var dy = pts[0].y - pts[1].y;
+    var dist = Math.sqrt(dx * dx + dy * dy) || 1;
+    var mx = (pts[0].x + pts[1].x) / 2;
+    var my = (pts[0].y + pts[1].y) / 2;
+    var z = clamp(pinch.zoom * dist / pinch.dist, 1, MAX_ZOOM);
+    var ratio = z / pinch.zoom;
+    state.zoom = z;
+    state.x = pinch.ox * ratio + (mx - pinch.mx);
+    state.y = pinch.oy * ratio + (my - pinch.my);
+    clampOffset();
+    updateImage();
+    syncZoomUI();
+    schedulePreview();
+  }
+
+  function endPointer(e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (!state) return;
+    if (pointers.size === 1) {
+      var only = pointers.entries().next().value;
+      drag = { id: only[0], x: only[1].x, y: only[1].y };
+      pinch = null;
+    } else if (pointers.size >= 2) {
+      drag = null;
+      beginPinch();
+    } else {
+      drag = null;
+      pinch = null;
+      stage.classList.remove('is-dragging');
+    }
+  }
+
+  function makeCroppedBlob() {
+    return new Promise(function (resolve, reject) {
+      if (!state) {
+        reject(new Error('no image'));
+        return;
+      }
+      var c = cropInfo();
+      var canvas = document.createElement('canvas');
+      canvas.width = OUTPUT_SIZE;
+      canvas.height = OUTPUT_SIZE;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('no canvas'));
+        return;
+      }
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(state.img, c.sx, c.sy, c.size, c.size, 0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
+      canvas.toBlob(function (blob) {
+        if (blob) resolve(blob);
+        else reject(new Error('encode failed'));
+      }, 'image/jpeg', 0.92);
+    });
+  }
+
+  input.addEventListener('change', function (e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (file) loadFile(file);
+  });
+
+  stage.addEventListener('pointerdown', function (e) {
+    if (!state || uploading) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    try { stage.focus({ preventScroll: true }); } catch (err) {}
+    try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.classList.add('is-dragging');
+    if (pointers.size === 1) {
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      pinch = null;
+    } else if (pointers.size === 2) {
+      drag = null;
+      beginPinch();
+    }
+  });
+
+  stage.addEventListener('pointermove', function (e) {
+    if (!state || !pointers.has(e.pointerId)) return;
+    e.preventDefault();
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size >= 2 && pinch) {
+      updatePinch();
+    } else if (drag && drag.id === e.pointerId) {
+      state.x += e.clientX - drag.x;
+      state.y += e.clientY - drag.y;
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      clampOffset();
+      updateImage();
+      schedulePreview();
+    }
+  });
+
+  stage.addEventListener('pointerup', endPointer);
+  stage.addEventListener('pointercancel', endPointer);
+  stage.addEventListener('lostpointercapture', endPointer);
+
+  stage.addEventListener('wheel', function (e) {
+    if (!state || uploading) return;
+    e.preventDefault();
+    var dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 16;
+    else if (e.deltaMode === 2) dy *= stage.clientHeight;
+    setZoom(state.zoom * Math.exp(-dy * 0.0015), true);
+  }, { passive: false });
+
+  zoomInput.addEventListener('input', function () {
+    if (!state || uploading) return;
+    setZoom(parseFloat(zoomInput.value), true);
+  });
+
+  stage.addEventListener('keydown', function (e) {
+    if (!state || uploading) return;
+    var step = e.shiftKey ? 30 : 10;
+    if (e.key === 'ArrowLeft') state.x -= step;
+    else if (e.key === 'ArrowRight') state.x += step;
+    else if (e.key === 'ArrowUp') state.y -= step;
+    else if (e.key === 'ArrowDown') state.y += step;
+    else if (e.key === '+' || e.key === '=') {
+      setZoom(state.zoom + 0.1, true);
+      e.preventDefault();
+      return;
+    } else if (e.key === '-' || e.key === '_') {
+      setZoom(state.zoom - 0.1, true);
+      e.preventDefault();
+      return;
+    } else {
+      return;
+    }
+    e.preventDefault();
+    clampOffset();
+    updateImage();
+    schedulePreview();
+  });
+
+  window.addEventListener('resize', function () {
+    if (!state || !modal.classList.contains('show')) return;
+    var next = stage.clientWidth;
+    if (!next || next === state.stageSize) return;
+    var ratio = next / state.stageSize;
+    state.stageSize = next;
+    state.baseScale = next / Math.min(state.w, state.h);
+    state.x *= ratio;
+    state.y *= ratio;
+    clampOffset();
+    updateImage();
+    schedulePreview();
+  });
+
+  confirmBtn.addEventListener('click', async function () {
+    if (!state || uploading) return;
+    uploading = true;
+    var originalText = confirmBtn.textContent;
+    var success = false;
+    confirmBtn.disabled = true;
+    cancelBtn.disabled = true;
+    zoomInput.disabled = true;
+    confirmBtn.textContent = __t('profile.avatar_crop_uploading');
+    try {
+      var blob = await makeCroppedBlob();
+      var fd = new FormData();
+      fd.append('file', blob, 'avatar.jpg');
+      var r = await fetch('/me/avatar', { method: 'POST', body: fd });
+      var data = await r.json();
+      if (data.code === 0) {
+        var display = document.getElementById('avatar-display');
+        if (display && data.data && data.data.url) {
+          display.innerHTML = '';
+          var img = document.createElement('img');
+          img.id = 'avatar-img';
+          img.src = data.data.url + '?t=' + Date.now();
+          img.alt = '';
+          display.appendChild(img);
+        }
+        if (typeof showToast === 'function') showToast(__t('js.avatar_updated'), 'success');
+        success = true;
+      } else {
+        notify(data.msg || __t('js.upload_fail'), 'error');
+      }
+    } catch (err) {
+      notify(__t('js.upload_fail'), 'error');
+    } finally {
+      uploading = false;
+      confirmBtn.disabled = false;
+      cancelBtn.disabled = false;
+      zoomInput.disabled = false;
+      confirmBtn.textContent = originalText;
+    }
+    if (success) closeCropper();
+  });
+
+  cancelBtn.addEventListener('click', closeCropper);
+  modal.addEventListener('click', function (e) {
+    if (e.target === modal) closeCropper();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && state && modal.classList.contains('show')) closeCropper();
+  });
+})();
 function openFrameModal() {
 	document.getElementById('frame-modal').classList.add('show');
 }

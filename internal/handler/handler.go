@@ -19,6 +19,15 @@ const (
 	hotArticleDays  = 7
 )
 
+// articleCardCols 列表查询的列清单，刻意排除 content_md / content_html 两个 longtext：
+// 列表卡片只展示标题、摘要、封面和计数，把正文也查出来纯属浪费 IO 和内存。
+// 带 articles. 前缀，是因为收藏列表 / 标签列表的查询带了 JOIN，列名要避免歧义。
+// 需要正文的场景（详情页、搜索页的字数统计）单独在查询里补 content_md。
+const articleCardCols = "articles.id, articles.title, articles.slug, articles.summary, articles.cover, articles.cover_pos, " +
+	"articles.is_top, articles.is_recommended, articles.is_ai, articles.pin_bottom, articles.pin_hidden, " +
+	"articles.view_count, articles.like_count, articles.comment_count, articles.author_id, " +
+	"articles.created_at, articles.published_at, articles.display_time"
+
 type Handler struct {
 	DB  *gorm.DB
 	Cfg *config.Config
@@ -61,6 +70,13 @@ func (c *timeCache) Set(v interface{}, ttl time.Duration) {
 	defer c.mu.Unlock()
 	c.value = v
 	c.expires = time.Now().Add(ttl)
+}
+
+// Invalidate 立即让缓存过期，用于后台改动文章后首页马上生效。
+func (c *timeCache) Invalidate() {
+	c.mu.Lock()
+	c.expires = time.Time{}
+	c.mu.Unlock()
 }
 
 func New(db *gorm.DB, cfg *config.Config) *Handler {

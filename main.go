@@ -79,6 +79,11 @@ func main() {
 	// 独立静态站点（学校作业等），走 /homework 独立前缀，不命中 /static 的缓存策略
 	r.Static("/homework", "static/homework")
 
+	// 请求体上限：普通接口 1MB；上传接口按配置的上传大小再留 1MB 给 multipart 边界和表单字段。
+	// 放在静态路由之后注册，纯静态请求不会套这层包装。
+	uploadBodyLimit := int64(cfg.Upload.MaxSizeMB)*1024*1024 + 1<<20
+	r.Use(middleware.BodyLimit(1<<20, uploadBodyLimit))
+
 	// Session
 	store := cookie.NewStore([]byte(cfg.Security.SessionKey))
 	store.Options(sessions.Options{
@@ -98,8 +103,8 @@ func main() {
 	r.Use(middleware.TrackVisitor(db))
 
 	r.SetFuncMap(template.FuncMap{
-		"safehtml":   func(s string) template.HTML { return template.HTML(s) },
-		"safeurl":    func(s string) template.URL { return template.URL(s) },
+		"safehtml": func(s string) template.HTML { return template.HTML(s) },
+		"safeurl":  func(s string) template.URL { return template.URL(s) },
 		// jsonStr 给 <script type="application/ld+json"> 里的字符串用：
 		// 模板默认会把 " 转成 &#34;，在 JSON 里等于语法错误，这里改成 JSON 转义。
 		// 返回值包成 template.JS 避免二次 HTML 转义。
@@ -112,7 +117,7 @@ func main() {
 			out := strings.ReplaceAll(string(b), "</", "<\\/")
 			return template.JS(out)
 		},
-		"hasPrefix":  func(s, prefix string) bool { return strings.HasPrefix(s, prefix) },
+		"hasPrefix": func(s, prefix string) bool { return strings.HasPrefix(s, prefix) },
 		// thumbURL 把封面地址转成缩略图地址（同目录同名 + _thumb.webp）。
 		// 非 /uploads 开头的（外链、默认封面）原样返回，避免拼出不存在的路径。
 		"thumbURL": func(s string) string {
@@ -469,7 +474,7 @@ func main() {
 	r.POST("/article/:id/comment", middleware.AuthRequired(), middleware.CommentRateLimit(), h.PostComment())
 	r.POST("/comment/:comment_id/like", middleware.AuthRequired(), h.LikeComment())
 	r.POST("/comment/:comment_id/report", middleware.AuthRequired(), h.ReportComment())
-	r.GET("/api/ai-review/:id", middleware.AIRateLimit(), h.AIReview())
+	r.GET("/api/ai-review/:id", middleware.AuthRequired(), middleware.AIRateLimit(), h.AIReview())
 	// 切换语言：写 cookie 后回到来源页。GET 便于直接访问，POST 供 form 提交（走 CSRF 校验）
 	r.GET("/api/language", h.SetLanguage())
 	r.POST("/api/language", h.SetLanguage())
@@ -477,6 +482,30 @@ func main() {
 	r.POST("/unsubscribe", middleware.AuthRequired(), h.Unsubscribe())
 	r.POST("/article/:id/read", middleware.AuthRequired(), h.ReadArticle())
 	r.POST("/article/:id/share", middleware.AuthRequired(), h.ShareArticle())
+
+	// 新版前台平行路由（02 现代蓝调）：全部带 _new 后缀，不覆盖任何现有页面。
+	// 通过 uiNewMarker 标记渲染 new_* 模板，数据查询与缓存完全复用原 Handler。
+	uiNew := r.Group("", handler.UINewMiddleware())
+	{
+		uiNew.GET("/_new", h.Index())
+		uiNew.GET("/new", h.Index())
+		uiNew.GET("/home_new", h.Index())
+		uiNew.GET("/article_new/:slug", h.ArticleDetail())
+		uiNew.GET("/search_new", h.Search())
+		uiNew.GET("/tags_new", h.TagList())
+		uiNew.GET("/tag_new/:id", h.TagDetail())
+		uiNew.GET("/archive_new", h.Archive())
+		uiNew.GET("/posts_new", h.Posts())
+		uiNew.GET("/ai_new", h.AIPosts())
+		uiNew.GET("/album_new", h.Album())
+		uiNew.GET("/about_new", h.About())
+		uiNew.GET("/guestbook_new", h.Guestbook())
+		uiNew.POST("/guestbook_new", middleware.AuthRequired(), middleware.GuestbookRateLimit(), h.Guestbook())
+		uiNew.GET("/user_new/:id", h.UserProfile())
+		uiNew.GET("/me_new", middleware.AuthRequired(), h.ProfilePage())
+		uiNew.POST("/me_new", middleware.AuthRequired(), h.ProfileUpdate())
+		uiNew.GET("/me_new/notifications", middleware.AuthRequired(), h.NotificationsPage())
+	}
 
 	// 登录注册
 	r.GET("/login", h.LoginPage())
@@ -495,12 +524,15 @@ func main() {
 	// QQ OAuth
 	r.GET("/auth/qq", h.QQLogin())
 	r.GET("/auth/qq/callback", h.QQCallback())
+	r.GET("/auth/github", h.GitHubLogin())
+	r.GET("/auth/github/callback", h.GitHubCallback())
 
 	// 个人中心
 	me := r.Group("/me", middleware.AuthRequired())
 	{
 		me.GET("", h.ProfilePage())
 		me.POST("", h.ProfileUpdate())
+		me.POST("/email/send-code", h.SendEmailChangeCode())
 		me.POST("/avatar", middleware.UploadRateLimit(), h.UploadAvatar())
 		me.POST("/avatar/random", middleware.UploadRateLimit(), h.RandomAvatar())
 		me.POST("/avatar/frame", h.SetAvatarFrame())
@@ -576,15 +608,21 @@ func main() {
 		admin.GET("/levels", h.AdminLevels())
 		admin.POST("/levels", h.AdminLevels())
 
-	admin.POST("/upload/article", h.UploadArticleImage())
-	admin.POST("/upload/cover", h.UploadCover())
-	admin.GET("/fetch-image", h.AdminFetchImage())
+		// 更新公告（前台弹窗）
+		admin.GET("/releases", h.AdminReleases())
+		admin.POST("/releases", h.AdminReleaseCreate())
+		admin.POST("/releases/:id", h.AdminReleaseUpdate())
+		admin.POST("/releases/:id/delete", h.AdminReleaseDelete())
+
+		admin.POST("/upload/article", h.UploadArticleImage())
+		admin.POST("/upload/cover", h.UploadCover())
+		admin.GET("/fetch-image", h.AdminFetchImage())
 	}
 
 	// API（Android App）
 	api := r.Group("/api")
 	{
-		api.POST("/login", h.APILogin())
+		api.POST("/login", middleware.APILoginRateLimit(), h.APILogin())
 		api.POST("/register", middleware.RegisterRateLimit(), h.APIRegister())
 		api.GET("/version", h.APIVersion())
 		api.GET("/articles", h.APIArticles())
@@ -602,6 +640,7 @@ func main() {
 		api.POST("/article/:id/favorite", middleware.AuthRequired(), h.APIArticleFavorite())
 		api.POST("/article/:id/comment", middleware.AuthRequired(), middleware.CommentRateLimit(), h.APIArticleComment())
 		api.POST("/user/update", middleware.AuthRequired(), h.APIUserUpdate())
+		api.POST("/email/send-code", middleware.AuthRequired(), h.SendEmailChangeCode())
 		api.POST("/comment/:comment_id/like", middleware.AuthRequired(), h.APICommentLike())
 		api.GET("/user/:id/favorites", h.APIUserFavorites())
 		api.GET("/user/:id/comments", h.APIUserComments())
@@ -741,7 +780,14 @@ func main() {
 		}
 	}()
 
-	srv := &http.Server{Addr: cfg.App.Addr, Handler: headAsGet{h: r}}
+	srv := &http.Server{
+		Addr:              cfg.App.Addr,
+		Handler:           headAsGet{h: r},
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       2 * time.Minute,
+		WriteTimeout:      2 * time.Minute,
+		IdleTimeout:       120 * time.Second,
+	}
 
 	// 优雅关闭：收到 SIGTERM/SIGINT 后停止接收新请求，
 	// 给正在处理的请求最多 20 秒完成，避免重启时砍断上传/AI 调用等长请求。
@@ -794,6 +840,7 @@ func loadTemplates(r *gin.Engine) {
 		"templates/*.html",
 		"templates/*.xml",
 		"templates/admin/*.html",
+		"templates/new/*.html",
 	}
 	tmpl := template.New("").Funcs(r.FuncMap)
 	for _, p := range patterns {

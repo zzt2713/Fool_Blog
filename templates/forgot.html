@@ -1,36 +1,43 @@
 {{ define "forgot" }}
 {{ template "head" . }}
 <link rel="stylesheet" href="/static/np.css?v=23">
+<link rel="stylesheet" href="/static/auth.css?v=2">
 {{ template "nav" . }}
 
-<div class="np">
-  <div class="np-auth-wrap">
-    <div class="np-auth">
-      <h1 class="np-auth-title">{{ call .T "forgot.title" }}</h1>
-      <p class="np-auth-sub">{{ call .T "forgot.sub" }}</p>
+<div class="np auth-page">
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-steps">
+        <span class="st on"><b>1</b>{{ call .T "auth.step_verify" }}</span>
+        <span class="ln"></span>
+        <span class="st"><b>2</b>{{ call .T "auth.step_reset" }}</span>
+      </div>
+      <h1 class="auth-title">{{ call .T "forgot.title" }}</h1>
+      <p class="auth-sub">{{ call .T "forgot.sub" }}</p>
 
-      {{ if .Error }}<p class="np-alert" id="err-msg" style="display:none;margin-bottom:18px">{{ .Error }}</p>{{ end }}
+      {{ if .Error }}<div class="auth-err-box alert" id="err-msg"><i class="fa fa-exclamation-circle"></i><span>{{ .Error }}</span></div>{{ end }}
 
-      <form method="post" action="/forgot" class="np-form" novalidate>
-        <label class="np-field">
-          <span>{{ call .T "forgot.username" }}</span>
-          <input type="text" name="username" value="{{ .Username }}" required placeholder="{{ call .T "forgot.username_ph" }}">
+      <form method="post" action="/forgot" class="auth-form" data-loading-text="{{ call .T "login.loading" }}" novalidate>
+        <label class="auth-field">
+          <span class="auth-label">{{ call .T "forgot.username" }}</span>
+          <span class="auth-inp-wrap">
+            <input class="auth-inp" type="text" name="username" value="{{ .Username }}" required placeholder="{{ call .T "forgot.username_ph" }}" autocomplete="username">
+          </span>
         </label>
-        <label class="np-field">
-          <span>{{ call .T "forgot.email" }}</span>
-          <input type="email" name="email" value="{{ .Email }}" required placeholder="{{ call .T "forgot.email_ph" }}">
+        <label class="auth-field">
+          <span class="auth-label">{{ call .T "forgot.email" }}</span>
+          <span class="auth-inp-wrap">
+            <input class="auth-inp" type="email" name="email" value="{{ .Email }}" required placeholder="{{ call .T "forgot.email_ph" }}" autocomplete="email">
+          </span>
         </label>
-        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit">{{ call .T "forgot.send" }}</button>
+        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit auth-submit-btn">{{ call .T "forgot.send" }}</button>
       </form>
 
-      <div class="np-auth-foot"><a href="/login">{{ call .T "forgot.back_login" }}</a></div>
+      <p class="auth-foot-inline">{{ call .T "forgot.step_hint" }}</p>
+      <div class="auth-foot"><a href="/login">{{ call .T "forgot.back_login" }}</a></div>
     </div>
   </div>
 </div>
-
-{{ if .Error }}
-<script>document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('err-msg');if(e)showToast(e.textContent,'error')});</script>
-{{ end }}
 
 {{ template "foot" . }}
 {{ end }}

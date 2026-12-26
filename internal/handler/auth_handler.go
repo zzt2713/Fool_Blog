@@ -1,11 +1,15 @@
 package handler
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strings"
 	"time"
@@ -19,12 +23,63 @@ import (
 	"fool_blog_go/internal/service"
 )
 
+const qqStateTTL = 10 * time.Minute
+
+var qqHTTPClient = &http.Client{Timeout: 15 * time.Second}
+
+func safeNext(next string) string {
+	next = strings.TrimSpace(next)
+	if next == "" || !strings.HasPrefix(next, "/") ||
+		strings.HasPrefix(next, "//") || strings.ContainsAny(next, "\\\r\n") ||
+		strings.Contains(next, "..") {
+		return "/"
+	}
+	u, err := url.Parse(next)
+	if err != nil || u.IsAbs() || u.Host != "" {
+		return "/"
+	}
+	return next
+}
+
+func validEmailAddress(s string) bool {
+	addr, err := mail.ParseAddress(s)
+	return err == nil && addr.Address == s && strings.Contains(addr.Address, "@")
+}
+
+func newQQState() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
 func (h *Handler) LoginPage() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		next := c.DefaultQuery("next", "/")
+		next := safeNext(c.DefaultQuery("next", "/"))
+		errMsg := ""
+		if code := c.Query("error"); code != "" {
+			switch code {
+			case "gh_not_configured":
+				errMsg = "GitHub 登录暂未配置"
+			case "gh_state_invalid":
+				errMsg = "GitHub 授权已失效或会话过期，请重新点击登录"
+			case "gh_cancelled":
+				errMsg = "已取消 GitHub 授权登录"
+			case "gh_banned":
+				errMsg = "账号已被禁用"
+			case "gh_email_conflict":
+				errMsg = "该邮箱已绑定其他 GitHub 账号，请使用原方式登录"
+			case "gh_init_failed":
+				errMsg = "GitHub 登录初始化失败，请重试"
+			default:
+				errMsg = "GitHub 登录失败，请稍后重试"
+			}
+		}
 		c.HTML(http.StatusOK, "login", h.viewData(c, gin.H{
 			"Title": "登录",
 			"Next":  next,
+			"Error": errMsg,
 		}))
 	}
 }
@@ -33,10 +88,7 @@ func (h *Handler) LoginSubmit() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		username := strings.TrimSpace(c.PostForm("username"))
 		password := c.PostForm("password")
-		next := c.DefaultPostForm("next", "/")
-		if next == "" || next[0] != '/' || strings.Contains(next, "//") || strings.Contains(next, "..") {
-			next = "/"
-		}
+		next := safeNext(c.DefaultPostForm("next", "/"))
 		u, err := service.Authenticate(h.DB, username, password)
 		if err != nil {
 			middleware.RecordLoginFail(c.ClientIP())
@@ -53,11 +105,17 @@ func (h *Handler) LoginSubmit() gin.HandlerFunc {
 		now := time.Now()
 		if u.LastLoginAt == nil || u.LastLoginAt.Format("2006-01-02") != now.Format("2006-01-02") {
 			go service.GrantExp(h.DB, u.ID, service.ExpLogin, "login")
-			h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("last_login_at", now)
+			if err := h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("last_login_at", now).Error; err != nil {
+				log.Printf("[Login] 更新最后登录时间失败 uid=%d: %v", u.ID, err)
+			}
 		}
-		s := sessions.Default(c)
-		s.Set(middleware.SessionUserID, u.ID)
-		_ = s.Save()
+		if err := middleware.SetLoginSession(c, u); err != nil {
+			log.Printf("[Login] 保存登录会话失败 uid=%d: %v", u.ID, err)
+			c.HTML(http.StatusInternalServerError, "login", h.viewData(c, gin.H{
+				"Title": "登录", "Error": "登录状态保存失败，请重试", "Username": username, "Next": next,
+			}))
+			return
+		}
 		c.Redirect(http.StatusFound, next)
 	}
 }
@@ -86,7 +144,17 @@ func (h *Handler) RegisterSubmit() gin.HandlerFunc {
 			}))
 			return
 		}
-		if !email.VerifyCode(emailAddr, code) {
+		if !validEmailAddress(emailAddr) {
+			c.HTML(http.StatusOK, "register", h.viewData(c, gin.H{
+				"Title":    "注册",
+				"Error":    "邮箱格式不正确",
+				"Username": username,
+				"Nickname": nickname,
+				"Email":    emailAddr,
+			}))
+			return
+		}
+		if !email.VerifyCode(emailAddr, code, "register") {
 			c.HTML(http.StatusOK, "register", h.viewData(c, gin.H{
 				"Title":    "注册",
 				"Error":    "验证码错误或已过期",
@@ -108,9 +176,14 @@ func (h *Handler) RegisterSubmit() gin.HandlerFunc {
 			}))
 			return
 		}
-		s := sessions.Default(c)
-		s.Set(middleware.SessionUserID, u.ID)
-		_ = s.Save()
+		if err := middleware.SetLoginSession(c, u); err != nil {
+			log.Printf("[Register] 保存登录会话失败 uid=%d: %v", u.ID, err)
+			c.HTML(http.StatusInternalServerError, "register", h.viewData(c, gin.H{
+				"Title": "注册", "Error": "注册成功但登录状态保存失败，请前往登录",
+				"Username": username, "Nickname": nickname, "Email": emailAddr,
+			}))
+			return
+		}
 		go service.GrantExp(h.DB, u.ID, service.ExpRegister, "register")
 		c.Redirect(http.StatusFound, "/")
 	}
@@ -119,21 +192,21 @@ func (h *Handler) RegisterSubmit() gin.HandlerFunc {
 func (h *Handler) SendVerifyCode() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		emailAddr := strings.TrimSpace(c.PostForm("email"))
-		if emailAddr == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "邮箱不能为空"})
+		if emailAddr == "" || !validEmailAddress(emailAddr) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "邮箱格式不正确"})
 			return
 		}
 		ip := c.ClientIP()
-		if wait := middleware.SendEmailRateLimit(emailAddr, ip); wait > 0 {
+		if wait := middleware.ReserveEmailSend(emailAddr, ip); wait > 0 {
 			c.JSON(http.StatusTooManyRequests, gin.H{"error": "操作过于频繁，请 " + formatWait(wait) + " 后再试"})
 			return
 		}
-		_, err := email.SendVerifyCode(emailAddr, "register")
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "发送失败: " + err.Error()})
+		if _, err := email.SendVerifyCode(emailAddr, "register"); err != nil {
+			// 不把 SMTP 内部错误（服务器地址、账号配置等）回显给客户端
+			log.Printf("[SendVerifyCode] 发送验证码失败: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "发送失败，请稍后重试"})
 			return
 		}
-		middleware.RecordEmailSendWithLimit(emailAddr, ip)
 		c.JSON(http.StatusOK, gin.H{"message": "验证码已发送"})
 	}
 }
@@ -166,37 +239,51 @@ func (h *Handler) ForgotSubmit() gin.HandlerFunc {
 			}))
 			return
 		}
-		var count int64
-		h.DB.Model(&model.User{}).Where("username = ? AND email = ?", username, emailAddr).Count(&count)
-		if count == 0 {
-			c.HTML(http.StatusOK, "forgot", h.viewData(c, gin.H{
-				"Title":    "忘记密码",
-				"Error":    "用户名与邮箱不匹配",
-				"Username": username,
-				"Email":    emailAddr,
-			}))
-			return
-		}
 		ip := c.ClientIP()
-		if wait := middleware.SendEmailRateLimit(emailAddr, ip); wait > 0 {
-			c.JSON(http.StatusTooManyRequests, gin.H{"error": "操作过于频繁，请 " + formatWait(wait) + " 后再试"})
-			return
-		}
-		_, err := email.SendVerifyCode(emailAddr, "reset")
-		if err != nil {
-			c.HTML(http.StatusOK, "forgot", h.viewData(c, gin.H{
-				"Title":    "忘记密码",
-				"Error":    "验证码发送失败: " + err.Error(),
-				"Username": username,
-				"Email":    emailAddr,
+		var count int64
+		if err := h.DB.Model(&model.User{}).Where("username = ? AND email = ?", username, emailAddr).Count(&count).Error; err != nil {
+			log.Printf("[Forgot] 查询用户失败: %v", err)
+			c.HTML(http.StatusInternalServerError, "forgot", h.viewData(c, gin.H{
+				"Title": "忘记密码", "Error": "服务暂时不可用，请稍后重试",
+				"Username": username, "Email": emailAddr,
 			}))
 			return
 		}
-		middleware.RecordEmailSendWithLimit(emailAddr, ip)
+		if count > 0 {
+			if wait := middleware.ReserveEmailSend(emailAddr, ip); wait > 0 {
+				c.JSON(http.StatusTooManyRequests, gin.H{"error": "操作过于频繁，请 " + formatWait(wait) + " 后再试"})
+				return
+			}
+			if _, err := email.SendVerifyCode(emailAddr, "reset"); err != nil {
+				log.Printf("[Forgot] 发送重置验证码失败: %v", err)
+				c.HTML(http.StatusOK, "forgot", h.viewData(c, gin.H{
+					"Title":    "忘记密码",
+					"Error":    "发送失败，请稍后重试",
+					"Username": username,
+					"Email":    emailAddr,
+				}))
+				return
+			}
+		} else {
+			// 用户名与邮箱不匹配时也走同一套页面/跳转，不再返回「不匹配」，
+			// 避免这个接口被当成「用户名+邮箱绑定关系」枚举器。
+			// 只按 IP 限流，不占用该邮箱的发送配额（否则可用错误组合锁死他人邮箱）。
+			if ok, wait := middleware.AllowForgotAttempt(ip); !ok {
+				c.JSON(http.StatusTooManyRequests, gin.H{"error": "操作过于频繁，请 " + formatWait(wait) + " 后再试"})
+				return
+			}
+		}
 		session := sessions.Default(c)
 		session.Set("reset_email", emailAddr)
 		session.Set("reset_username", username)
-		session.Save()
+		if err := session.Save(); err != nil {
+			log.Printf("[Forgot] 保存重置会话失败: %v", err)
+			c.HTML(http.StatusInternalServerError, "forgot", h.viewData(c, gin.H{
+				"Title": "忘记密码", "Error": "会话保存失败，请重试",
+				"Username": username, "Email": emailAddr,
+			}))
+			return
+		}
 		c.Redirect(http.StatusFound, "/reset")
 	}
 }
@@ -223,6 +310,14 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 		username, _ := session.Get("reset_username").(string)
 		if emailAddr == "" || username == "" {
 			c.Redirect(http.StatusFound, "/forgot")
+			return
+		}
+		if ok, wait := middleware.AllowPasswordReset(c.ClientIP(), emailAddr); !ok {
+			c.HTML(http.StatusTooManyRequests, "reset", h.viewData(c, gin.H{
+				"Title": "重置密码",
+				"Error": "操作过于频繁，请 " + formatWait(wait) + " 后再试",
+				"Email": emailAddr,
+			}))
 			return
 		}
 		code := strings.TrimSpace(c.PostForm("code"))
@@ -253,7 +348,7 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 			}))
 			return
 		}
-		if !email.VerifyCode(emailAddr, code) {
+		if !email.VerifyCode(emailAddr, code, "reset") {
 			c.HTML(http.StatusOK, "reset", h.viewData(c, gin.H{
 				"Title": "重置密码",
 				"Error": "验证码错误或已过期",
@@ -261,7 +356,7 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 			}))
 			return
 		}
-		err := service.ResetPasswordByUsername(h.DB, username, password)
+		u, err := service.ResetPasswordByUsername(h.DB, username, password)
 		if err != nil {
 			c.HTML(http.StatusOK, "reset", h.viewData(c, gin.H{
 				"Title": "重置密码",
@@ -270,9 +365,12 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 			}))
 			return
 		}
+		middleware.InvalidateUserCache(u.ID)
 		session.Delete("reset_email")
 		session.Delete("reset_username")
-		session.Save()
+		if err := session.Save(); err != nil {
+			log.Printf("[Reset] 清理重置会话失败: %v", err)
+		}
 		c.Redirect(http.StatusFound, "/login"+"?msg=密码重置成功，请登录")
 	}
 }
@@ -364,18 +462,30 @@ func (h *Handler) QQLogin() gin.HandlerFunc {
 			return
 		}
 		s := sessions.Default(c)
-		next := c.DefaultQuery("next", "/")
+		next := safeNext(c.DefaultQuery("next", "/"))
+		state, err := newQQState()
+		if err != nil {
+			c.Redirect(http.StatusFound, "/login?error=QQ登录初始化失败")
+			return
+		}
 		s.Set("qq_login_next", next)
-		_ = s.Save()
+		s.Set("qq_login_state", state)
+		s.Set("qq_login_state_exp", time.Now().Add(qqStateTTL).Unix())
+		if err := s.Save(); err != nil {
+			log.Printf("[QQ] 保存 OAuth state 失败: %v", err)
+			c.Redirect(http.StatusFound, "/login?error=QQ登录初始化失败")
+			return
+		}
 
 		callback := cfg.Callback
 		if callback == "" {
-			callback = "https://" + c.Request.Host + "/auth/qq/callback"
+			callback = h.siteHost() + "/auth/qq/callback"
 		}
 		authURL := fmt.Sprintf(
-			"https://graph.qq.com/oauth2.0/authorize?response_type=code&client_id=%s&redirect_uri=%s&state=qq",
+			"https://graph.qq.com/oauth2.0/authorize?response_type=code&client_id=%s&redirect_uri=%s&state=%s",
 			url.QueryEscape(cfg.AppID),
 			url.QueryEscape(callback),
+			url.QueryEscape(state),
 		)
 		c.Redirect(http.StatusFound, authURL)
 	}
@@ -385,6 +495,22 @@ func (h *Handler) QQCallback() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cfg := h.Cfg.QQ
 		code := c.Query("code")
+		s := sessions.Default(c)
+		savedState, _ := s.Get("qq_login_state").(string)
+		stateExp, _ := s.Get("qq_login_state_exp").(int64)
+		next, _ := s.Get("qq_login_next").(string)
+		s.Delete("qq_login_state")
+		s.Delete("qq_login_state_exp")
+		s.Delete("qq_login_next")
+		stateValid := savedState != "" && stateExp > 0 &&
+			time.Now().Unix() <= stateExp &&
+			subtle.ConstantTimeCompare([]byte(savedState), []byte(c.Query("state"))) == 1
+		if !stateValid {
+			_ = s.Save()
+			c.Redirect(http.StatusFound, "/login?error=QQ授权已失效，请重试")
+			return
+		}
+		_ = s.Save()
 		if code == "" {
 			c.Redirect(http.StatusFound, "/login?error=QQ授权失败")
 			return
@@ -392,7 +518,7 @@ func (h *Handler) QQCallback() gin.HandlerFunc {
 
 		callback := cfg.Callback
 		if callback == "" {
-			callback = "https://" + c.Request.Host + "/auth/qq/callback"
+			callback = h.siteHost() + "/auth/qq/callback"
 		}
 
 		// 1. 用 code 换 access_token
@@ -427,21 +553,17 @@ func (h *Handler) QQCallback() gin.HandlerFunc {
 		}
 
 		// 5. 设置 session
-		s := sessions.Default(c)
-		s.Set(middleware.SessionUserID, u.ID)
-		next, _ := s.Get("qq_login_next").(string)
-		s.Delete("qq_login_next")
-		_ = s.Save()
-
-		if next == "" || next[0] != '/' || strings.Contains(next, "//") {
-			next = "/"
+		if err := middleware.SetLoginSession(c, u); err != nil {
+			log.Printf("[QQ] 保存登录会话失败 uid=%d: %v", u.ID, err)
+			c.Redirect(http.StatusFound, "/login?error=QQ登录状态保存失败")
+			return
 		}
-		c.Redirect(http.StatusFound, next)
+		c.Redirect(http.StatusFound, safeNext(next))
 	}
 }
 
 func (h *Handler) qqGetAccessToken(appID, appKey, code, callback string) (string, error) {
-	resp, err := http.PostForm("https://graph.qq.com/oauth2.0/token", url.Values{
+	resp, err := qqHTTPClient.PostForm("https://graph.qq.com/oauth2.0/token", url.Values{
 		"grant_type":    {"authorization_code"},
 		"client_id":     {appID},
 		"client_secret": {appKey},
@@ -453,7 +575,10 @@ func (h *Handler) qqGetAccessToken(appID, appKey, code, callback string) (string
 		return "", err
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
+	body, err := readQQResponse(resp)
+	if err != nil {
+		return "", err
+	}
 
 	// 尝试 JSON 解析
 	var result map[string]interface{}
@@ -479,12 +604,15 @@ func (h *Handler) qqGetAccessToken(appID, appKey, code, callback string) (string
 }
 
 func (h *Handler) qqGetOpenID(accessToken string) (string, error) {
-	resp, err := http.Get(fmt.Sprintf("https://graph.qq.com/oauth2.0/me?access_token=%s&fmt=json", url.QueryEscape(accessToken)))
+	resp, err := qqHTTPClient.Get(fmt.Sprintf("https://graph.qq.com/oauth2.0/me?access_token=%s&fmt=json", url.QueryEscape(accessToken)))
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
+	body, err := readQQResponse(resp)
+	if err != nil {
+		return "", err
+	}
 
 	// 尝试 JSON 解析
 	var result map[string]interface{}
@@ -511,7 +639,7 @@ func (h *Handler) qqGetOpenID(accessToken string) (string, error) {
 }
 
 func (h *Handler) qqGetUserInfo(accessToken, openID string) (nickname, avatar string, err error) {
-	resp, err := http.Get(fmt.Sprintf(
+	resp, err := qqHTTPClient.Get(fmt.Sprintf(
 		"https://graph.qq.com/user/get_user_info?access_token=%s&oauth_consumer_key=%s&openid=%s&fmt=json",
 		url.QueryEscape(accessToken),
 		url.QueryEscape(h.Cfg.QQ.AppID),
@@ -521,7 +649,10 @@ func (h *Handler) qqGetUserInfo(accessToken, openID string) (nickname, avatar st
 		return "", "", err
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
+	body, err := readQQResponse(resp)
+	if err != nil {
+		return "", "", err
+	}
 
 	var result map[string]interface{}
 	if json.Unmarshal(body, &result) != nil {
@@ -542,4 +673,19 @@ func (h *Handler) qqGetUserInfo(accessToken, openID string) (nickname, avatar st
 		nickname = "QQ用户"
 	}
 	return nickname, avatar, nil
+}
+
+func readQQResponse(resp *http.Response) ([]byte, error) {
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return nil, fmt.Errorf("QQ API HTTP %d", resp.StatusCode)
+	}
+	const maxBody = 1 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxBody {
+		return nil, fmt.Errorf("QQ API 响应过大")
+	}
+	return body, nil
 }

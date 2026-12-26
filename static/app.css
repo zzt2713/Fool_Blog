@@ -1670,3 +1670,145 @@ html.dark .article-detail {
   border: 1px solid rgba(255,255,255,0.09);
   box-shadow: 0 10px 36px rgba(0,0,0,0.28);
 }
+
+/* ============ 更新公告弹窗（06 深蓝极光 Night Aurora） ============ */
+.rel-mask{
+  --rm-bg:rgba(15,24,48,.88); --rm-surface:rgba(255,255,255,.06);
+  --rm-border:rgba(120,170,255,.22); --rm-rule:rgba(255,255,255,.09);
+  --rm-text:#eef4ff; --rm-muted:#b9c8e8; --rm-faint:#8798c4;
+  --rm-accent:#60a5fa; --rm-tag-bg:rgba(96,165,250,.2); --rm-tag-ink:#93c5fd;
+  position:fixed; inset:0; z-index:10000;
+  display:flex; align-items:center; justify-content:center;
+  padding:24px;
+  background:rgba(5,10,26,.62);
+  backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+  opacity:0; transition:opacity .22s ease;
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+}
+.rel-mask.show{ opacity:1; }
+.rel-mask[hidden]{ display:none; }
+.rel-modal{
+  position:relative;
+  width:min(580px,100%); max-height:86vh;
+  display:flex; flex-direction:column; overflow:hidden;
+  background:var(--rm-bg); color:var(--rm-text);
+  border:1px solid var(--rm-border); border-radius:20px;
+  backdrop-filter:blur(22px) saturate(1.2); -webkit-backdrop-filter:blur(22px) saturate(1.2);
+  box-shadow:0 28px 80px rgba(0,0,0,.55);
+  transform:translateY(14px) scale(.98);
+  transition:transform .24s cubic-bezier(.2,.8,.2,1);
+}
+.rel-modal::before{
+  content:''; position:absolute; top:0; left:0; right:0; height:3px; z-index:3;
+  background:linear-gradient(90deg,#38bdf8,#818cf8,#c084fc);
+  pointer-events:none;
+}
+.rel-modal::after{
+  content:''; position:absolute; top:-70px; right:-60px; width:240px; height:160px; z-index:0;
+  background:radial-gradient(circle, rgba(59,130,246,.24), transparent 70%);
+  pointer-events:none;
+}
+.rel-hd{
+  position:relative; z-index:1;
+  display:flex; align-items:flex-start; gap:12px;
+  padding:24px 26px 14px;
+}
+.rel-hd h2{
+  margin:0; font-family:'Noto Serif SC','Source Han Serif SC','Songti SC',Georgia,serif;
+  font-size:21px; font-weight:700; line-height:1.42; color:var(--rm-text); letter-spacing:.01em;
+}
+.rel-x{
+  margin-left:auto; flex:0 0 auto; width:30px; height:30px;
+  border:0; background:transparent; cursor:pointer;
+  border-radius:8px; display:grid; place-items:center;
+  color:var(--rm-faint); font-size:15px; transition:background .14s, color .14s;
+}
+.rel-x:hover{ background:rgba(255,255,255,.09); color:#ffffff; }
+.rel-bd{
+  position:relative; z-index:1;
+  padding:2px 26px 22px; overflow-y:auto; flex:1 1 auto;
+  scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.2) transparent;
+}
+.rel-bd::-webkit-scrollbar{ width:7px; }
+.rel-bd::-webkit-scrollbar-track{ background:transparent; }
+.rel-bd::-webkit-scrollbar-thumb{ background:rgba(255,255,255,.18); border-radius:6px; }
+.rel-bd::-webkit-scrollbar-thumb:hover{ background:rgba(255,255,255,.3); }
+.rel-meta{
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  font-size:12px; color:var(--rm-muted); margin-bottom:14px;
+}
+.rel-tag{
+  display:inline-flex; align-items:center; padding:2px 9px; border-radius:6px;
+  font-size:11.5px; font-weight:600; white-space:nowrap;
+  background:var(--rm-tag-bg); color:var(--rm-tag-ink);
+}
+.rel-who{ font-weight:500; color:#dbe5fa; }
+.rel-dot{ opacity:.5; }
+
+/* 公告正文：彻底清掉全局 .markdown-body h2 的橙色 counter 与橙色下划线 */
+.rel-content.markdown-body{
+  font-size:14px; line-height:1.78; color:var(--rm-text);
+  counter-reset:none;
+}
+.rel-content p{ margin:.55em 0; line-height:1.78; color:var(--rm-text); }
+.rel-content p:first-child{ margin-top:0; }
+.rel-content h1, .rel-content h2, .rel-content h3, .rel-content h4,
+.rel-content.markdown-body h1, .rel-content.markdown-body h2, .rel-content.markdown-body h3{
+  margin:1.05em 0 .45em; padding:0; border:0 !important;
+  counter-increment:none; font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;
+  line-height:1.4; letter-spacing:0; color:#ffffff;
+}
+.rel-content.markdown-body h2{ font-size:15.5px; font-weight:700; }
+.rel-content.markdown-body h3{ font-size:15px; font-weight:650; }
+.rel-content h1::before, .rel-content h2::before, .rel-content h3::before,
+.rel-content.markdown-body h2::before, .rel-content.markdown-body h3::before,
+html.dark .rel-content.markdown-body h2::before{
+  content:none !important; display:none !important;
+}
+.rel-content ul, .rel-content ol{ margin:8px 0 12px; padding-left:20px; }
+.rel-content li{ padding:3px 0; line-height:1.72; color:var(--rm-text); }
+.rel-content li::marker{ color:var(--rm-accent); }
+.rel-content strong{ font-weight:600; color:#ffffff; }
+.rel-content a{ color:var(--rm-accent); text-decoration:none; }
+.rel-content a:hover{ text-decoration:underline; }
+.rel-content code{
+  font-family:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace; font-size:.88em;
+  background:var(--rm-surface); color:#93c5fd; padding:2px 6px; border-radius:5px;
+}
+.rel-content pre{ background:var(--rm-surface); padding:12px; border-radius:8px; overflow-x:auto; }
+.rel-content pre code{ background:none; padding:0; color:var(--rm-text); }
+.rel-content blockquote{
+  margin:12px 0; padding:8px 14px; border-left:3px solid var(--rm-accent);
+  background:var(--rm-surface); border-radius:0 8px 8px 0; color:var(--rm-muted);
+}
+.rel-content hr{ border:0; border-top:1px solid var(--rm-rule); margin:16px 0; }
+.rel-content img{ max-width:100%; border-radius:8px; }
+
+.rel-ft{
+  position:relative; z-index:1;
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:14px 26px;
+  border-top:1px solid var(--rm-rule);
+}
+.rel-hint{ font-size:12px; color:var(--rm-faint); }
+.rel-ok{
+  height:38px; padding:0 22px; border:0; border-radius:10px;
+  background:#3b82f6; color:#ffffff; cursor:pointer;
+  font-size:14px; font-weight:600; font-family:inherit; white-space:nowrap;
+  transition:background-color .15s, transform .08s;
+}
+.rel-ok:hover{ background:#2563eb; }
+.rel-ok:active{ transform:scale(.98); }
+
+@media (max-width:640px){
+  .rel-mask{ padding:16px 14px; }
+  .rel-modal{ border-radius:18px; max-height:85vh; }
+  .rel-hd{ padding:20px 20px 12px; }
+  .rel-hd h2{ font-size:18.5px; }
+  .rel-bd{ padding:2px 20px 18px; }
+  .rel-ft{ padding:12px 20px; }
+  .rel-content.markdown-body{ font-size:13.5px; }
+  .rel-content.markdown-body h2{ font-size:14.5px; }
+  .rel-hint{ font-size:11px; }
+  .rel-ok{ height:40px; padding:0 20px; font-size:13.5px; }
+}

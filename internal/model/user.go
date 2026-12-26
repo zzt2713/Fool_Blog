@@ -1,6 +1,7 @@
 package model
 
 import (
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -34,6 +35,8 @@ type User struct {
 	LastCheckInAt      *time.Time `json:"last_check_in_at"`
 	ConsecutiveCheckIn int        `gorm:"default:0" json:"consecutive_check_in"`
 	QQOpenID           string     `gorm:"size:128;index" json:"-"`
+	GitHubID           string     `gorm:"column:github_id;size:64;index" json:"-"`
+	SessionVersion     int        `gorm:"default:0" json:"-"`
 	CreatedAt          time.Time  `json:"created_at"`
 	UpdatedAt          time.Time  `json:"updated_at"`
 	LastLoginAt        *time.Time `json:"last_login_at"`
@@ -48,13 +51,23 @@ func (u *User) IsAI() bool         { return u.Role == RoleAI }
 // LevelThresholds 从数据库加载的等级经验阈值，key=level。
 // 实际生效的是 LoadLevelThresholds 从 level_configs 载入的值；
 // 这里的默认值只用于数据库不可用时的兜底。层数不写死，加等级只需加配置。
-var LevelThresholds = map[int]int{1: 0, 2: 100, 3: 500, 4: 1000, 5: 2000, 6: 5000, 7: 100000}
-
-// levelTitles 从数据库加载的等级称号（第 7 级称号留空，后台可填）
-var levelTitles = map[int]string{1: "初来乍到", 2: "略有小成", 3: "渐入佳境", 4: "炉火纯青", 5: "登峰造极", 6: "一代宗师", 7: ""}
+var (
+	levelMu         sync.RWMutex
+	LevelThresholds = map[int]int{1: 0, 2: 100, 3: 500, 4: 1000, 5: 2000, 6: 5000, 7: 100000}
+	// levelTitles 从数据库加载的等级称号（第 7 级称号留空，后台可填）
+	levelTitles = map[int]string{1: "初来乍到", 2: "略有小成", 3: "渐入佳境", 4: "炉火纯青", 5: "登峰造极", 6: "一代宗师", 7: ""}
+)
 
 func GetLevelTitleFromMap(level int) string {
+	levelMu.RLock()
+	defer levelMu.RUnlock()
 	return levelTitles[level]
+}
+
+func GetLevelThreshold(level int) int {
+	levelMu.RLock()
+	defer levelMu.RUnlock()
+	return LevelThresholds[level]
 }
 
 func LoadLevelThresholds(db *gorm.DB) {
@@ -62,29 +75,34 @@ func LoadLevelThresholds(db *gorm.DB) {
 	if db == nil {
 		return
 	}
-	db.Order("level ASC").Find(&configs)
+	if err := db.Order("level ASC").Find(&configs).Error; err != nil {
+		return
+	}
 	t := make(map[int]int)
 	names := make(map[int]string)
 	for _, c := range configs {
 		t[c.Level] = c.ExpThreshold
 		names[c.Level] = c.Title
 	}
+	levelMu.Lock()
 	LevelThresholds = t
 	levelTitles = names
+	levelMu.Unlock()
 }
 
 // CalcLevel 根据经验值计算等级。
 // 上限从 LevelThresholds 动态取，不写死数字——加等级只需往配置表插一行。
 func CalcLevel(exp int) int {
-	thresholds := LevelThresholds
+	levelMu.RLock()
+	defer levelMu.RUnlock()
 	maxLv := 1
-	for lv := range thresholds {
+	for lv := range LevelThresholds {
 		if lv > maxLv {
 			maxLv = lv
 		}
 	}
 	for lv := maxLv; lv >= 1; lv-- {
-		if th, ok := thresholds[lv]; ok && exp >= th {
+		if th, ok := LevelThresholds[lv]; ok && exp >= th {
 			return lv
 		}
 	}
@@ -93,6 +111,8 @@ func CalcLevel(exp int) int {
 
 // NextLevelExp 返回升到下一级所需经验值，已满级（配置里没有更高一级）返回 -1
 func NextLevelExp(level int) int {
+	levelMu.RLock()
+	defer levelMu.RUnlock()
 	next, ok := LevelThresholds[level+1]
 	if !ok {
 		return -1

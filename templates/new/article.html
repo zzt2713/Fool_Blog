@@ -1,0 +1,133 @@
+{{ define "new_article" }}
+{{ template "new_head" . }}
+{{ template "new_nav" . }}
+
+<div class="ns-wrap" style="max-width:1080px;padding-top:30px">
+  <div class="ns-art-hd" style="padding-top:0;max-width:none">
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+      {{ range .Article.Tags }}<a class="ns-tag" href="/tag_new/{{ .ID }}"># {{ .Name }}</a>{{ end }}
+      {{ if .IsAIArticle }}<span class="ns-pill-ai ns-pill">AI 自动生成</span>{{ end }}
+    </div>
+    <h1 class="ns-art-title">{{ .Article.Title }}</h1>
+    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;color:var(--ns-muted);font-size:13px;padding-bottom:20px;border-bottom:1px solid var(--ns-border)">
+      {{ if .Article.Author }}
+      <a class="ns-ava" href="/user_new/{{ .Article.Author.ID }}">{{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}" alt="">{{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}</a>
+      <a href="/user_new/{{ .Article.Author.ID }}" style="font-weight:600;color:var(--ns-text)">{{ .Article.Author.Nickname }}</a>
+      <span>·</span>
+      {{ end }}
+      <span class="ns-num">{{ formatTime .Article.CreatedAt }}</span><span>·</span>
+      <span class="ns-num">{{ .Article.ViewCount }} {{ call .T "art.views" }}</span><span>·</span>
+      <span class="ns-num">{{ .CommentCount }} {{ call .T "art.comments" }}</span><span>·</span>
+      <span class="ns-num">{{ wordCount .Article.ContentMD }} {{ call .T "art.words" }}</span>
+    </div>
+    {{ if .Article.Cover }}
+    <img src="{{ .Article.Cover }}" alt="{{ .Article.Title }}" style="width:100%;max-height:400px;object-fit:cover;border-radius:12px;margin-top:20px">
+    {{ end }}
+  </div>
+
+  <div class="ns-art-grid" style="margin-top:28px">
+    <article style="min-width:0">
+      <div class="ns-prose">{{ safehtml .Article.ContentHTML }}</div>
+
+      <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:10px;padding:22px 0;margin:28px 0;border-top:1px solid var(--ns-border);border-bottom:1px solid var(--ns-border)">
+        <button type="button" class="ns-btn {{ if .Liked }}ns-btn-pri{{ end }}" data-ns-like="{{ .Article.ID }}" data-cnt="{{ .Article.LikeCount }}">
+          <i class="fa fa-heart"></i> {{ if .Liked }}已点赞{{ else }}点赞{{ end }} <span class="like-cnt ns-num">{{ .Article.LikeCount }}</span>
+        </button>
+        <button type="button" class="ns-btn {{ if .Favorited }}ns-btn-pri{{ end }}" data-ns-fav="{{ .Article.ID }}">
+          <i class="fa fa-star"></i> <span class="fav-txt">{{ if .Favorited }}已收藏{{ else }}收藏{{ end }}</span>
+        </button>
+        <button type="button" class="ns-btn" onclick="if(navigator.clipboard){navigator.clipboard.writeText(location.href);nsToast('链接已复制，快去分享吧');}"><i class="fa fa-share-alt"></i> 分享</button>
+      </div>
+
+      {{ if .Article.Tags }}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px">
+        {{ range .Article.Tags }}<a class="ns-tag" href="/tag_new/{{ .ID }}"># {{ .Name }}</a>{{ end }}
+      </div>
+      {{ end }}
+
+      <div style="display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:28px">
+        {{ if .PrevArticle }}<a class="ns-btn ns-btn-sm" href="/article_new/{{ if .PrevArticle.Slug }}{{ .PrevArticle.Slug }}{{ else }}{{ .PrevArticle.ID }}{{ end }}" style="max-width:48%;overflow:hidden;text-overflow:ellipsis">← 上一篇：{{ .PrevArticle.Title }}</a>{{ end }}
+        {{ if .NextArticle }}<a class="ns-btn ns-btn-sm" href="/article_new/{{ if .NextArticle.Slug }}{{ .NextArticle.Slug }}{{ else }}{{ .NextArticle.ID }}{{ end }}" style="max-width:48%;overflow:hidden;text-overflow:ellipsis;margin-left:auto">下一篇：{{ .NextArticle.Title }} →</a>{{ end }}
+      </div>
+
+      {{/* 评论区 */}}
+      <section id="comments" style="scroll-margin-top:80px">
+        <div style="font-size:20px;font-weight:700;margin-bottom:16px">评论（{{ .CommentCount }}）</div>
+        {{ if .Article.PinLocked }}
+          <div class="ns-card ns-card-p ns-muted" style="margin-bottom:20px">此文章已锁定，暂不支持评论</div>
+        {{ else }}
+          <div class="ns-card ns-card-p" style="margin-bottom:20px">
+            <form method="post" action="/article/{{ .Article.ID }}/comment" data-ns-ajax-comment="{{ .Article.ID }}">
+              <textarea class="ns-inp" name="content" rows="3" placeholder="{{ if .CurrentUser }}{{ call .T "art.comment_ph" }}{{ else }}登录后即可发表评论{{ end }}" {{ if not .CurrentUser }}readonly{{ end }}></textarea>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px">
+                <span style="font-size:12px;color:var(--ns-faint)">{{ if .CurrentUser }}发表评论 +5 EXP · 友善交流{{ else }}<a href="/login?next={{ .RequestURI | urlquery }}" style="color:var(--ns-accent)">点击登录</a> 后发表评论{{ end }}</span>
+                <button type="submit" class="ns-btn ns-btn-sm ns-btn-pri">发表评论</button>
+              </div>
+            </form>
+          </div>
+        {{ end }}
+
+        <div>
+          {{ range .CommentItems }}
+          <div class="ns-cm {{ if gt .Depth 0 }}is-reply{{ end }}">
+            <a class="ns-ava" href="/user_new/{{ .Comment.User.ID }}">{{ if .Comment.User }}{{ if .Comment.User.Avatar }}<img src="{{ .Comment.User.Avatar }}" alt="">{{ else }}{{ firstChar .Comment.User.Nickname }}{{ end }}{{ else }}匿{{ end }}</a>
+            <div style="flex:1;min-width:0">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px">
+                <b>{{ if .Comment.User }}{{ .Comment.User.Nickname }}{{ else }}用户{{ end }}</b>
+                {{ if .Comment.User }}<span class="ns-pill">Lv.{{ .Comment.User.Level }}</span>{{ end }}
+                {{ if gt .Comment.ParentID 0 }}{{ if .Comment.Parent }}{{ if .Comment.Parent.User }}<span class="ns-faint" style="font-size:12px">回复 @{{ .Comment.Parent.User.Nickname }}</span>{{ end }}{{ end }}{{ end }}
+                <span class="ns-faint ns-num" style="margin-left:auto;font-size:12px">{{ formatTime .Comment.CreatedAt }}</span>
+              </div>
+              <div style="font-size:14.5px;line-height:1.7;margin:7px 0;white-space:pre-wrap;overflow-wrap:break-word">{{ .Comment.Content }}</div>
+              <div style="display:flex;gap:14px;font-size:12px;color:var(--ns-faint)">
+                <button type="button" style="border:0;background:none;padding:0;color:inherit;font-size:12px" data-ns-like-cm="{{ .Comment.ID }}">👍 <span class="cm-like-n ns-num">{{ .Comment.LikeCount }}</span></button>
+                {{ if not $.Article.PinLocked }}{{ if $.CurrentUser }}<button type="button" style="border:0;background:none;padding:0;color:inherit;font-size:12px" data-ns-reply="{{ .Comment.ID }}">回复</button>{{ end }}{{ end }}
+              </div>
+              {{ if not $.Article.PinLocked }}<div id="reply-box-{{ .Comment.ID }}" hidden data-article-id="{{ $.Article.ID }}" style="margin-top:10px">
+                <textarea class="ns-inp" rows="2" placeholder="回复 @{{ if .Comment.User }}{{ .Comment.User.Nickname }}{{ end }}"></textarea>
+                <div style="margin-top:6px;display:flex;justify-content:flex-end"><button type="button" class="ns-btn ns-btn-sm ns-btn-pri" data-ns-send-reply="{{ .Comment.ID }}">发送回复</button></div>
+              </div>{{ end }}
+            </div>
+          </div>
+          {{ else }}
+          <div class="ns-muted" style="text-align:center;padding:28px 0">还没有评论，来抢沙发～</div>
+          {{ end }}
+        </div>
+      </section>
+
+      {{ if .RelatedArticles }}
+      <div style="margin-top:40px">
+        <h3 style="font-size:19px;font-weight:700;margin-bottom:14px">{{ call .T "art.related" }}</h3>
+        <div class="ns-3col">
+          {{ range .RelatedArticles }}{{ template "new_card" . }}{{ end }}
+        </div>
+      </div>
+      {{ end }}
+    </article>
+
+    {{/* 右侧粘性侧栏 */}}
+    <aside class="ns-art-side">
+      {{ if .TOC }}
+      <div class="ns-card ns-card-p" style="padding:16px 18px">
+        <div style="font-size:14px;font-weight:600;margin-bottom:10px">本文目录</div>
+        <div class="ns-toc">
+          {{ range .TOC }}<a href="#{{ .ID }}" style="{{ if gt .Level 2 }}padding-left:24px;{{ end }}">{{ .Title }}</a>{{ end }}
+        </div>
+      </div>
+      {{ end }}
+      <div class="ns-card ns-card-p" style="padding:16px 18px">
+        <div style="display:flex;align-items:center;gap:10px">
+          {{ if .Article.Author }}
+          <a class="ns-ava" href="/user_new/{{ .Article.Author.ID }}">{{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}">{{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}</a>
+          <div><b style="font-size:14px">{{ .Article.Author.Nickname }}</b><div style="font-size:11.5px;color:var(--ns-faint)">Lv.{{ .Article.Author.Level }} · 作者</div></div>
+          {{ end }}
+        </div>
+        <p style="font-size:12.5px;color:var(--ns-muted);margin:10px 0 0;line-height:1.6">{{ .Site.AuthorIntro }}</p>
+      </div>
+      <a class="ns-btn ns-btn-sm" style="width:100%" href="/_new">← 返回新版首页</a>
+    </aside>
+  </div>
+</div>
+
+{{ template "new_foot" . }}
+{{ end }}

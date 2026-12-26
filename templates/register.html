@@ -1,56 +1,68 @@
 {{ define "register" }}
 {{ template "head" . }}
 <link rel="stylesheet" href="/static/np.css?v=23">
+<link rel="stylesheet" href="/static/auth.css?v=3">
 {{ template "nav" . }}
 
-<div class="np">
-  <div class="np-auth-wrap">
-    <div class="np-auth">
-      <h1 class="np-auth-title">{{ call .T "reg.title" }}</h1>
-      <p class="np-auth-sub">{{ call .T "reg.sub" }}</p>
+<div class="np auth-page">
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <h1 class="auth-title">{{ call .T "reg.title" }}</h1>
+      <p class="auth-sub">{{ call .T "reg.sub" }}</p>
 
-      {{ if .Error }}<p class="np-alert" style="margin-bottom:18px">{{ .Error }}</p>{{ end }}
+      {{ if .Error }}<div class="auth-err-box alert"><i class="fa fa-exclamation-circle"></i><span>{{ .Error }}</span></div>{{ end }}
 
-      <form action="/register" method="post" class="np-form" data-loading-text="{{ call .T "reg.loading" }}" novalidate>
-        <label class="np-field">
-          <span>{{ call .T "reg.username" }}</span>
-          <input name="username" value="{{ .Username }}" required autofocus autocomplete="username" placeholder="登录用的用户名">
-        </label>
-        <label class="np-field">
-          <span>{{ call .T "reg.nickname" }}</span>
-          <input name="nickname" value="{{ .Nickname }}" autocomplete="nickname" placeholder="{{ call .T "reg.nickname_ph" }}">
-        </label>
-        <div class="np-row-inline">
-          <label class="np-field">
-            <span>{{ call .T "reg.email" }}</span>
-            <input type="email" name="email" value="{{ .Email }}" required id="reg-email" placeholder="{{ call .T "reg.email_ph" }}">
-          </label>
-          <button type="button" class="np-btn" id="send-code-btn" onclick="sendVerifyCode()">发送验证码</button>
-        </div>
-        <label class="np-field">
-          <span>{{ call .T "reg.code" }}</span>
-          <input name="code" required maxlength="4" placeholder="{{ call .T "reg.code_ph" }}" style="text-transform:uppercase;letter-spacing:4px;font-size:16px">
-        </label>
-        <label class="np-field">
-          <span>{{ call .T "reg.password" }}</span>
-          <span class="np-input-wrap">
-            <input type="password" name="password" required minlength="6" autocomplete="new-password" placeholder="至少 6 位">
-            <button type="button" class="np-eye" onclick="togglePwd(this)" aria-label="{{ call .T "login.show_pwd" }}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            </button>
+      <form action="/register" method="post" class="auth-form" data-loading-text="{{ call .T "reg.loading" }}" novalidate>
+        <label class="auth-field">
+          <span class="auth-label">{{ call .T "reg.username" }}</span>
+          <span class="auth-inp-wrap">
+            <input class="auth-inp" name="username" value="{{ .Username }}" required autofocus autocomplete="username" placeholder="{{ call .T "reg.username_ph" }}">
           </span>
         </label>
-        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit">{{ call .T "reg.submit" }}</button>
+        <label class="auth-field">
+          <span class="auth-label">{{ call .T "reg.nickname" }}<span class="auth-opt">({{ call .T "reg.optional" }})</span></span>
+          <span class="auth-inp-wrap">
+            <input class="auth-inp" name="nickname" value="{{ .Nickname }}" autocomplete="nickname" placeholder="{{ call .T "reg.nickname_ph" }}">
+          </span>
+        </label>
+        <div class="auth-field">
+          <label class="auth-label" for="reg-email">{{ call .T "reg.email" }}</label>
+          <div class="auth-code-row">
+            <input type="email" class="auth-inp" name="email" value="{{ .Email }}" required id="reg-email" autocomplete="email" placeholder="{{ call .T "reg.email_ph" }}">
+            <button type="button" class="auth-code-btn" id="send-code-btn" onclick="sendVerifyCode()">{{ call .T "reg.send_code" }}</button>
+          </div>
+        </div>
+        <label class="auth-field">
+          <span class="auth-label">{{ call .T "reg.code" }}</span>
+          <span class="auth-inp-wrap">
+            <input class="auth-inp auth-code-in" name="code" required maxlength="6" placeholder="{{ call .T "reg.code_ph" }}">
+          </span>
+        </label>
+        <div class="auth-field">
+          <label class="auth-label" for="reg-pwd">{{ call .T "reg.password" }}</label>
+          <div class="auth-inp-wrap has-eye">
+            <input class="auth-inp" id="reg-pwd" type="password" name="password" required minlength="6" autocomplete="new-password" placeholder="{{ call .T "reg.password_ph" }}">
+            <button type="button" class="np-eye auth-eye" onclick="togglePwd(this)" aria-label="{{ call .T "login.show_pwd" }}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <div class="auth-meter" id="reg-meter"><i></i><i></i><i></i><span id="reg-meter-txt">{{ call .T "auth.pwd_min_hint" }}</span></div>
+        </div>
+        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit auth-submit-btn">{{ call .T "reg.submit" }}</button>
       </form>
 
-      <div class="np-auth-foot">{{ call .T "reg.has_account" }}<a href="/login">{{ call .T "reg.login_now" }}</a></div>
+      {{ if .GitHubEnabled }}
+      <div class="auth-divider"><span>{{ call .T "auth.or_divider" }}</span></div>
+      <a class="auth-gh-btn" href="/auth/github"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.15c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 012.9-.39c.98 0 1.97.13 2.9.39 2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.55A11.51 11.51 0 0023.5 12C23.5 5.65 18.35.5 12 .5z"/></svg><span>{{ call .T "auth.github_register" }}</span></a>
+      {{ end }}
+
+      <div class="auth-foot">{{ call .T "reg.has_account" }}<a href="/login">{{ call .T "reg.login_now" }}</a></div>
     </div>
   </div>
 </div>
 
 <script>
-var codeTimer = null;
-function sendVerifyCode() {
+window.sendVerifyCode = function() {
   var email = document.getElementById('reg-email').value.trim();
   if (!email) { showToast(__t('js.email_required'), 'warning'); return; }
   var btn = document.getElementById('send-code-btn');
@@ -64,13 +76,37 @@ function sendVerifyCode() {
     showToast(__t('js.code_sent'), 'success');
     var sec = 60;
     btn.textContent = sec + 's';
-    codeTimer = setInterval(function() {
+    var codeTimer = setInterval(function() {
       sec--;
-      if (sec <= 0) { clearInterval(codeTimer); btn.textContent = __t('js.send_code_btn'); btn.disabled = false; }
-      else { btn.textContent = sec + 's'; }
+      if (sec <= 0 || !document.body.contains(btn)) {
+        clearInterval(codeTimer);
+        if (document.body.contains(btn)) { btn.textContent = __t('js.send_code_btn'); btn.disabled = false; }
+      } else { btn.textContent = sec + 's'; }
     }, 1000);
   }).catch(function() { showToast(__t('js.send_fail'), 'error'); btn.disabled = false; });
-}
+};
+(function(){
+  var pwd = document.getElementById('reg-pwd');
+  var bar = document.getElementById('reg-meter');
+  var txt = document.getElementById('reg-meter-txt');
+  if (!pwd || !bar) return;
+  pwd.addEventListener('input', function(){
+    var v = pwd.value;
+    var segs = bar.querySelectorAll('i');
+    segs.forEach(function(s){ s.className = ''; });
+    if (v.length >= 6) {
+      segs[0].className = 'f2';
+      if (v.length >= 9 || /\d/.test(v)) segs[1].className = 'f2';
+      if (v.length >= 12 || (/[A-Z]/.test(v) && /[^a-zA-Z0-9]/.test(v))) segs[2].className = 'f2';
+      txt.textContent = v.length >= 12 ? __t('auth.pwd_strength_strong') : (v.length >= 9 || /\d/.test(v) ? __t('auth.pwd_strength_mid') : __t('auth.pwd_strength_ok'));
+    } else if (v.length > 0) {
+      segs[0].className = 'f1';
+      txt.textContent = __t('auth.pwd_too_short');
+    } else {
+      txt.textContent = __t('auth.pwd_min_hint');
+    }
+  });
+})();
 </script>
 
 {{ template "foot" . }}

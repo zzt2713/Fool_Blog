@@ -2,174 +2,175 @@
 {{ template "admin_head" . }}
 {{ template "admin_shell_open" . }}
 
-<form method="post" class="form-grid article-wizard" action="{{ if .IsNew }}/admin/articles{{ else }}/admin/articles/{{ .Article.ID }}{{ end }}" novalidate onsubmit="var t=this.querySelector('input[name=title]');if(!t.value.trim()){showToast('请输入文章标题','warning');if(window.wzGo)wzGo(1);t.focus();return false;}">
+<form method="post" class="form-grid article-wizard" action="{{ if .IsNew }}/admin/articles{{ else }}/admin/articles/{{ .Article.ID }}{{ end }}" novalidate onsubmit="var t=this.querySelector('input[name=title]');if(!t.value.trim()){showToast('请输入文章标题','warning');t.focus();return false;}">
 
-  <div class="wz-steps">
-    <button type="button" class="wz-step cur" data-step="1"><span class="n">1</span><span class="t">写内容</span><span class="ln"></span></button>
-    <button type="button" class="wz-step" data-step="2"><span class="n">2</span><span class="t">封面与标签</span><span class="ln"></span></button>
-    <button type="button" class="wz-step" data-step="3"><span class="n">3</span><span class="t">发布设置</span></button>
-  </div>
-
-  <div class="wz-step-panel" data-step="1">
-  <div class="main">
-    <label>标题
-      <input name="title" value="{{ .Article.Title }}" required placeholder="文章标题">
-    </label>
-    <label>Slug（可选）
-      <input name="slug" value="{{ .Article.Slug }}" placeholder="自定义访问别名">
-    </label>
-    <label>摘要
-      <textarea name="summary" rows="3" placeholder="留空则自动从正文截取" style="font-family:var(--sans);font-size:14px">{{ .Article.Summary }}</textarea>
-    </label>
-    <div style="display:flex;flex-direction:column;gap:6px">
-      <span style="font-size:13px;font-weight:500;color:var(--text-secondary)">Markdown 正文</span>
-      <div class="editor-toolbar">
-        <button type="button" class="btn small" id="btn-insert-image">插入图片</button>
-        <input type="file" id="img-upload" accept="image/*" style="display:none;pointer-events:none">
-        <span class="muted" id="img-status"></span>
-        {{ if .IsNew }}<button type="button" class="btn small" id="btn-import-md">导入 .md</button>
-        <input type="file" id="md-import" accept=".md" style="display:none;pointer-events:none">{{ end }}
-        <span style="flex:1"></span>
-        <button type="button" class="btn small" id="btn-toggle-preview">关闭预览</button>
-      </div>
-      <div class="editor-split">
-        <textarea id="content_md" name="content_md" rows="22" placeholder="支持 Markdown 语法">{{ .Article.ContentMD }}</textarea>
-        <div id="md-preview" class="md-preview markdown-body"></div>
-      </div>
+  <div class="page-hd">
+    <div>
+      <h2>{{ if .IsNew }}新建文章{{ else }}编辑文章{{ end }}</h2>
+      <p class="page-sub">单页写作模式：正文、封面标签与发布设置一屏掌控 · {{ if .IsNew }}保存草稿或立即发布{{ else }}文章 ID #{{ .Article.ID }}{{ end }}</p>
+    </div>
+    <div class="page-hd-r">
+      <a class="btn" href="/admin/articles"><i class="fa fa-arrow-left"></i> 返回列表</a>
+      {{ if not .IsNew }}<a class="btn" href="/admin/articles/{{ .Article.ID }}/preview" target="_blank"><i class="fa fa-eye"></i> 预览</a>{{ end }}
+      <button type="button" class="btn" id="ed-draft-btn">存草稿</button>
+      <button type="button" class="btn primary" id="ed-publish-btn"><i class="fa fa-paper-plane"></i> {{ if and (not .IsNew) (eq .Article.Status 1) }}保存更新{{ else }}发布文章{{ end }}</button>
     </div>
   </div>
+
+  <div class="art-tabs" style="margin-bottom:0;gap:18px">
+    <a class="art-tab on" href="#ed-body-card" data-jump="ed-body-card">正文</a>
+    <a class="art-tab" href="#ed-cover-card" data-jump="ed-cover-card">封面与标签</a>
+    <a class="art-tab" href="#ed-pub-card" data-jump="ed-pub-card">发布设置</a>
   </div>
 
-  <div class="wz-step-panel" data-step="2" hidden>
-  <div class="side wz-grid2">
-    <div class="panel">
-      <h4>封面</h4>
-      <div class="cover-preview" id="cover-preview" onclick="document.getElementById('cover-upload').click()">
-        {{ if .Article.Cover }}<img src="{{ .Article.Cover }}" id="cover-img">
-        <div class="cover-overlay"><i class="fa fa-camera"></i> 更换封面</div>
-        {{ else }}<span><i class="fa fa-cloud-upload" style="font-size:24px;display:block;margin-bottom:6px"></i>点击上传封面</span>{{ end }}
-      </div>
-      <div class="cover-actions">
-        <button type="button" class="btn" id="btn-upload-cover"><i class="fa fa-upload"></i> 上传</button>
-        <button type="button" class="btn ghost" id="btn-url-cover"><i class="fa fa-link"></i> URL</button>
-        <button type="button" class="btn ghost" id="btn-crop-cover" style="display:none"><i class="fa fa-crop"></i> 调整区域</button>
-      </div>
-      <input type="file" id="cover-upload" accept="image/*" style="display:none">
-      <div id="cover-url-form" class="cover-url-form">
-        <input type="url" id="cover-url-input" placeholder="输入图片 URL">
-        <div class="cover-url-actions">
-          <button type="button" class="btn small primary" id="btn-url-confirm">确定</button>
-          <button type="button" class="btn small ghost" id="btn-url-cancel">取消</button>
+  <div class="ed-layout">
+    <div class="ed-col-main">
+      <div class="ed-card" id="ed-body-card">
+        <input class="ed-title-input" name="title" value="{{ .Article.Title }}" required placeholder="输入文章标题…" aria-label="文章标题">
+        <div class="editor-toolbar">
+          <button type="button" class="btn" id="btn-insert-image"><i class="fa fa-picture-o"></i> 插入图片</button>
+          <input type="file" id="img-upload" accept="image/*" style="display:none;pointer-events:none">
+          {{ if .IsNew }}<button type="button" class="btn" id="btn-import-md"><i class="fa fa-upload"></i> 导入 .md</button>
+          <input type="file" id="md-import" accept=".md" style="display:none;pointer-events:none">{{ end }}
+          <span class="muted" id="img-status" style="font-size:12px;margin-left:4px"></span>
+          <span style="flex:1"></span>
+          <button type="button" class="btn" id="btn-toggle-preview">关闭预览</button>
+        </div>
+        <div class="editor-split">
+          <textarea id="content_md" name="content_md" rows="22" placeholder="支持 Markdown 语法，可直接粘贴图片上传">{{ .Article.ContentMD }}</textarea>
+          <div id="md-preview" class="md-preview markdown-body"></div>
+        </div>
+        <div class="ed-statusbar">
+          <span>支持 Markdown · 自动草稿每 30 秒存本地</span>
+          <span id="ed-char-meta">0 字符</span>
         </div>
       </div>
-      <input type="hidden" name="cover" id="cover-url" value="{{ .Article.Cover }}">
-      <input type="hidden" name="cover_pos" id="cover-pos" value="{{ .Article.CoverPos }}">
-    </div>
 
-    <div class="panel">
-      <h4>标签</h4>
-      <div class="tag-checks">
-      {{ range .Tags }}
-        <label class="tag-check-item"><input type="checkbox" name="tag_ids" value="{{ .ID }}" {{ if index $.SelectedTag .ID }}checked{{ end }}> {{ .Name }}</label>
-      {{ else }}<span class="muted">无标签，请先到<a href="/admin/tags">标签管理</a>中添加</span>{{ end }}
+      <div class="panel" style="margin-bottom:0">
+        <h3>基础信息与摘要</h3>
+        <div class="panel-body">
+          <div class="field-block">
+            <label class="field-label">Slug（可选，自定义访问别名）</label>
+            <input name="slug" value="{{ .Article.Slug }}" placeholder="留空则使用文章 ID">
+          </div>
+          <div class="field-block" style="margin-top:14px">
+            <label class="field-label">摘要</label>
+            <textarea name="summary" rows="3" placeholder="留空则自动从正文截取">{{ .Article.Summary }}</textarea>
+            <span class="hint">显示在首页卡片与分享卡片上</span>
+          </div>
+        </div>
       </div>
     </div>
 
-  </div>
-  </div>
-
-  <div class="wz-step-panel" data-step="3" hidden>
-    <div class="side wz-grid2">
-      <div class="panel">
-        <h4>置顶与排序</h4>
-        <div class="publish-options">
-          <div class="pin-grid">
-            <label class="pin-card">
-              <input type="checkbox" name="is_top" {{ if eq .Article.IsTop 1 }}checked{{ end }}>
-              <span class="pin-card-body">
-                <i class="fa fa-thumb-tack"></i>
-                <span class="pin-card-label">置顶</span>
-              </span>
-            </label>
-            <label class="pin-card">
-              <input type="checkbox" name="pin_locked" {{ if .Article.PinLocked }}checked{{ end }}>
-              <span class="pin-card-body">
-                <i class="fa fa-lock"></i>
-                <span class="pin-card-label">锁贴</span>
-              </span>
-            </label>
-            <label class="pin-card">
-              <input type="checkbox" name="pin_hidden" {{ if .Article.PinHidden }}checked{{ end }}>
-              <span class="pin-card-body">
-                <i class="fa fa-eye-slash"></i>
-                <span class="pin-card-label">隐藏</span>
-              </span>
-            </label>
-            <label class="pin-card">
-              <input type="checkbox" name="pin_bottom" {{ if .Article.PinBottom }}checked{{ end }}>
-              <span class="pin-card-body">
-                <i class="fa fa-arrow-down"></i>
-                <span class="pin-card-label">沉底</span>
-              </span>
-            </label>
-            <label class="pin-card pin-card-recommend">
-              <input type="checkbox" name="is_recommended" {{ if .Article.IsRecommended }}checked{{ end }}>
-              <span class="pin-card-body">
-                <i class="fa fa-star"></i>
-                <span class="pin-card-label">推荐</span>
-              </span>
-            </label>
-          </div>
-          {{ if .AIAuthorID }}
-          <label class="pin-card" style="margin-top:10px">
-            <input type="checkbox" name="publish_as_ai" {{ if .PublishedAsAI }}checked{{ end }}>
-            <span class="pin-card-body">
-              <i class="fa fa-magic"></i>
-              <span class="pin-card-label">AI 发布</span>
-            </span>
-          </label>
-          <span style="display:block;font-size:12px;color:var(--text-secondary);margin-top:4px">勾选后文章挂到 AI 作者账号，只出现在 AI 专区，不进归档与全部文章</span>
-          {{ end }}
-          <div class="pin-expire-row" id="pin-expire-row" data-expire="{{ if .Article.PinExpireAt }}{{ .Article.PinExpireAt.Format "2006-01-02T15:04" }}{{ end }}">
-            <label>置顶时长</label>
-            <select name="pin_expire_option" id="pin-expire-select" onchange="onPinExpireChange()">
-              <option value="3d">3 天</option>
-              <option value="5d">5 天</option>
-              <option value="7d">7 天</option>
-              <option value="permanent">永久</option>
-              <option value="custom">自定义时间</option>
-            </select>
-            <div id="pin-expire-custom" style="display:none;margin-top:6px;width:100%;min-width:0;flex:1;box-sizing:border-box">
-              <input type="datetime-local" id="pin-expire-custom-input" style="width:100%;box-sizing:border-box">
+    <div class="ed-col-side">
+      <div class="panel" style="margin-bottom:0" id="ed-pub-card">
+        <h3>发布面板</h3>
+        <div class="panel-body">
+          <div class="publish-options">
+            <div class="pin-grid">
+              <label class="pin-card">
+                <input type="checkbox" name="is_top" {{ if eq .Article.IsTop 1 }}checked{{ end }}>
+                <span class="pin-card-body"><i class="fa fa-thumb-tack"></i><span class="pin-card-label">设为置顶</span></span>
+              </label>
+              <label class="pin-card">
+                <input type="checkbox" name="is_recommended" {{ if .Article.IsRecommended }}checked{{ end }}>
+                <span class="pin-card-body"><i class="fa fa-star"></i><span class="pin-card-label">推荐至精选</span></span>
+              </label>
+              <label class="pin-card">
+                <input type="checkbox" name="pin_bottom" {{ if .Article.PinBottom }}checked{{ end }}>
+                <span class="pin-card-body"><i class="fa fa-arrow-down"></i><span class="pin-card-label">沉底排序</span></span>
+              </label>
+              <label class="pin-card">
+                <input type="checkbox" name="pin_locked" {{ if .Article.PinLocked }}checked{{ end }}>
+                <span class="pin-card-body"><i class="fa fa-lock"></i><span class="pin-card-label">锁贴（禁止评论）</span></span>
+              </label>
+              <label class="pin-card">
+                <input type="checkbox" name="pin_hidden" {{ if .Article.PinHidden }}checked{{ end }}>
+                <span class="pin-card-body"><i class="fa fa-eye-slash"></i><span class="pin-card-label">隐藏置顶（不在首页置顶位展示）</span></span>
+              </label>
             </div>
-            <input type="hidden" name="pin_expire_at" id="pin-expire-at">
+            {{ if .AIAuthorID }}
+            <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-secondary)">
+              <label class="pin-card" style="border:0;padding:2px 0">
+                <input type="checkbox" name="publish_as_ai" {{ if .PublishedAsAI }}checked{{ end }}>
+                <span class="pin-card-body"><i class="fa fa-magic"></i><span class="pin-card-label">归入 AI 专区（AI 账号发布）</span></span>
+              </label>
+              <span class="hint" style="display:block;margin-top:4px">勾选后文章挂到 AI 作者账号，只出现在 AI 专区，不进归档与全部文章</span>
+            </div>
+            {{ end }}
+            <div class="pin-expire-row" id="pin-expire-row" data-expire="{{ if .Article.PinExpireAt }}{{ .Article.PinExpireAt.Format "2006-01-02T15:04" }}{{ end }}">
+              <label>置顶时长</label>
+              <select name="pin_expire_option" id="pin-expire-select" onchange="onPinExpireChange()">
+                <option value="3d">3 天</option>
+                <option value="5d">5 天</option>
+                <option value="7d">7 天</option>
+                <option value="permanent">永久</option>
+                <option value="custom">自定义时间</option>
+              </select>
+              <div id="pin-expire-custom" style="display:none;margin-top:8px;width:100%;min-width:0">
+                <input type="datetime-local" id="pin-expire-custom-input" style="width:100%">
+              </div>
+              <input type="hidden" name="pin_expire_at" id="pin-expire-at">
+            </div>
+            <div class="schedule-section" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border-secondary)">
+              <label>定时发布</label>
+              <input type="datetime-local" name="publish_at" value="{{ formatInputTime .Article.PublishAt }}">
+              <span class="hint">留空=立即发布；填未来时间=到点自动发布</span>
+            </div>
+          </div>
+          <input type="hidden" name="status" id="status-field" value="{{ .Article.Status }}">
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-secondary)">
+            <button type="button" class="btn primary block" onclick="document.getElementById('ed-publish-btn').click()"><i class="fa fa-paper-plane"></i> {{ if and (not .IsNew) (eq .Article.Status 1) }}保存并更新{{ else }}立即发布{{ end }}</button>
+            <button type="button" class="btn block" onclick="document.getElementById('ed-draft-btn').click()">保存为草稿</button>
           </div>
         </div>
       </div>
 
-      <div class="panel">
-        <h4>发布时间</h4>
-        <div class="schedule-section">
-          <label>定时发布</label>
-          <input type="datetime-local" name="publish_at" value="{{ formatInputTime .Article.PublishAt }}">
-          <span class="hint">留空=立即发布；填未来时间=到点自动发布</span>
+      <div class="panel" style="margin-bottom:0" id="ed-cover-card">
+        <h3>文章封面</h3>
+        <div class="panel-body">
+          <div class="cover-preview" id="cover-preview" onclick="document.getElementById('cover-upload').click()">
+            {{ if .Article.Cover }}<img src="{{ .Article.Cover }}" id="cover-img" alt="封面"><div class="cover-overlay"><i class="fa fa-camera"></i> 更换封面</div>
+            {{ else }}<span><i class="fa fa-cloud-upload" style="font-size:24px;display:block;margin-bottom:6px"></i>点击上传封面</span>{{ end }}
+          </div>
+          <div class="cover-actions">
+            <button type="button" class="btn small" id="btn-upload-cover"><i class="fa fa-upload"></i> 上传</button>
+            <button type="button" class="btn small" id="btn-url-cover"><i class="fa fa-link"></i> URL</button>
+            <button type="button" class="btn small" id="btn-crop-cover" style="display:none"><i class="fa fa-crop"></i> 调整区域</button>
+          </div>
+          <input type="file" id="cover-upload" accept="image/*" style="display:none">
+          <div id="cover-url-form" class="cover-url-form" style="display:none">
+            <input type="url" id="cover-url-input" placeholder="输入图片 URL">
+            <div class="cover-url-actions">
+              <button type="button" class="btn small primary" id="btn-url-confirm">确定</button>
+              <button type="button" class="btn small" id="btn-url-cancel">取消</button>
+            </div>
+          </div>
+          <input type="hidden" name="cover" id="cover-url" value="{{ .Article.Cover }}">
+          <input type="hidden" name="cover_pos" id="cover-pos" value="{{ .Article.CoverPos }}">
+          <span class="hint">建议比例 16:9，点击「调整区域」可裁切取景位置</span>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-bottom:0">
+        <h3>话题标签</h3>
+        <div class="panel-body">
+          <div class="tag-checks">
+          {{ range .Tags }}
+            <label class="tag-check-item"><input type="checkbox" name="tag_ids" value="{{ .ID }}" {{ if index $.SelectedTag .ID }}checked{{ end }}> {{ .Name }}</label>
+          {{ else }}<span class="muted" style="font-size:12.5px">暂无标签，请先到 <a href="/admin/tags">标签管理</a> 添加</span>{{ end }}
+          </div>
         </div>
       </div>
     </div>
-    <input type="hidden" name="status" id="status-field" value="{{ .Article.Status }}">
   </div>
 
-  <div class="wz-nav">
-    <div class="wz-nav-left">
-      <a href="/admin/articles" class="btn ghost"><i class="fa fa-arrow-left"></i> 返回列表</a>
-      {{ if not .IsNew }}<a href="/article/{{ if .Article.Slug }}{{ .Article.Slug }}{{ else }}{{ .Article.ID }}{{ end }}" target="_blank" class="btn ghost"><i class="fa fa-eye"></i> 预览</a>{{ end }}
-    </div>
-    <div class="wz-nav-right">
-      <button type="button" class="btn" id="wz-prev" style="display:none"><i class="fa fa-arrow-left"></i> 上一步</button>
-      <button type="button" class="btn primary" id="wz-next">下一步：封面与标签 <i class="fa fa-arrow-right"></i></button>
-      <button type="submit" class="btn" id="wz-draft" style="display:none" onclick="document.getElementById('status-field').value='0'">存草稿</button>
-      <button type="submit" class="btn primary" id="wz-publish" style="display:none" onclick="document.getElementById('status-field').value='1'"><i class="fa fa-paper-plane"></i> 发布</button>
-    </div>
+  {{/* 兼容旧向导按钮 ID，隐藏不展示 */}}
+  <div class="legacy-hidden-ctrl" aria-hidden="true">
+    <button type="button" id="wz-prev" tabindex="-1"></button>
+    <button type="button" id="wz-next" tabindex="-1"></button>
+    <button type="button" id="wz-draft" tabindex="-1"></button>
+    <button type="button" id="wz-publish" tabindex="-1"></button>
   </div>
 </form>
 
@@ -696,63 +697,45 @@ function onPinExpireChange() {
   });
 })();
 
-// —— 分步向导：写内容 → 封面与标签 → 发布设置 ——
-(function() {
-  var form = document.querySelector('.article-wizard');
+// —— 01 单页模式：发布按钮状态与字数统计 ——
+(function(){
+  var form = document.querySelector('.form-grid.article-wizard');
   if (!form) return;
-  var steps = form.querySelectorAll('.wz-step');
-  var panels = form.querySelectorAll('.wz-step-panel');
-  var prevBtn = document.getElementById('wz-prev');
-  var nextBtn = document.getElementById('wz-next');
-  var draftBtn = document.getElementById('wz-draft');
-  var publishBtn = document.getElementById('wz-publish');
-  var LAST = 3;
-  var cur = 1;
-  var NEXT_TEXT = {
-    1: '下一步：封面与标签 <i class="fa fa-arrow-right"></i>',
-    2: '下一步：发布设置 <i class="fa fa-arrow-right"></i>'
-  };
-
-  function go(n) {
-    cur = Math.max(1, Math.min(LAST, n || 1));
-    Array.prototype.forEach.call(steps, function(s) {
-      var i = +s.getAttribute('data-step');
-      s.classList.toggle('cur', i === cur);
-      s.classList.toggle('done', i < cur);
-      s.querySelector('.n').innerHTML = i < cur ? '<i class="fa fa-check"></i>' : i;
-    });
-    Array.prototype.forEach.call(panels, function(p) {
-      p.hidden = +p.getAttribute('data-step') !== cur;
-    });
-    prevBtn.style.display = cur > 1 ? '' : 'none';
-    nextBtn.style.display = cur < LAST ? '' : 'none';
-    nextBtn.innerHTML = NEXT_TEXT[cur] || '';
-    draftBtn.style.display = cur === LAST ? '' : 'none';
-    publishBtn.style.display = cur === LAST ? '' : 'none';
-    // 隐藏时 textarea 的 scrollHeight 为 0，回到第 1 步必须重算高度和预览
-    if (cur === 1) setTimeout(function() { updatePreview(); }, 0);
-    window.scrollTo(0, 0);
-  }
-
-  window.wzGo = go;
-
-  Array.prototype.forEach.call(steps, function(s) {
-    s.addEventListener('click', function() { go(+s.getAttribute('data-step')); });
+  window.wzGo = function() { return true; };
+  function setStatus(s) { var f = document.getElementById('status-field'); if (f) f.value = String(s); }
+  var pubBtn = document.getElementById('ed-publish-btn');
+  var draftBtn = document.getElementById('ed-draft-btn');
+  if (pubBtn) pubBtn.addEventListener('click', function(e){
+    e.preventDefault();
+    setStatus(1);
+    if (form.requestSubmit) form.requestSubmit(); else form.submit();
   });
-  prevBtn.addEventListener('click', function() { go(cur - 1); });
-  nextBtn.addEventListener('click', function() { go(cur + 1); });
-
-  // 输入框里按回车不要隐式提交表单：非最后一步进下一步，最后一步直接吞掉
+  if (draftBtn) draftBtn.addEventListener('click', function(e){
+    e.preventDefault();
+    setStatus(0);
+    if (form.requestSubmit) form.requestSubmit(); else form.submit();
+  });
   form.addEventListener('keydown', function(e) {
     if (e.key !== 'Enter' || e.defaultPrevented) return;
     var el = e.target;
-    if (el.tagName === 'TEXTAREA' || el.tagName === 'BUTTON' || el.tagName === 'A') return;
+    if (!el || el.tagName === 'TEXTAREA' || el.tagName === 'BUTTON' || el.tagName === 'A') return;
     if (el.type === 'checkbox' || el.type === 'submit') return;
     e.preventDefault();
-    if (cur < LAST) go(cur + 1);
   });
-
-  go(1);
+  function syncMeta() {
+    var el = document.getElementById('ed-char-meta');
+    var t = document.getElementById('content_md');
+    if (el && t) el.textContent = t.value.length + ' 字符 · 预计阅读 ' + Math.max(1, Math.round(t.value.length / 400)) + ' 分钟';
+  }
+  var ta = document.getElementById('content_md');
+  if (ta) { ta.addEventListener('input', syncMeta); syncMeta(); }
+  document.querySelectorAll('[data-jump]').forEach(function(a){
+    a.addEventListener('click', function(e){
+      e.preventDefault();
+      var t = document.getElementById(a.getAttribute('data-jump'));
+      if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
 })();
 </script>
 

@@ -6,6 +6,15 @@ import (
 	"fool_blog_go/internal/model"
 )
 
+// todayRange 返回本地时区「今天」的 [start, end) 区间。
+// 用它代替 WHERE DATE(created_at) = ?：函数包住列会让 created_at 索引失效，
+// 而且 DATE() 按 MySQL 服务器时区算，和 Go 侧 loc=Local 不一定一致。
+func todayRange() (time.Time, time.Time) {
+	now := time.Now()
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	return start, start.AddDate(0, 0, 1)
+}
+
 // hasExpLog 判断某个「一次性 / 限次」经验来源是否已经发放过。
 //
 // 为什么必须查 ExpLog 而不是看状态位：

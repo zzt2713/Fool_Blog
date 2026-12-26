@@ -2,44 +2,47 @@
 {{ template "admin_head" . }}
 {{ template "admin_shell_open" . }}
 
-<div class="stat-grid">
-  <div class="stat-card"><div class="label">记录总数</div><div class="num">{{ .Total }}</div></div>
-  <div class="stat-card"><div class="label">累计独立 IP</div><div class="num">{{ .UniqIPs }}</div></div>
-  <div class="stat-card"><div class="label">今日访客</div><div class="num">{{ .TodayCount }}</div></div>
+<div class="page-hd">
+  <div>
+    <h2>访客日志</h2>
+    <p class="page-sub">经前端信标与一次性 nonce 验证的真实访客 IP 记录（已排除爬虫）</p>
+  </div>
 </div>
 
-
+<div class="stat-grid cols-3">
+  <div class="stat-card"><span class="label">记录总数</span><div class="num">{{ .Total }}</div></div>
+  <div class="stat-card"><span class="label">累计独立 IP</span><div class="num">{{ .UniqIPs }}</div></div>
+  <div class="stat-card"><span class="label">今日访客</span><div class="num">{{ .TodayCount }}</div></div>
+</div>
 
 <div class="toolbar">
   <form method="get" class="inline-form" style="gap:8px">
     <input name="date" value="{{ .Date }}" placeholder="日期 YYYY-MM-DD" style="width:150px">
-    <input name="ip" value="{{ .IP }}" placeholder="搜索 IP" style="width:150px">
-    <button class="btn"><i class="fa fa-search"></i> 筛选</button>
+    <input name="ip" value="{{ .IP }}" placeholder="搜索 IP" style="width:160px">
+    <button type="submit" class="btn"><i class="fa fa-search"></i> 筛选</button>
     {{ if or .Date .IP }}<a class="btn" href="/admin/visitors"><i class="fa fa-times"></i> 清空</a>{{ end }}
   </form>
 </div>
 
+<div class="table-scroll">
 <table class="data-table">
-  <thead><tr><th>ID</th><th>日期</th><th>IP 地址</th><th>首次访问时间</th></tr></thead>
+  <colgroup><col style="width:180px"><col style="width:260px"><col></colgroup>
+  <thead><tr><th class="dt-col">日期</th><th>IP 地址</th><th class="dt-col">首次访问时间</th></tr></thead>
   <tbody>
   {{ range .Logs }}
     <tr>
-      <td class="muted">#{{ .ID }}</td>
-      <td>{{ .Date }}</td>
-      <td><code style="font-size:12px;background:var(--border-secondary);padding:2px 7px;border-radius:5px">{{ .IP }}</code></td>
-      <td class="muted">{{ formatTime .CreatedAt }}</td>
+      <td class="dt-col" style="font-size:12.5px">{{ .Date }}</td>
+      <td><code style="font-family:var(--mono);font-size:12px;background:var(--bg-subtle);padding:3px 8px;border-radius:5px">{{ .IP }}</code></td>
+      <td class="muted dt-col" style="font-size:12.5px">{{ formatTime .CreatedAt }}</td>
     </tr>
   {{ else }}
-    <tr><td colspan="4" class="empty-state">暂无访客记录</td></tr>
+    <tr><td colspan="3" class="empty-state">暂无访客记录</td></tr>
   {{ end }}
   </tbody>
 </table>
+</div>
 
 {{ template "pagination" . }}
-
-
-
-
 
 {{ template "admin_shell_close" . }}
 {{ end }}

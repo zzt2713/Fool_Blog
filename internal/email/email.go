@@ -4,7 +4,9 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"fmt"
+	"html"
 	"math/big"
+	"net"
 	"net/smtp"
 	"strings"
 	"sync"
@@ -16,6 +18,7 @@ import (
 type codeEntry struct {
 	Code      string
 	CreatedAt time.Time
+	Attempts  int
 }
 
 var (
@@ -41,12 +44,16 @@ func init() {
 
 func genCode() string {
 	const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	b := make([]byte, 4)
+	b := make([]byte, 6)
 	for i := range b {
 		n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(chars))))
 		b[i] = chars[n.Int64()]
 	}
 	return string(b)
+}
+
+func codeKey(emailAddr, scene string) string {
+	return strings.ToLower(strings.TrimSpace(emailAddr)) + "\x00" + scene
 }
 
 func SendVerifyCode(emailAddr, scene string) (string, error) {
@@ -56,15 +63,15 @@ func SendVerifyCode(emailAddr, scene string) (string, error) {
 	}
 
 	code := genCode()
-
-	codesMu.Lock()
-	codes[emailAddr] = &codeEntry{Code: code, CreatedAt: time.Now()}
-	codesMu.Unlock()
-
 	subject := "Fool Blog 验证码"
 	sceneText := "注册"
-	if scene == "reset" {
+	switch scene {
+	case "reset":
 		sceneText = "重置密码"
+	case "email_change":
+		sceneText = "修改邮箱"
+	default:
+		scene = "register"
 	}
 
 	addr := fmt.Sprintf("%s:%d", cfg.Email.Host, cfg.Email.Port)
@@ -75,14 +82,15 @@ func SendVerifyCode(emailAddr, scene string) (string, error) {
 <p style="margin:0;font-size:32px;font-weight:700;letter-spacing:6px;color:#111">%s</p>
 </div>
 <p style="margin:16px 0 0;color:#999;font-size:12px;text-align:center">验证码 5 分钟内有效，请勿泄露给他人。</p>
-</div>`, sceneText, code)
+</div>`, html.EscapeString(sceneText), code)
 	msg := []byte(fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n%s",
-		cfg.Email.From, emailAddr, subject, htmlBody))
+		cfg.Email.From, emailAddr, sanitizeHeader(subject), htmlBody))
 
 	// 465 端口用 SSL 直连。
 	// 必须校验服务端证书：跳过校验时，中间人可以截获邮箱账号密码明文。
 	// QQ/163 等主流服务商的证书链由公共 CA 签发，系统根证书池足以验证。
-	tlsConn, err := tls.Dial("tcp", addr, &tls.Config{
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	tlsConn, err := tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{
 		ServerName: cfg.Email.Host,
 		MinVersion: tls.VersionTLS12,
 	})
@@ -90,6 +98,7 @@ func SendVerifyCode(emailAddr, scene string) (string, error) {
 		return "", fmt.Errorf("SSL连接失败: %v", err)
 	}
 	defer tlsConn.Close()
+	_ = tlsConn.SetDeadline(time.Now().Add(30 * time.Second))
 
 	client, err := smtp.NewClient(tlsConn, cfg.Email.Host)
 	if err != nil {
@@ -118,6 +127,10 @@ func SendVerifyCode(emailAddr, scene string) (string, error) {
 		return "", fmt.Errorf("邮件发送失败: %v", err)
 	}
 
+	codesMu.Lock()
+	codes[codeKey(emailAddr, scene)] = &codeEntry{Code: code, CreatedAt: time.Now()}
+	codesMu.Unlock()
+
 	return code, nil
 }
 
@@ -142,12 +155,13 @@ func SendArticleNotify(toEmail, siteName, title, summary, link string) error {
 <div style="margin-top:20px;text-align:center"><a href="%s" style="display:inline-block;padding:10px 28px;background:#2563eb;color:#fff;border-radius:6px;text-decoration:none;font-size:14px">阅读全文</a></div>
 </div>
 <p style="margin:16px 0 0;color:#999;font-size:12px;text-align:center">如需取消订阅，请登录后在个人中心操作。</p>
-</div>`, siteName, title, summaryText, link)
+</div>`, html.EscapeString(siteName), html.EscapeString(title), html.EscapeString(summaryText), html.EscapeString(link))
 	msg := []byte(fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n%s",
-		cfg.Email.From, toEmail, subject, htmlBody))
+		cfg.Email.From, toEmail, sanitizeHeader(subject), htmlBody))
 
 	// 同上：不校验证书等于把邮箱凭据暴露给任意中间人
-	tlsConn, err := tls.Dial("tcp", addr, &tls.Config{
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	tlsConn, err := tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{
 		ServerName: cfg.Email.Host,
 		MinVersion: tls.VersionTLS12,
 	})
@@ -155,6 +169,7 @@ func SendArticleNotify(toEmail, siteName, title, summary, link string) error {
 		return err
 	}
 	defer tlsConn.Close()
+	_ = tlsConn.SetDeadline(time.Now().Add(30 * time.Second))
 
 	client, err := smtp.NewClient(tlsConn, cfg.Email.Host)
 	if err != nil {
@@ -182,20 +197,29 @@ func SendArticleNotify(toEmail, siteName, title, summary, link string) error {
 	return w.Close()
 }
 
-func VerifyCode(emailAddr, code string) bool {
+func sanitizeHeader(s string) string {
+	return strings.NewReplacer("\r", "", "\n", "").Replace(s)
+}
+
+func VerifyCode(emailAddr, code, scene string) bool {
 	codesMu.Lock()
 	defer codesMu.Unlock()
-	entry, ok := codes[emailAddr]
+	key := codeKey(emailAddr, scene)
+	entry, ok := codes[key]
 	if !ok {
 		return false
 	}
 	if time.Since(entry.CreatedAt) > 5*time.Minute {
-		delete(codes, emailAddr)
+		delete(codes, key)
 		return false
 	}
 	if !strings.EqualFold(entry.Code, code) {
+		entry.Attempts++
+		if entry.Attempts >= 5 {
+			delete(codes, key)
+		}
 		return false
 	}
-	delete(codes, emailAddr)
+	delete(codes, key)
 	return true
 }

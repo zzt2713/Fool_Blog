@@ -1,39 +1,46 @@
 {{ define "login" }}
 {{ template "head" . }}
 <link rel="stylesheet" href="/static/np.css?v=23">
+<link rel="stylesheet" href="/static/auth.css?v=3">
 {{ template "nav" . }}
 
-<div class="np">
-  <div class="np-auth-wrap">
-    <div class="np-auth">
-      <h1 class="np-auth-title">{{ call .T "login.title" }}</h1>
-      <p class="np-auth-sub">{{ call .T "login.sub" }}</p>
+<div class="np auth-page">
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <h1 class="auth-title">{{ call .T "login.title" }}</h1>
+      <p class="auth-sub">{{ call .T "login.sub" }}</p>
 
-      {{ if .Error }}<p class="np-alert" style="margin-bottom:18px">{{ .Error }}</p>{{ end }}
+      {{ if .Error }}<div class="auth-err-box alert"><i class="fa fa-exclamation-circle"></i><span>{{ .Error }}</span></div>{{ end }}
 
-      <form action="/login" method="post" class="np-form" data-loading-text="{{ call .T "login.loading" }}" novalidate>
+      <form action="/login" method="post" class="auth-form" data-loading-text="{{ call .T "login.loading" }}" novalidate>
         <input type="hidden" name="next" value="{{ .Next }}">
-        <label class="np-field">
-          <span>{{ call .T "login.username" }}</span>
-          <input name="username" value="{{ .Username }}" required autofocus autocomplete="username" placeholder="{{ call .T "login.username_ph" }}">
+        <label class="auth-field">
+          <span class="auth-label">{{ call .T "login.username" }}</span>
+          <span class="auth-inp-wrap">
+            <input class="auth-inp" name="username" value="{{ .Username }}" required autofocus autocomplete="username" placeholder="{{ call .T "login.username_ph" }}">
+          </span>
         </label>
-        <label class="np-field">
-          <span>{{ call .T "login.password" }}</span>
-          <span class="np-input-wrap">
-            <input type="password" name="password" required autocomplete="current-password" placeholder="{{ call .T "login.password_ph" }}">
-            <button type="button" class="np-eye" onclick="togglePwd(this)" aria-label="{{ call .T "login.show_pwd" }}">
+        <div class="auth-field">
+          <div class="auth-label-row">
+            <label class="auth-label" for="login-pwd">{{ call .T "login.pwd_label" }}</label>
+            <a href="/forgot" class="auth-mini-link">{{ call .T "login.forgot" }}</a>
+          </div>
+          <span class="auth-inp-wrap has-eye">
+            <input class="auth-inp" id="login-pwd" type="password" name="password" required autocomplete="current-password" placeholder="{{ call .T "login.password_ph" }}">
+            <button type="button" class="np-eye auth-eye" onclick="togglePwd(this)" aria-label="{{ call .T "login.show_pwd" }}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
           </span>
-        </label>
-        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit">{{ call .T "login.submit" }}</button>
+        </div>
+        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit auth-submit-btn">{{ call .T "login.submit" }}</button>
       </form>
 
-      <div class="np-auth-foot">
-        {{ call .T "login.no_account" }}<a href="/register">{{ call .T "login.register_now" }}</a>
-        <span style="opacity:.4;margin:0 8px">·</span>
-        <a href="/forgot">{{ call .T "login.forgot" }}</a>
-      </div>
+      {{ if .GitHubEnabled }}
+      <div class="auth-divider"><span>{{ call .T "auth.or_divider" }}</span></div>
+      <a class="auth-gh-btn" href="/auth/github?next={{ .Next | urlquery }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.15c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 012.9-.39c.98 0 1.97.13 2.9.39 2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.55A11.51 11.51 0 0023.5 12C23.5 5.65 18.35.5 12 .5z"/></svg><span>{{ call .T "auth.github_login" }}</span></a>
+      {{ end }}
+
+      <div class="auth-foot">{{ call .T "login.no_account" }}<a href="/register">{{ call .T "login.register_now" }}</a></div>
     </div>
   </div>
 </div>

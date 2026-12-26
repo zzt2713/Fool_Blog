@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	_ "image/gif"
+	"image/gif"
 	"image/jpeg"
 	_ "image/png"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -40,10 +41,14 @@ const (
 	albumThumbDir = "album_thumbs"
 	// 两档宽度：相册网格在手机上约 180px、桌面上约 260px 一列（6 列瀑布流），
 	// 320 足够 2x 屏；640 给平板/窄屏桌面。原来固定 480，手机端白下载一倍多。
-	albumThumbWidth     = 480 // 默认档（未指定 w 时沿用旧的 480，保证老缓存有效）
-	albumThumbWidths    = "320,640"
-	albumThumbQ         = 82
-	albumThumbMaxWidth  = 960 // 超过此值不接受，防止被刷出巨图
+	albumThumbWidth = 480 // 默认档（未指定 w 时沿用旧的 480，保证老缓存有效）
+	albumThumbQ     = 82
+
+	// 解码前的尺寸/像素上限，防止超大图片在生成缩略图时耗尽内存。
+	albumThumbDecodeMaxDimension = 12000
+	albumThumbDecodeMaxPixels    = 50_000_000
+	albumThumbGIFMaxFrames       = 500
+	albumThumbGIFMaxTotalPixels  = 80_000_000
 )
 
 // 同时解码的图片数量上限：服务器 2 核、内存不宽裕，并发太高会顶到 OOM
@@ -109,7 +114,7 @@ func (h *Handler) Album() gin.HandlerFunc {
 		for _, y := range years {
 			monthCount += len(y.Months)
 		}
-		c.HTML(http.StatusOK, "album", h.viewData(c, gin.H{
+		renderFront(c, "album", h.viewData(c, gin.H{
 			"Title":      "相册",
 			"Years":      years,
 			"Total":      total,
@@ -131,8 +136,9 @@ func (h *Handler) AlbumThumb() gin.HandlerFunc {
 			c.Status(http.StatusNotFound)
 			return
 		}
-		rel := filepath.FromSlash(string(raw))
-		if strings.Contains(rel, "..") {
+		rel := string(raw)
+		src, err := resolveAlbumSource(dir, rel)
+		if err != nil {
 			c.Status(http.StatusNotFound)
 			return
 		}
@@ -140,20 +146,19 @@ func (h *Handler) AlbumThumb() gin.HandlerFunc {
 		// 未带 w 时用默认 480（兼容已有缓存与旧链接）。
 		width := albumThumbWidth
 		if ws := c.Query("w"); ws != "" {
-			if n, err := strconv.Atoi(ws); err == nil && n >= 160 && n <= albumThumbMaxWidth {
+			if n, err := strconv.Atoi(ws); err == nil && isAlbumThumbWidthAllowed(n) {
 				width = n
 			}
 		}
-		src := filepath.Join(dir, rel)
 		// 缓存文件名带上宽度，不同档位互不覆盖
-		cacheName := key
+		cacheName := albumThumbKey(rel)
 		if width != albumThumbWidth {
-			cacheName = fmt.Sprintf("%s-w%d", key, width)
+			cacheName = fmt.Sprintf("%s-w%d", cacheName, width)
 		}
 		thumb := filepath.Join(root, cacheName+".jpg")
-		if _, err := os.Stat(thumb); err != nil {
+		if info, err := os.Stat(thumb); err != nil || !info.Mode().IsRegular() {
 			if err := buildAlbumThumb(src, thumb, width); err != nil {
-				c.File(src)
+				c.Status(http.StatusNotFound)
 				return
 			}
 		}
@@ -170,14 +175,80 @@ func albumThumbKey(rel string) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(rel))
 }
 
+func isAlbumThumbWidthAllowed(n int) bool {
+	switch n {
+	case 320, albumThumbWidth, 640:
+		return true
+	}
+	return false
+}
+
+// resolveAlbumSource 校验相册图片相对路径并返回真实文件路径。
+// 拒绝绝对路径、盘符、反斜杠、空路径段和任何目录穿越；
+// 再用 EvalSymlinks 确认符号链接没有逃逸出相册目录。
+func resolveAlbumSource(dir, raw string) (string, error) {
+	if raw == "" || strings.ContainsRune(raw, '\x00') || strings.Contains(raw, "\\") || strings.Contains(raw, ":") {
+		return "", errors.New("invalid album path")
+	}
+	if strings.HasPrefix(raw, "/") {
+		return "", errors.New("invalid album path")
+	}
+	for _, seg := range strings.Split(raw, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return "", errors.New("invalid album path")
+		}
+	}
+	baseAbs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	srcAbs, err := filepath.Abs(filepath.Join(baseAbs, filepath.FromSlash(raw)))
+	if err != nil {
+		return "", err
+	}
+	if !isWithinDir(baseAbs, srcAbs) {
+		return "", errors.New("invalid album path")
+	}
+	realBase, err := filepath.EvalSymlinks(baseAbs)
+	if err != nil {
+		return "", err
+	}
+	realSrc, err := filepath.EvalSymlinks(srcAbs)
+	if err != nil {
+		return "", err
+	}
+	if !isWithinDir(realBase, realSrc) {
+		return "", errors.New("invalid album path")
+	}
+	info, err := os.Stat(realSrc)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", errors.New("not a regular file")
+	}
+	return realSrc, nil
+}
+
+func isWithinDir(base, target string) bool {
+	rel, err := filepath.Rel(base, target)
+	if err != nil || rel == "." || rel == ".." || filepath.IsAbs(rel) {
+		return false
+	}
+	return !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 // buildAlbumThumb 把原图等比缩到指定宽度，编码成 JPEG。
 // 先写临时文件再 rename，避免预热协程和实时请求同时写同一个文件。
 func buildAlbumThumb(src, dst string, width int) error {
 	albumThumbSem <- struct{}{}
 	defer func() { <-albumThumbSem }()
 
-	if _, err := os.Stat(dst); err == nil {
-		return nil
+	if info, err := os.Stat(dst); err == nil {
+		if info.Mode().IsRegular() {
+			return nil
+		}
+		return errors.New("缩略图缓存路径不是常规文件")
 	}
 	f, err := os.Open(src)
 	if err != nil {
@@ -185,14 +256,48 @@ func buildAlbumThumb(src, dst string, width int) error {
 	}
 	defer f.Close()
 
-	img, _, err := image.Decode(f)
+	cfg, format, err := image.DecodeConfig(f)
 	if err != nil {
 		return err
 	}
+	if cfg.Width <= 0 || cfg.Height <= 0 ||
+		cfg.Width > albumThumbDecodeMaxDimension || cfg.Height > albumThumbDecodeMaxDimension ||
+		int64(cfg.Width)*int64(cfg.Height) > albumThumbDecodeMaxPixels {
+		return errors.New("图片尺寸超出限制")
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	var img image.Image
+	if format == "gif" {
+		g, err := gif.DecodeAll(f)
+		if err != nil {
+			return err
+		}
+		if len(g.Image) == 0 || len(g.Image) > albumThumbGIFMaxFrames {
+			return errors.New("GIF 帧数超出限制")
+		}
+		var total int64
+		for _, frame := range g.Image {
+			b := frame.Bounds()
+			total += int64(b.Dx()) * int64(b.Dy())
+			if total > albumThumbGIFMaxTotalPixels {
+				return errors.New("GIF 像素超出限制")
+			}
+		}
+		img = g.Image[0]
+	} else {
+		img, _, err = image.Decode(f)
+		if err != nil {
+			return err
+		}
+	}
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
-	if w <= 0 || h <= 0 {
-		return errors.New("空图片")
+	if w <= 0 || h <= 0 ||
+		w > albumThumbDecodeMaxDimension || h > albumThumbDecodeMaxDimension ||
+		int64(w)*int64(h) > albumThumbDecodeMaxPixels {
+		return errors.New("图片尺寸超出限制")
 	}
 	tw := width
 	if w < tw {
@@ -224,7 +329,14 @@ func buildAlbumThumb(src, dst string, width int) error {
 		os.Remove(tmpName)
 		return err
 	}
-	return os.Rename(tmpName, dst)
+	if err := os.Rename(tmpName, dst); err != nil {
+		os.Remove(tmpName)
+		if info, statErr := os.Stat(dst); statErr == nil && info.Mode().IsRegular() {
+			return nil
+		}
+		return err
+	}
+	return nil
 }
 
 func warmAlbumThumbs(dir string) {

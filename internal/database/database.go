@@ -31,7 +31,7 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 				cfg.Database.User, cfg.Database.Password, cfg.Database.Host, cfg.Database.Port, cfg.Database.Name)
 		}
 		db, err = gorm.Open(mysql.Open(dsn), &gorm.Config{
-			Logger:                          logger.Default.LogMode(logger.Warn),
+			Logger:                                   logger.Default.LogMode(logger.Warn),
 			DisableForeignKeyConstraintWhenMigrating: true,
 		})
 	default:
@@ -75,9 +75,11 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 		&model.Message{},
 		&model.LevelConfig{},
 		&model.ExpLog{},
+		&model.AchievementClaim{},
 		&model.Favorite{},
 		&model.Notification{},
 		&model.ReadRecord{},
+		&model.ReleaseNote{},
 	); err != nil {
 		return nil, err
 	}
@@ -91,6 +93,27 @@ func Init(cfg *config.Config) (*gorm.DB, error) {
 			log.Printf("[迁移] 创建 article_tags 复合索引失败: %v", err)
 		}
 	}
+
+	// 高频查询的复合索引：单列索引（user_id、article_id 等）在「按用户/文章过滤 + 按时间/状态过滤」
+	// 时只能用到第一列，剩下的条件还要回表逐行判断。以下索引补上组合列，缺哪个建哪个。
+	ensureIndex := func(table, name, cols string) {
+		if db.Migrator().HasIndex(table, name) {
+			return
+		}
+		if err := db.Exec(fmt.Sprintf("CREATE INDEX %s ON %s (%s)", name, table, cols)).Error; err != nil {
+			log.Printf("[迁移] 创建 %s 索引 %s 失败: %v", table, name, err)
+		}
+	}
+	// 经验日志：每日上限判断（user_id + source + created_at）与「今天给这篇文章发过没」（source + article_id + created_at）
+	ensureIndex("exp_logs", "idx_explogs_user_source_created", "user_id, source, created_at")
+	ensureIndex("exp_logs", "idx_explogs_source_article_created", "source, article_id, created_at")
+	// 评论列表：文章详情页按 article_id + status 过滤并按 created_at 排序
+	ensureIndex("comments", "idx_comments_article_status_created", "article_id, status, created_at")
+	// 通知：未读数统计（user_id + is_read）与通知列表（user_id + created_at 排序）
+	ensureIndex("notifications", "idx_notifications_user_read", "user_id, is_read")
+	ensureIndex("notifications", "idx_notifications_user_created", "user_id, created_at")
+	// 阅读历史：按用户去重取每篇文章最新一条
+	ensureIndex("read_records", "idx_read_records_user_article", "user_id, article_id")
 
 	DB = db
 	if err := ensureDefaults(db, cfg); err != nil {
@@ -121,7 +144,7 @@ func ensureDefaults(db *gorm.DB, cfg *config.Config) error {
 		if err := db.Create(admin).Error; err != nil {
 			return err
 		}
-		log.Printf("[init] 创建默认管理员: %s / %s", cfg.Admin.DefaultUsername, cfg.Admin.DefaultPassword)
+		log.Printf("[init] 已创建默认管理员: %s", cfg.Admin.DefaultUsername)
 	}
 
 	var settingCount int64

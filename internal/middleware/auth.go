@@ -15,8 +15,27 @@ import (
 )
 
 const (
-	SessionUserID = "user_id"
+	SessionUserID  = "user_id"
+	SessionVersion = "session_version"
 )
+
+// SetLoginSession 统一写入登录态。修改密码、禁用账号、调整角色后会递增
+// users.session_version，使旧会话在下一次请求时立即失效。
+func SetLoginSession(c *gin.Context, u *model.User) error {
+	if u == nil {
+		return gorm.ErrInvalidData
+	}
+	s := sessions.Default(c)
+	s.Set(SessionUserID, u.ID)
+	s.Set(SessionVersion, u.SessionVersion)
+	return s.Save()
+}
+
+func clearSession(c *gin.Context) {
+	s := sessions.Default(c)
+	s.Clear()
+	_ = s.Save()
+}
 
 // userCache 缓存「用户ID → 用户行」，30 秒过期。
 //
@@ -61,7 +80,15 @@ func LoadCurrentUser(db *gorm.DB) gin.HandlerFunc {
 		v := s.Get(SessionUserID)
 		if v != nil {
 			if uid, ok := v.(uint); ok && uid > 0 {
-				if u, ok := cachedUser(db, uid); ok && u.Status == model.UserStatusActive {
+				sessionVersion, ok := s.Get(SessionVersion).(int)
+				if !ok {
+					clearSession(c)
+					c.Next()
+					return
+				}
+				if u, ok := cachedUser(db, uid); ok &&
+					u.Status == model.UserStatusActive &&
+					u.SessionVersion == sessionVersion {
 					c.Set("user", u)
 					// 每日登录经验：靠带条件的 UPDATE 抢占，只有真正改到行的那次才发经验。
 					//
@@ -89,6 +116,8 @@ func LoadCurrentUser(db *gorm.DB) gin.HandlerFunc {
 							go service.GrantExp(db, uid, service.ExpLogin, "login")
 						}
 					}
+				} else {
+					clearSession(c)
 				}
 			}
 		}

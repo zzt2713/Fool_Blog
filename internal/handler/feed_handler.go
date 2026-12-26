@@ -50,12 +50,13 @@ Sitemap: %s/sitemap.xml
 func (h *Handler) RSS() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var articles []model.Article
-		h.DB.Where("status = ?", model.ArticleStatusPublished).
+		h.DB.Select("id", "title", "slug", "summary", "display_time").
+			Where("status = ?", model.ArticleStatusPublished).
 			Order("display_time DESC").Limit(30).Find(&articles)
 		site := h.loadSite()
 		c.Header("Content-Type", "application/rss+xml; charset=utf-8")
 		c.HTML(http.StatusOK, "rss", gin.H{
-			"XmlDecl": xmlDecl,
+			"XmlDecl":  xmlDecl,
 			"Site":     site,
 			"Host":     h.siteHost(),
 			"Articles": articles,
@@ -68,12 +69,13 @@ func (h *Handler) RSS() gin.HandlerFunc {
 func (h *Handler) Sitemap() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var articles []model.Article
-		h.DB.Where("status = ?", model.ArticleStatusPublished).
+		h.DB.Select("id", "slug", "updated_at").
+			Where("status = ?", model.ArticleStatusPublished).
 			Order("display_time DESC").Find(&articles)
 		site := h.loadSite()
 		c.Header("Content-Type", "application/xml; charset=utf-8")
 		c.HTML(http.StatusOK, "sitemap", gin.H{
-			"XmlDecl": xmlDecl,
+			"XmlDecl":  xmlDecl,
 			"Site":     site,
 			"Host":     h.siteHost(),
 			"Articles": articles,

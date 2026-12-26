@@ -1,0 +1,37 @@
+{{ define "new_posts" }}
+{{ template "new_head" . }}
+{{ template "new_nav" . }}
+
+<div class="ns-wrap" style="padding-top:32px">
+  <div style="margin-bottom:20px">
+    <h1 style="font-size:28px;margin:0;font-weight:750;letter-spacing:-.02em">{{ .Title }}</h1>
+    <p style="margin:6px 0 0;color:var(--ns-muted);font-size:13.5px">共 <b style="color:var(--ns-text)">{{ .Total }}</b> 篇{{ if .IsAI }}（本专区文章由 AI 自动生成，未经人工审核）{{ end }}</p>
+  </div>
+
+  <div class="ns-tabs">
+    <a class="ns-tab {{ if not .FilterTag }}on{{ end }}" href="{{ .BasePath }}">全部标签</a>
+    {{ range .Tags }}<a class="ns-tab {{ if eq $.FilterTag (printf "%d" .ID) }}on{{ end }}" href="{{ $.BasePath }}?tag={{ .ID }}"># {{ .Name }}</a>{{ end }}
+  </div>
+
+  <div class="ns-3col">
+    {{ range .Articles }}{{ template "new_card" . }}{{ else }}
+    <div class="ns-muted" style="grid-column:1/-1;text-align:center;padding:36px">暂无文章</div>
+    {{ end }}
+  </div>
+
+  {{ $last := pageTotal .Total .PageSize }}
+  {{ if gt $last 1 }}
+  <nav class="ns-pager">
+    {{ if .HasPrev }}<a href="{{ .BasePath }}?page={{ sub .Page 1 }}{{ if .FilterTag }}&tag={{ .FilterTag }}{{ end }}">上一页</a>{{ end }}
+    {{ range $p := pageItems .Page .Total .PageSize 2 }}
+      {{ if eq $p 0 }}<span style="border:0;background:none">…</span>
+      {{ else if eq $p $.Page }}<span class="cur">{{ $p }}</span>
+      {{ else }}<a href="{{ $.BasePath }}?page={{ $p }}{{ if $.FilterTag }}&tag={{ $.FilterTag }}{{ end }}">{{ $p }}</a>{{ end }}
+    {{ end }}
+    {{ if .HasNext }}<a href="{{ .BasePath }}?page={{ add .Page 1 }}{{ if .FilterTag }}&tag={{ .FilterTag }}{{ end }}">下一页</a>{{ end }}
+  </nav>
+  {{ end }}
+</div>
+
+{{ template "new_foot" . }}
+{{ end }}

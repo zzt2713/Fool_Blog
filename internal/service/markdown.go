@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -16,7 +17,6 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
-	"github.com/yuin/goldmark/renderer/html"
 
 	_ "image/gif"
 	_ "image/jpeg"
@@ -135,7 +135,6 @@ func init() {
 			parser.WithAutoHeadingID(),
 			parser.WithHeadingAttribute(),
 		),
-		goldmark.WithRendererOptions(html.WithUnsafe()),
 	)
 }
 
@@ -229,7 +228,7 @@ func RenderMarkdown(src string) (string, error) {
 		html = sb.String()
 	}
 
-// 自动修复图片链接，避免 HTTPS 混合内容问题
+	// 自动修复图片链接，避免 HTTPS 混合内容问题
 	html = FixImageURLs(html)
 
 	// 正文图片补懒加载与固有宽高，避免整页图片同时下载、加载后跳版
@@ -286,20 +285,58 @@ func imageIntrinsicSize(src string) (int, int) {
 		return s[0], s[1]
 	}
 	w, h := 0, 0
-	// 去掉可能的查询串，转成相对工作目录的文件路径
-	path := strings.TrimPrefix(strings.SplitN(src, "?", 2)[0], "/")
-	if f, err := os.Open(filepathFromSlash(path)); err == nil {
-		if cfg, _, err := image.DecodeConfig(f); err == nil {
-			w, h = cfg.Width, cfg.Height
+	if path, ok := localUploadPath(src); ok {
+		if f, err := os.Open(path); err == nil {
+			if cfg, _, err := image.DecodeConfig(f); err == nil &&
+				cfg.Width > 0 && cfg.Height > 0 &&
+				cfg.Width <= 20000 && cfg.Height <= 20000 {
+				w, h = cfg.Width, cfg.Height
+			}
+			f.Close()
 		}
-		f.Close()
 	}
 	imageSizeCache.Store(src, [2]int{w, h})
 	return w, h
 }
 
-func filepathFromSlash(p string) string {
-	return strings.ReplaceAll(p, "/", string(os.PathSeparator))
+// localUploadPath 把 /uploads/... 转成严格限制在 uploads 根目录内的本地路径。
+// 拒绝绝对路径、反斜杠、NUL、.. 以及符号链接逃逸。
+func localUploadPath(src string) (string, bool) {
+	raw := strings.SplitN(src, "?", 2)[0]
+	rel := strings.TrimPrefix(raw, "/uploads/")
+	if rel == "" || strings.ContainsAny(rel, "\\\x00") {
+		return "", false
+	}
+	for _, seg := range strings.Split(rel, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return "", false
+		}
+	}
+	root, err := filepath.Abs("uploads")
+	if err != nil {
+		return "", false
+	}
+	full, err := filepath.Abs(filepath.Join(root, filepath.FromSlash(rel)))
+	if err != nil || !withinDir(root, full) {
+		return "", false
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", false
+	}
+	realFull, err := filepath.EvalSymlinks(full)
+	if err != nil || !withinDir(realRoot, realFull) {
+		return "", false
+	}
+	return realFull, true
+}
+
+func withinDir(root, target string) bool {
+	rel, err := filepath.Rel(root, target)
+	if err != nil || filepath.IsAbs(rel) {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
 }
 
 type TOCItem struct {

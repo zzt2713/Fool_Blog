@@ -1,9 +1,11 @@
 package handler
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -22,10 +24,22 @@ import (
 // Dashboard 后台首页
 func (h *Handler) Dashboard() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		stats, _ := service.GetDashboard(h.DB)
+		stats, err := service.GetDashboard(h.DB)
+		if err != nil {
+			log.Printf("[Dashboard] 获取统计数据失败: %v", err)
+			c.String(http.StatusInternalServerError, "获取统计数据失败")
+			return
+		}
+		var todoComments, todoReports, draftArticles int64
+		h.DB.Model(&model.Comment{}).Where("status <> ?", model.CommentStatusNormal).Count(&todoComments)
+		h.DB.Model(&model.CommentReport{}).Where("status = ?", 0).Count(&todoReports)
+		h.DB.Model(&model.Article{}).Where("status = ?", model.ArticleStatusDraft).Count(&draftArticles)
 		c.HTML(http.StatusOK, "admin_dashboard", h.adminView(c, gin.H{
-			"Title": "仪表盘",
-			"Stats": stats,
+			"Title":         "仪表盘",
+			"Stats":         stats,
+			"TodoComments":  todoComments,
+			"TodoReports":   todoReports,
+			"DraftArticles": draftArticles,
 		}))
 	}
 }
@@ -78,7 +92,11 @@ func (h *Handler) AdminTagCreate() gin.HandlerFunc {
 			return
 		}
 		tag := &model.Tag{Name: name, Slug: slug, CreatedAt: time.Now(), UpdatedAt: time.Now()}
-		h.DB.Create(tag)
+		if err := h.DB.Create(tag).Error; err != nil {
+			log.Printf("[AdminTagCreate] 创建标签失败: %v", err)
+			c.String(http.StatusInternalServerError, "创建标签失败")
+			return
+		}
 		h.logOp(c, "tag", "create", "tag", strconv.Itoa(int(tag.ID)), "新增标签: "+name)
 		c.Redirect(http.StatusFound, "/admin/tags")
 	}
@@ -89,24 +107,41 @@ func (h *Handler) AdminTagUpdate() gin.HandlerFunc {
 		id := c.Param("id")
 		name := strings.TrimSpace(c.PostForm("name"))
 		slug := strings.TrimSpace(c.PostForm("slug"))
-		h.DB.Model(&model.Tag{}).Where("id = ?", id).Updates(map[string]any{
+		if err := h.DB.Model(&model.Tag{}).Where("id = ?", id).Updates(map[string]any{
 			"name": name, "slug": slug, "updated_at": time.Now(),
-		})
+		}).Error; err != nil {
+			log.Printf("[AdminTagUpdate] 更新标签失败 id=%s: %v", id, err)
+			c.String(http.StatusInternalServerError, "更新标签失败")
+			return
+		}
 		h.logOp(c, "tag", "update", "tag", id, "编辑标签: "+name)
 		c.Redirect(http.StatusFound, "/admin/tags")
 	}
 }
 
 func (h *Handler) AdminTagDelete() gin.HandlerFunc {
+	errTagInUse := errors.New("tag in use")
 	return func(c *gin.Context) {
 		id := c.Param("id")
-		var count int64
-		h.DB.Table("article_tags").Where("tag_id = ?", id).Count(&count)
-		if count > 0 {
+		err := h.DB.Transaction(func(tx *gorm.DB) error {
+			var count int64
+			if err := tx.Table("article_tags").Where("tag_id = ?", id).Count(&count).Error; err != nil {
+				return err
+			}
+			if count > 0 {
+				return errTagInUse
+			}
+			return tx.Delete(&model.Tag{}, id).Error
+		})
+		if errors.Is(err, errTagInUse) {
 			c.String(http.StatusBadRequest, "该标签下仍有文章，无法删除")
 			return
 		}
-		h.DB.Delete(&model.Tag{}, id)
+		if err != nil {
+			log.Printf("[AdminTagDelete] 删除标签失败 id=%s: %v", id, err)
+			c.String(http.StatusInternalServerError, "删除标签失败")
+			return
+		}
 		h.logOp(c, "tag", "delete", "tag", id, "删除标签")
 		c.Redirect(http.StatusFound, "/admin/tags")
 	}
@@ -188,9 +223,21 @@ func (h *Handler) AdminComments() gin.HandlerFunc {
 func (h *Handler) AdminCommentDelete() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")
-		var cm model.Comment
-		if err := h.DB.First(&cm, id).Error; err == nil {
-			h.deleteCommentTree(&cm)
+		err := h.DB.Transaction(func(tx *gorm.DB) error {
+			var cm model.Comment
+			if err := tx.First(&cm, id).Error; err != nil {
+				return err
+			}
+			return h.deleteCommentTree(tx, &cm)
+		})
+		if err != nil {
+			log.Printf("[AdminCommentDelete] 删除评论失败 id=%s: %v", id, err)
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				c.String(http.StatusNotFound, "评论不存在")
+			} else {
+				c.String(http.StatusInternalServerError, "删除评论失败")
+			}
+			return
 		}
 		h.logOp(c, "comment", "delete", "comment", id, "删除评论")
 		c.Redirect(http.StatusFound, backURL(c, "/admin/comments"))
@@ -202,14 +249,18 @@ func (h *Handler) AdminCommentDelete() gin.HandlerFunc {
 // 为什么不是连坐删除：回复往往也是对文章有价值的讨论，删父评论不该顺带清空。
 // 但也不能什么都不做——渲染时只从 ParentID=0 展开，父评论一删，
 // 子评论就变成永远显示不出来的孤儿（标题评论数却还算着它）。
-func (h *Handler) deleteCommentTree(cm *model.Comment) {
-	h.DB.Delete(cm)
+func (h *Handler) deleteCommentTree(tx *gorm.DB, cm *model.Comment) error {
+	if err := tx.Delete(cm).Error; err != nil {
+		return err
+	}
 	// 子回复提升为根评论
-	h.DB.Model(&model.Comment{}).Where("parent_id = ?", cm.ID).
-		UpdateColumn("parent_id", 0)
+	if err := tx.Model(&model.Comment{}).Where("parent_id = ?", cm.ID).
+		UpdateColumn("parent_id", 0).Error; err != nil {
+		return err
+	}
 	// 只减掉被删的这一条；子评论还在，计数里本来就算着它们
-	h.DB.Model(&model.Article{}).Where("id = ?", cm.ArticleID).
-		UpdateColumn("comment_count", gorm.Expr("GREATEST(comment_count - 1, 0)"))
+	return tx.Model(&model.Article{}).Where("id = ?", cm.ArticleID).
+		UpdateColumn("comment_count", gorm.Expr("CASE WHEN comment_count > 0 THEN comment_count - 1 ELSE 0 END")).Error
 }
 
 // AdminCommentBatch 批量操作评论（delete / approve）
@@ -225,15 +276,31 @@ func (h *Handler) AdminCommentBatch() gin.HandlerFunc {
 		case "delete":
 			// 逐个删，保证文章评论数同步递减、子回复正确提升为根评论
 			var comments []model.Comment
-			h.DB.Where("id IN ?", ids).Find(&comments)
-			for i := range comments {
-				h.deleteCommentTree(&comments[i])
+			err := h.DB.Transaction(func(tx *gorm.DB) error {
+				if err := tx.Where("id IN ?", ids).Find(&comments).Error; err != nil {
+					return err
+				}
+				for i := range comments {
+					if err := h.deleteCommentTree(tx, &comments[i]); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				log.Printf("[AdminCommentBatch] 批量删除评论失败: %v", err)
+				c.String(http.StatusInternalServerError, "批量删除评论失败")
+				return
 			}
 			h.logOp(c, "comment", "batch_delete", "comment", strings.Join(ids, ","),
 				fmt.Sprintf("批量删除 %d 条评论", len(comments)))
 		case "approve":
-			h.DB.Model(&model.Comment{}).Where("id IN ?", ids).
-				Update("status", model.CommentStatusNormal)
+			if err := h.DB.Model(&model.Comment{}).Where("id IN ?", ids).
+				Update("status", model.CommentStatusNormal).Error; err != nil {
+				log.Printf("[AdminCommentBatch] 批量通过评论失败: %v", err)
+				c.String(http.StatusInternalServerError, "批量通过评论失败")
+				return
+			}
 			h.logOp(c, "comment", "batch_approve", "comment", strings.Join(ids, ","),
 				fmt.Sprintf("批量通过 %d 条评论", len(ids)))
 		}
@@ -245,8 +312,12 @@ func (h *Handler) AdminCommentBatch() gin.HandlerFunc {
 func (h *Handler) AdminCommentApprove() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")
-		h.DB.Model(&model.Comment{}).Where("id = ?", id).
-			Update("status", model.CommentStatusNormal)
+		if err := h.DB.Model(&model.Comment{}).Where("id = ?", id).
+			Update("status", model.CommentStatusNormal).Error; err != nil {
+			log.Printf("[AdminCommentApprove] 通过评论审核失败 id=%s: %v", id, err)
+			c.String(http.StatusInternalServerError, "通过评论审核失败")
+			return
+		}
 		h.logOp(c, "comment", "approve", "comment", id, "通过评论审核")
 		c.Redirect(http.StatusFound, backURL(c, "/admin/comments"))
 	}
@@ -315,8 +386,19 @@ func (h *Handler) AdminMessageDelete() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")
 		var msg model.Message
-		if err := h.DB.First(&msg, id).Error; err == nil {
-			h.DB.Delete(&msg)
+		if err := h.DB.First(&msg, id).Error; err != nil {
+			log.Printf("[AdminMessageDelete] 查询留言失败 id=%s: %v", id, err)
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				c.String(http.StatusNotFound, "留言不存在")
+			} else {
+				c.String(http.StatusInternalServerError, "查询留言失败")
+			}
+			return
+		}
+		if err := h.DB.Delete(&msg).Error; err != nil {
+			log.Printf("[AdminMessageDelete] 删除留言失败 id=%s: %v", id, err)
+			c.String(http.StatusInternalServerError, "删除留言失败")
+			return
 		}
 		h.logOp(c, "message", "delete", "message", id, "删除留言")
 		c.Redirect(http.StatusFound, backURL(c, "/admin/messages"))
@@ -334,17 +416,29 @@ func (h *Handler) AdminMessageBatch() gin.HandlerFunc {
 		}
 		switch action {
 		case "delete":
-			h.DB.Where("id IN ?", ids).Delete(&model.Message{})
+			if err := h.DB.Where("id IN ?", ids).Delete(&model.Message{}).Error; err != nil {
+				log.Printf("[AdminMessageBatch] 批量删除留言失败: %v", err)
+				c.String(http.StatusInternalServerError, "批量删除留言失败")
+				return
+			}
 			h.logOp(c, "message", "batch_delete", "message", strings.Join(ids, ","),
 				fmt.Sprintf("批量删除 %d 条留言", len(ids)))
 		case "hide":
-			h.DB.Model(&model.Message{}).Where("id IN ?", ids).
-				Update("status", model.CommentStatusHidden)
+			if err := h.DB.Model(&model.Message{}).Where("id IN ?", ids).
+				Update("status", model.CommentStatusHidden).Error; err != nil {
+				log.Printf("[AdminMessageBatch] 批量隐藏留言失败: %v", err)
+				c.String(http.StatusInternalServerError, "批量隐藏留言失败")
+				return
+			}
 			h.logOp(c, "message", "batch_hide", "message", strings.Join(ids, ","),
 				fmt.Sprintf("批量隐藏 %d 条留言", len(ids)))
 		case "show":
-			h.DB.Model(&model.Message{}).Where("id IN ?", ids).
-				Update("status", model.CommentStatusNormal)
+			if err := h.DB.Model(&model.Message{}).Where("id IN ?", ids).
+				Update("status", model.CommentStatusNormal).Error; err != nil {
+				log.Printf("[AdminMessageBatch] 批量恢复留言失败: %v", err)
+				c.String(http.StatusInternalServerError, "批量恢复留言失败")
+				return
+			}
 			h.logOp(c, "message", "batch_show", "message", strings.Join(ids, ","),
 				fmt.Sprintf("批量恢复 %d 条留言", len(ids)))
 		}
@@ -396,8 +490,36 @@ func (h *Handler) AdminUserRole() gin.HandlerFunc {
 			return
 		}
 		id := c.Param("id")
-		role, _ := strconv.Atoi(c.PostForm("role"))
-		h.DB.Model(&model.User{}).Where("id = ?", id).Update("role", role)
+		role, err := strconv.Atoi(c.PostForm("role"))
+		if err != nil || role < model.RoleUser || role > model.RoleAI {
+			c.String(http.StatusBadRequest, "无效的角色")
+			return
+		}
+		var target model.User
+		if err := h.DB.First(&target, id).Error; err != nil {
+			c.String(http.StatusNotFound, "用户不存在")
+			return
+		}
+		if target.Role == model.RoleSuperAdmin && role != model.RoleSuperAdmin {
+			var superCount int64
+			if err := h.DB.Model(&model.User{}).Where("role = ?", model.RoleSuperAdmin).Count(&superCount).Error; err != nil {
+				c.String(http.StatusInternalServerError, "检查管理员数量失败")
+				return
+			}
+			if superCount <= 1 {
+				c.String(http.StatusBadRequest, "不能降级最后一个超级管理员")
+				return
+			}
+		}
+		if err := h.DB.Model(&model.User{}).Where("id = ?", target.ID).Updates(map[string]any{
+			"role":            role,
+			"session_version": gorm.Expr("session_version + 1"),
+		}).Error; err != nil {
+			log.Printf("[AdminUserRole] 更新角色失败 user=%s: %v", id, err)
+			c.String(http.StatusInternalServerError, "修改角色失败")
+			return
+		}
+		middleware.InvalidateUserCache(target.ID)
 		h.logOp(c, "user", "role", "user", id, "修改角色为 "+strconv.Itoa(role))
 		c.Redirect(http.StatusFound, "/admin/users")
 	}
@@ -421,8 +543,37 @@ func (h *Handler) AdminUserStatus() gin.HandlerFunc {
 			c.String(http.StatusForbidden, "无权修改该用户状态")
 			return
 		}
-		status, _ := strconv.Atoi(c.PostForm("status"))
-		h.DB.Model(&model.User{}).Where("id = ?", id).Update("status", status)
+		if target.ID == me.ID {
+			c.String(http.StatusBadRequest, "不能修改当前登录账号状态")
+			return
+		}
+		status, err := strconv.Atoi(c.PostForm("status"))
+		if err != nil || (status != model.UserStatusActive && status != model.UserStatusDisabled) {
+			c.String(http.StatusBadRequest, "无效的用户状态")
+			return
+		}
+		if target.Role == model.RoleSuperAdmin && status != model.UserStatusActive {
+			var activeSuperCount int64
+			if err := h.DB.Model(&model.User{}).
+				Where("role = ? AND status = ?", model.RoleSuperAdmin, model.UserStatusActive).
+				Count(&activeSuperCount).Error; err != nil {
+				c.String(http.StatusInternalServerError, "检查管理员数量失败")
+				return
+			}
+			if activeSuperCount <= 1 {
+				c.String(http.StatusBadRequest, "不能禁用最后一个可用的超级管理员")
+				return
+			}
+		}
+		if err := h.DB.Model(&model.User{}).Where("id = ?", target.ID).Updates(map[string]any{
+			"status":          status,
+			"session_version": gorm.Expr("session_version + 1"),
+		}).Error; err != nil {
+			log.Printf("[AdminUserStatus] 更新状态失败 user=%s: %v", id, err)
+			c.String(http.StatusInternalServerError, "修改用户状态失败")
+			return
+		}
+		middleware.InvalidateUserCache(target.ID)
 		h.logOp(c, "user", "status", "user", id, "修改状态为 "+strconv.Itoa(status))
 		c.Redirect(http.StatusFound, "/admin/users")
 	}
@@ -447,16 +598,130 @@ func (h *Handler) AdminUserDelete() gin.HandlerFunc {
 			c.String(http.StatusForbidden, "无权删除该用户")
 			return
 		}
-		// 两步操作互不相关，各自用独立条件；顺带检查错误，
-		// 原来忽略 err 时会「页面跳回列表但用户没删掉」而毫无提示。
-		if err := h.DB.Where("user_id = ?", id).Delete(&model.Comment{}).Error; err != nil {
-			log.Printf("[AdminUserDelete] 删除用户评论失败 user=%s: %v", id, err)
+		if target.Role == model.RoleSuperAdmin {
+			var superCount int64
+			if err := h.DB.Model(&model.User{}).Where("role = ?", model.RoleSuperAdmin).Count(&superCount).Error; err != nil {
+				c.String(http.StatusInternalServerError, "检查管理员数量失败")
+				return
+			}
+			if superCount <= 1 {
+				c.String(http.StatusBadRequest, "不能删除最后一个超级管理员")
+				return
+			}
 		}
-		if err := h.DB.Delete(&model.User{}, id).Error; err != nil {
+		err := h.DB.Transaction(func(tx *gorm.DB) error {
+			var commentIDs []uint
+			if err := tx.Model(&model.Comment{}).Where("user_id = ?", target.ID).Pluck("id", &commentIDs).Error; err != nil {
+				return err
+			}
+			if len(commentIDs) > 0 {
+				type articleCommentCount struct {
+					ArticleID uint
+					Count     int
+				}
+				var affected []articleCommentCount
+				if err := tx.Model(&model.Comment{}).Select("article_id, COUNT(*) AS count").
+					Where("id IN ?", commentIDs).Group("article_id").Scan(&affected).Error; err != nil {
+					return err
+				}
+				if err := tx.Model(&model.Comment{}).Where("parent_id IN ?", commentIDs).Update("parent_id", 0).Error; err != nil {
+					return err
+				}
+				if err := tx.Where("comment_id IN ?", commentIDs).Delete(&model.CommentLike{}).Error; err != nil {
+					return err
+				}
+				if err := tx.Where("comment_id IN ?", commentIDs).Delete(&model.CommentReport{}).Error; err != nil {
+					return err
+				}
+				if err := tx.Where("id IN ?", commentIDs).Delete(&model.Comment{}).Error; err != nil {
+					return err
+				}
+				for _, item := range affected {
+					if err := tx.Model(&model.Article{}).Where("id = ?", item.ArticleID).
+						UpdateColumn("comment_count", gorm.Expr("CASE WHEN comment_count > ? THEN comment_count - ? ELSE 0 END", item.Count, item.Count)).Error; err != nil {
+						return err
+					}
+				}
+			}
+			// 删除该用户给其他评论点的赞，并同步减少对应评论的 like_count。
+			// 上面已经删掉了该用户自己评论收到的赞（评论本身也被删了），这里不会重复统计。
+			type commentLikeCount struct {
+				CommentID uint
+				Count     int
+			}
+			var commentLikes []commentLikeCount
+			if err := tx.Model(&model.CommentLike{}).Select("comment_id, COUNT(*) AS count").
+				Where("user_id = ?", target.ID).Group("comment_id").Scan(&commentLikes).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("user_id = ?", target.ID).Delete(&model.CommentLike{}).Error; err != nil {
+				return err
+			}
+			for _, item := range commentLikes {
+				if err := tx.Model(&model.Comment{}).Where("id = ?", item.CommentID).
+					UpdateColumn("like_count", gorm.Expr("CASE WHEN like_count > ? THEN like_count - ? ELSE 0 END", item.Count, item.Count)).Error; err != nil {
+					return err
+				}
+			}
+			if err := tx.Where("user_id = ?", target.ID).Delete(&model.CommentReport{}).Error; err != nil {
+				return err
+			}
+			// 删除该用户给文章点的赞，并同步减少对应文章的 like_count。
+			type articleLikeCount struct {
+				ArticleID uint
+				Count     int
+			}
+			var articleLikes []articleLikeCount
+			if err := tx.Model(&model.ArticleLike{}).Select("article_id, COUNT(*) AS count").
+				Where("user_id = ?", target.ID).Group("article_id").Scan(&articleLikes).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("user_id = ?", target.ID).Delete(&model.ArticleLike{}).Error; err != nil {
+				return err
+			}
+			for _, item := range articleLikes {
+				if err := tx.Model(&model.Article{}).Where("id = ?", item.ArticleID).
+					UpdateColumn("like_count", gorm.Expr("CASE WHEN like_count > ? THEN like_count - ? ELSE 0 END", item.Count, item.Count)).Error; err != nil {
+					return err
+				}
+			}
+			if err := tx.Where("user_id = ?", target.ID).Delete(&model.Favorite{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("user_id = ? OR actor_id = ?", target.ID, target.ID).Delete(&model.Notification{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("user_id = ?", target.ID).Delete(&model.ReadRecord{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("user_id = ?", target.ID).Delete(&model.ExpLog{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("user_id = ?", target.ID).Delete(&model.Subscription{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("user_id = ?", target.ID).Delete(&model.Message{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&model.Article{}).Where("author_id = ?", target.ID).Update("author_id", 0).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&model.SiteSetting{}).
+				Where("author_id = ?", target.ID).Update("author_id", nil).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&model.SiteSetting{}).
+				Where("ai_author_id = ?", target.ID).Update("ai_author_id", nil).Error; err != nil {
+				return err
+			}
+			return tx.Delete(&model.User{}, target.ID).Error
+		})
+		if err != nil {
 			log.Printf("[AdminUserDelete] 删除用户失败 user=%s: %v", id, err)
 			c.String(http.StatusInternalServerError, "删除用户失败")
 			return
 		}
+		middleware.InvalidateUserCache(target.ID)
 		h.logOp(c, "user", "delete", "user", id, "删除用户")
 		c.Redirect(http.StatusFound, "/admin/users")
 	}
@@ -486,7 +751,15 @@ func (h *Handler) AdminResetPassword() gin.HandlerFunc {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "加密失败"})
 			return
 		}
-		h.DB.Model(&user).Update("password_hash", hash)
+		if err := h.DB.Model(&user).Updates(map[string]any{
+			"password_hash":   hash,
+			"session_version": gorm.Expr("session_version + 1"),
+		}).Error; err != nil {
+			log.Printf("[AdminResetPassword] 重置密码失败 user=%s: %v", id, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "重置密码失败"})
+			return
+		}
+		middleware.InvalidateUserCache(user.ID)
 		h.logOp(c, "user", "reset_password", "user", id, "重置用户密码: "+user.Username)
 		c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "密码已重置"})
 	}
@@ -511,7 +784,11 @@ func (h *Handler) AdminGrantExp() gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "经验值范围 1-10000"})
 			return
 		}
-		service.GrantExp(h.DB, user.ID, amount, "admin_grant")
+		if err := service.GrantExpChecked(h.DB, user.ID, amount, "admin_grant"); err != nil {
+			log.Printf("[AdminGrantExp] 赠送经验失败 user=%s: %v", id, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "赠送经验失败"})
+			return
+		}
 		h.logOp(c, "user", "grant_exp", "user", id, fmt.Sprintf("赠送 %d 经验给用户: %s", amount, user.Username))
 		c.JSON(http.StatusOK, gin.H{"ok": true, "msg": "已赠送 " + strconv.Itoa(amount) + " 经验"})
 	}
@@ -607,7 +884,15 @@ func (h *Handler) AdminSite() gin.HandlerFunc {
 func (h *Handler) AdminSiteUpdate() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var site model.SiteSetting
-		h.DB.First(&site)
+		if err := h.DB.First(&site).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				c.String(http.StatusInternalServerError, "站点设置不存在")
+			} else {
+				log.Printf("[AdminSiteUpdate] 读取站点设置失败: %v", err)
+				c.String(http.StatusInternalServerError, "读取站点设置失败")
+			}
+			return
+		}
 		site.SiteName = c.PostForm("site_name")
 		site.SiteSubtitle = c.PostForm("site_subtitle")
 		site.WelcomeText = c.PostForm("welcome_text")
@@ -615,88 +900,210 @@ func (h *Handler) AdminSiteUpdate() gin.HandlerFunc {
 		site.FooterExtra = c.PostForm("footer_extra")
 		site.Announcement = c.PostForm("announcement")
 		site.AuthorIntro = c.PostForm("author_intro")
-		site.WallpaperAPI = c.PostForm("wallpaper_api")
-		site.CustomWallpaper = c.PostForm("custom_wallpaper")
+		site.WallpaperAPI = strings.TrimSpace(c.PostForm("wallpaper_api"))
+		site.CustomWallpaper = strings.TrimSpace(c.PostForm("custom_wallpaper"))
 		site.EnableWallpaper = c.PostForm("enable_wallpaper") == "on"
-		site.DefaultCover = c.PostForm("default_cover")
+		site.DefaultCover = strings.TrimSpace(c.PostForm("default_cover"))
 		site.DefaultBgColor = strings.TrimSpace(c.PostForm("default_bg_color"))
 		site.DefaultPrimaryColor = strings.TrimSpace(c.PostForm("default_primary_color"))
 		site.ICPInfo = c.PostForm("icp_info")
 		site.SecurityRecordInfo = c.PostForm("security_record_info")
-	site.GitHubURL = c.PostForm("github_url")
-	site.BilibiliURL = c.PostForm("bilibili_url")
-	site.CSDNURL = c.PostForm("csdn_url")
-		if articleID := c.PostForm("announcement_article_id"); articleID != "" {
-			if id, err := strconv.Atoi(articleID); err == nil && id > 0 {
-				uid := uint(id)
-				site.AnnouncementArticleID = &uid
-			} else {
-				site.AnnouncementArticleID = nil
-			}
-		} else {
-			site.AnnouncementArticleID = nil
+		site.GitHubURL = strings.TrimSpace(c.PostForm("github_url"))
+		site.BilibiliURL = strings.TrimSpace(c.PostForm("bilibili_url"))
+		site.CSDNURL = strings.TrimSpace(c.PostForm("csdn_url"))
+
+		if !validSiteURL(site.WallpaperAPI, true) {
+			c.String(http.StatusBadRequest, "壁纸 API 地址无效")
+			return
 		}
-		if articleID := c.PostForm("about_article_id"); articleID != "" {
-			if id, err := strconv.Atoi(articleID); err == nil && id > 0 {
-				uid := uint(id)
-				site.AboutArticleID = &uid
-			} else {
-				site.AboutArticleID = nil
-			}
-		} else {
-			site.AboutArticleID = nil
+		if !validSiteURL(site.CustomWallpaper, true) {
+			c.String(http.StatusBadRequest, "自定义壁纸地址无效")
+			return
 		}
-		if articleID := c.PostForm("privacy_article_id"); articleID != "" {
-			if id, err := strconv.Atoi(articleID); err == nil && id > 0 {
-				uid := uint(id)
-				site.PrivacyArticleID = &uid
-			} else {
-				site.PrivacyArticleID = nil
-			}
-		} else {
-			site.PrivacyArticleID = nil
+		if !validSiteURL(site.DefaultCover, true) {
+			c.String(http.StatusBadRequest, "默认封面地址无效")
+			return
 		}
-		if articleID := c.PostForm("terms_article_id"); articleID != "" {
-			if id, err := strconv.Atoi(articleID); err == nil && id > 0 {
-				uid := uint(id)
-				site.TermsArticleID = &uid
-			} else {
-				site.TermsArticleID = nil
-			}
-		} else {
-			site.TermsArticleID = nil
+		if !validSiteURL(site.GitHubURL, false) {
+			c.String(http.StatusBadRequest, "GitHub 地址无效")
+			return
 		}
-if authorID := c.PostForm("author_id"); authorID != "" {
-			if id, err := strconv.Atoi(authorID); err == nil && id > 0 {
-				uid := uint(id)
-				site.AuthorID = &uid
-			} else {
-				site.AuthorID = nil
-			}
-		} else {
-			site.AuthorID = nil
+		if !validSiteURL(site.BilibiliURL, false) {
+			c.String(http.StatusBadRequest, "Bilibili 地址无效")
+			return
 		}
-		if aiAuthorID := c.PostForm("ai_author_id"); aiAuthorID != "" {
-			if id, err := strconv.Atoi(aiAuthorID); err == nil && id > 0 {
-				uid := uint(id)
-				site.AIAuthorID = &uid
-			} else {
-				site.AIAuthorID = nil
-			}
-		} else {
-			site.AIAuthorID = nil
+		if !validSiteURL(site.CSDNURL, false) {
+			c.String(http.StatusBadRequest, "CSDN 地址无效")
+			return
 		}
+		if !validHexColor(site.DefaultBgColor) {
+			c.String(http.StatusBadRequest, "默认背景色格式无效")
+			return
+		}
+		if !validHexColor(site.DefaultPrimaryColor) {
+			c.String(http.StatusBadRequest, "默认主题色格式无效")
+			return
+		}
+
+		announcementArticleID, ok := parseOptionalPositiveID(c.PostForm("announcement_article_id"))
+		if !ok {
+			c.String(http.StatusBadRequest, "公告文章 ID 无效")
+			return
+		}
+		site.AnnouncementArticleID = announcementArticleID
+		aboutArticleID, ok := parseOptionalPositiveID(c.PostForm("about_article_id"))
+		if !ok {
+			c.String(http.StatusBadRequest, "关于页文章 ID 无效")
+			return
+		}
+		site.AboutArticleID = aboutArticleID
+		privacyArticleID, ok := parseOptionalPositiveID(c.PostForm("privacy_article_id"))
+		if !ok {
+			c.String(http.StatusBadRequest, "隐私政策文章 ID 无效")
+			return
+		}
+		site.PrivacyArticleID = privacyArticleID
+		termsArticleID, ok := parseOptionalPositiveID(c.PostForm("terms_article_id"))
+		if !ok {
+			c.String(http.StatusBadRequest, "用户协议文章 ID 无效")
+			return
+		}
+		site.TermsArticleID = termsArticleID
+		authorID, ok := parseOptionalPositiveID(c.PostForm("author_id"))
+		if !ok {
+			c.String(http.StatusBadRequest, "作者用户 ID 无效")
+			return
+		}
+		site.AuthorID = authorID
+		aiAuthorID, ok := parseOptionalPositiveID(c.PostForm("ai_author_id"))
+		if !ok {
+			c.String(http.StatusBadRequest, "AI 作者用户 ID 无效")
+			return
+		}
+		site.AIAuthorID = aiAuthorID
+
+		articleRefs := []struct {
+			label string
+			id    *uint
+		}{
+			{"公告文章", site.AnnouncementArticleID},
+			{"关于页文章", site.AboutArticleID},
+			{"隐私政策文章", site.PrivacyArticleID},
+			{"用户协议文章", site.TermsArticleID},
+		}
+		for _, ref := range articleRefs {
+			exists, err := siteReferenceExists(h.DB, &model.Article{}, ref.id)
+			if err != nil {
+				log.Printf("[AdminSiteUpdate] 校验%s失败: %v", ref.label, err)
+				c.String(http.StatusInternalServerError, "校验关联文章失败")
+				return
+			}
+			if !exists {
+				c.String(http.StatusBadRequest, ref.label+"不存在")
+				return
+			}
+		}
+		userRefs := []struct {
+			label string
+			id    *uint
+		}{
+			{"作者用户", site.AuthorID},
+			{"AI 作者用户", site.AIAuthorID},
+		}
+		for _, ref := range userRefs {
+			exists, err := siteReferenceExists(h.DB, &model.User{}, ref.id)
+			if err != nil {
+				log.Printf("[AdminSiteUpdate] 校验%s失败: %v", ref.label, err)
+				c.String(http.StatusInternalServerError, "校验关联用户失败")
+				return
+			}
+			if !exists {
+				c.String(http.StatusBadRequest, ref.label+"不存在")
+				return
+			}
+		}
+
 		if value := strings.TrimSpace(c.PostForm("site_created_at")); value != "" {
-			if t, err := time.ParseInLocation("2006-01-02T15:04", value, time.Local); err == nil {
-				site.SiteCreatedAt = &t
+			t, err := time.ParseInLocation("2006-01-02T15:04", value, time.Local)
+			if err != nil {
+				c.String(http.StatusBadRequest, "建站时间格式无效")
+				return
 			}
+			site.SiteCreatedAt = &t
 		}
 		site.UpdatedAt = time.Now()
-		h.DB.Save(&site)
+		if err := h.DB.Save(&site).Error; err != nil {
+			log.Printf("[AdminSiteUpdate] 保存站点设置失败: %v", err)
+			c.String(http.StatusInternalServerError, "保存站点设置失败")
+			return
+		}
 		h.siteCache.Set(site, 5*time.Minute)
 		h.logOp(c, "site", "update", "site", "1", "更新站点设置")
 		c.Redirect(http.StatusFound, "/admin/site?ok=1")
 	}
+}
+
+func validSiteURL(raw string, allowRelative bool) bool {
+	if raw == "" {
+		return true
+	}
+	if strings.ContainsAny(raw, "\\\r\n\x00") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "" || u.Host != "" {
+		if !strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https") {
+			return false
+		}
+		return u.Host != "" && u.User == nil
+	}
+	if !allowRelative {
+		return false
+	}
+	return strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && u.Host == ""
+}
+
+func validHexColor(s string) bool {
+	if s == "" {
+		return true
+	}
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		ch := s[i]
+		if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+func parseOptionalPositiveID(raw string) (*uint, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, true
+	}
+	id, err := strconv.Atoi(raw)
+	if err != nil || id <= 0 {
+		return nil, false
+	}
+	uid := uint(id)
+	return &uid, true
+}
+
+func siteReferenceExists(db *gorm.DB, table any, id *uint) (bool, error) {
+	if id == nil {
+		return true, nil
+	}
+	var count int64
+	if err := db.Model(table).Where("id = ?", *id).Count(&count).Error; err != nil {
+		return false, err
+	}
+	return count > 0, nil
 }
 
 // Logs 操作日志
@@ -732,6 +1139,11 @@ func (h *Handler) adminView(c *gin.Context, data gin.H) gin.H {
 	}
 	data["Site"] = h.loadSite()
 	data["CurrentUser"] = middleware.CurrentUser(c)
+	if _, exists := data["NavPendingComments"]; !exists {
+		var navPending int64
+		h.DB.Model(&model.Comment{}).Where("status <> ?", model.CommentStatusNormal).Count(&navPending)
+		data["NavPendingComments"] = navPending
+	}
 	// 后台列表页需要它做「操作后回到原筛选位置」的返回地址
 	data["RequestURI"] = c.Request.RequestURI
 	// 后台复用了前台的分页模板（partials.html 的 pagination），它内部调用
@@ -826,7 +1238,11 @@ func (h *Handler) AdminSubscriptionDelete() gin.HandlerFunc {
 			c.JSON(http.StatusNotFound, gin.H{"error": "订阅记录不存在"})
 			return
 		}
-		h.DB.Delete(&sub)
+		if err := h.DB.Delete(&sub).Error; err != nil {
+			log.Printf("[AdminSubscriptionDelete] 删除订阅失败 id=%s: %v", id, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "取消订阅失败"})
+			return
+		}
 		h.logOp(c, "subscription", "delete", "subscription", id, "取消用户订阅")
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	}
@@ -851,13 +1267,13 @@ func (h *Handler) AdminReports() gin.HandlerFunc {
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&reports)
 
 		c.HTML(http.StatusOK, "admin_reports", h.adminView(c, gin.H{
-			"Title":     "举报管理",
-			"Reports":   reports,
-			"Page":      page,
-			"PageSize":  pageSize,
-			"Total":     total,
-			"HasNext":   int64(page*pageSize) < total,
-			"HasPrev":   page > 1,
+			"Title":    "举报管理",
+			"Reports":  reports,
+			"Page":     page,
+			"PageSize": pageSize,
+			"Total":    total,
+			"HasNext":  int64(page*pageSize) < total,
+			"HasPrev":  page > 1,
 		}))
 	}
 }
@@ -866,24 +1282,46 @@ func (h *Handler) AdminReports() gin.HandlerFunc {
 func (h *Handler) AdminReportHandle() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")
-		var report model.CommentReport
-		if err := h.DB.First(&report, id).Error; err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "举报不存在"})
-			return
-		}
-		if report.Status != 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "举报已处理"})
-			return
-		}
 		action := c.PostForm("action")
-		if action == "delete" {
-			var cm model.Comment
-			if err := h.DB.First(&cm, report.CommentID).Error; err == nil {
-				h.DB.Model(&cm).UpdateColumn("status", model.CommentStatusHidden)
-			}
+		if action != "delete" && action != "ignore" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "无效的处理操作"})
+			return
 		}
-		report.Status = 1
-		h.DB.Save(&report)
+
+		errAlreadyHandled := errors.New("report already handled")
+		err := h.DB.Transaction(func(tx *gorm.DB) error {
+			var report model.CommentReport
+			if err := tx.First(&report, id).Error; err != nil {
+				return err
+			}
+			if report.Status != 0 {
+				return errAlreadyHandled
+			}
+			if action == "delete" {
+				var cm model.Comment
+				err := tx.First(&cm, report.CommentID).Error
+				if err == nil {
+					if err := tx.Model(&cm).UpdateColumn("status", model.CommentStatusHidden).Error; err != nil {
+						return err
+					}
+				} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+					return err
+				}
+			}
+			return tx.Model(&report).Update("status", 1).Error
+		})
+		if err != nil {
+			switch {
+			case errors.Is(err, gorm.ErrRecordNotFound):
+				c.JSON(http.StatusNotFound, gin.H{"error": "举报不存在"})
+			case errors.Is(err, errAlreadyHandled):
+				c.JSON(http.StatusBadRequest, gin.H{"error": "举报已处理"})
+			default:
+				log.Printf("[AdminReportHandle] 处理举报失败 id=%s: %v", id, err)
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "处理举报失败"})
+			}
+			return
+		}
 		h.logOp(c, "report", "handle", "report", id, "处理举报: "+action)
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	}
@@ -894,16 +1332,58 @@ func (h *Handler) AdminLevels() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request.Method == "POST" {
 			var configs []model.LevelConfig
-			h.DB.Order("level ASC").Find(&configs)
+			if err := h.DB.Order("level ASC").Find(&configs).Error; err != nil {
+				log.Printf("[AdminLevels] 读取等级配置失败: %v", err)
+				c.String(http.StatusInternalServerError, "读取等级配置失败")
+				return
+			}
+
+			type levelUpdate struct {
+				level int
+				title string
+				exp   *int
+			}
+			updates := make([]levelUpdate, 0, len(configs))
 			for _, lc := range configs {
-				if title := c.PostForm("title_" + strconv.Itoa(lc.Level)); title != "" {
-					h.DB.Model(&model.LevelConfig{}).Where("level = ?", lc.Level).Update("title", title)
+				title := c.PostForm("title_" + strconv.Itoa(lc.Level))
+				var expPtr *int
+				if exp := strings.TrimSpace(c.PostForm("exp_" + strconv.Itoa(lc.Level))); exp != "" {
+					v, err := strconv.Atoi(exp)
+					if err != nil || v < 0 {
+						c.String(http.StatusBadRequest, "经验值必须是非负整数")
+						return
+					}
+					expPtr = &v
 				}
-				if exp := c.PostForm("exp_" + strconv.Itoa(lc.Level)); exp != "" {
-					v, _ := strconv.Atoi(exp)
-					h.DB.Model(&model.LevelConfig{}).Where("level = ?", lc.Level).Update("exp_threshold", v)
+				if title != "" || expPtr != nil {
+					updates = append(updates, levelUpdate{level: lc.Level, title: title, exp: expPtr})
 				}
 			}
+
+			if len(updates) > 0 {
+				err := h.DB.Transaction(func(tx *gorm.DB) error {
+					for _, u := range updates {
+						values := map[string]any{}
+						if u.title != "" {
+							values["title"] = u.title
+						}
+						if u.exp != nil {
+							values["exp_threshold"] = *u.exp
+						}
+						if err := tx.Model(&model.LevelConfig{}).
+							Where("level = ?", u.level).Updates(values).Error; err != nil {
+							return err
+						}
+					}
+					return nil
+				})
+				if err != nil {
+					log.Printf("[AdminLevels] 更新等级配置失败: %v", err)
+					c.String(http.StatusInternalServerError, "更新等级配置失败")
+					return
+				}
+			}
+
 			// 重新加载全局阈值
 			model.LoadLevelThresholds(h.DB)
 			h.logOp(c, "level", "update", "level", "", "更新等级配置")
@@ -924,9 +1404,9 @@ func (h *Handler) AdminLevels() gin.HandlerFunc {
 			}
 		}
 		c.HTML(http.StatusOK, "admin_levels", h.adminView(c, gin.H{
-			"Title": "等级管理",
+			"Title":  "等级管理",
 			"Levels": levels,
-			"Saved": c.Query("ok") == "1",
+			"Saved":  c.Query("ok") == "1",
 		}))
 	}
 }

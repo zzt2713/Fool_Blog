@@ -24,10 +24,8 @@ func (h *Handler) APIVisit() gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 0})
 			return
 		}
-		ip := strings.TrimSpace(c.GetHeader("CF-Connecting-IP"))
-		if ip == "" {
-			ip = c.ClientIP()
-		}
+		// 不直接读可伪造的 CF-Connecting-IP，统一用 Gin 依据可信代理还原的 ClientIP
+		ip := c.ClientIP()
 		if middleware.ConsumeVisitNonce(nonce, ip) {
 			middleware.RecordVisit(h.DB, ip)
 		}

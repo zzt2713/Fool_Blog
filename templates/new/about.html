@@ -1,0 +1,38 @@
+{{ define "new_about" }}
+{{ template "new_head" . }}
+{{ template "new_nav" . }}
+
+<div class="ns-wrap-narrow" style="padding-top:32px">
+  <h1 style="font-size:28px;margin:0 0 6px;font-weight:750;letter-spacing:-.02em">关于</h1>
+  <p style="color:var(--ns-muted);font-size:13.5px;margin:0 0 22px">{{ .Site.SiteSubtitle }}</p>
+
+  <div class="ns-card ns-card-p" style="display:flex;gap:24px;align-items:center;padding:28px;flex-wrap:wrap;background:linear-gradient(135deg,var(--ns-accent-soft),transparent 70%),var(--ns-surface)">
+    <div class="ns-ava" style="width:88px;height:88px;font-size:34px">{{ if .AuthorUser }}{{ if .AuthorUser.Avatar }}<img src="{{ .AuthorUser.Avatar }}" alt="">{{ else }}{{ firstChar .AuthorUser.Nickname }}{{ end }}{{ else }}F{{ end }}</div>
+    <div style="flex:1;min-width:220px">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0;font-size:22px">{{ if .AuthorUser }}{{ .AuthorUser.Nickname }}{{ else }}{{ .Site.SiteName }}{{ end }}</h2>{{ if .AuthorUser }}<span class="ns-pill ns-pill-acc">Lv.{{ .AuthorUser.Level }}</span>{{ end }}</div>
+      <p style="font-size:14.5px;margin:10px 0 14px;color:var(--ns-text)">「{{ .Site.AuthorIntro }}」</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        {{ if .Site.GitHubURL }}<a class="ns-btn ns-btn-sm" href="{{ .Site.GitHubURL }}" target="_blank" rel="noopener"><i class="fa fa-github"></i> GitHub</a>{{ end }}
+        {{ if .Site.BilibiliURL }}<a class="ns-btn ns-btn-sm" href="{{ .Site.BilibiliURL }}" target="_blank" rel="noopener"><i class="fa fa-tv"></i> Bilibili</a>{{ end }}
+        {{ if .Site.CSDNURL }}<a class="ns-btn ns-btn-sm" href="{{ .Site.CSDNURL }}" target="_blank" rel="noopener">CSDN</a>{{ end }}
+        {{ if .AuthorUser }}<a class="ns-btn ns-btn-sm ns-btn-pri" href="/user_new/{{ .AuthorUser.ID }}">个人主页</a>{{ end }}
+      </div>
+    </div>
+  </div>
+
+  {{ if .AboutArticle }}
+  <div class="ns-card ns-card-p" style="margin-top:18px;padding:26px 30px">
+    <h3 style="margin-top:0;font-size:19px">{{ .AboutArticle.Title }}</h3>
+    <div class="ns-prose">{{ safehtml .AboutArticle.ContentHTML }}</div>
+  </div>
+  {{ else }}
+  <div class="ns-card ns-card-p" style="margin-top:18px;line-height:1.85">
+    <h3 style="margin-top:0">关于 {{ .Site.SiteName }}</h3>
+    <p>欢迎来到 {{ .Site.SiteName }}。这里记录代码、生活与一点胡思乱想，分享技术踩坑与日常思考。</p>
+    <p class="ns-muted" style="font-size:13px">（提示：后台「站点设置 → 关于页文章」可关联一篇文章作为关于页正文）</p>
+  </div>
+  {{ end }}
+</div>
+
+{{ template "new_foot" . }}
+{{ end }}

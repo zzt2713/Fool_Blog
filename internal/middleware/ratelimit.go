@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,8 +40,8 @@ type dailyEmailRecord struct {
 }
 
 var (
-	loginAttempts sync.Map
-	maxAttempts   = 5
+	loginAttempts  sync.Map
+	maxAttempts    = 5
 	windowDuration = 10 * time.Minute
 	lockDuration   = 15 * time.Minute
 
@@ -49,44 +50,64 @@ var (
 	emailCooldown = 5 * time.Minute
 
 	// 同一 IP 5 分钟内只能发 2 次
-	ipSendCounts sync.Map // ip -> *ipSendRecord
-	ipMaxPerWindow = 2
+	ipSendCounts     sync.Map // ip -> *ipSendRecord
+	ipMaxPerWindow   = 2
 	ipWindowDuration = 5 * time.Minute
 
 	// 全局 5 分钟内最多发 10 封，防止批量轰炸
-	globalSend sync.Map // "global" -> *globalSendRecord
-	globalMaxPerWindow = 10
+	globalSend           sync.Map // "global" -> *globalSendRecord
+	globalMaxPerWindow   = 10
 	globalWindowDuration = 5 * time.Minute
 
 	// 每邮箱每日上限 10 封
-	emailDaily sync.Map // email -> *dailyEmailRecord
+	emailDaily    sync.Map // email -> *dailyEmailRecord
 	emailDailyMax = 10
 )
+
+// loginLockRemaining 返回该 IP 的登录锁定状态；锁定中返回剩余秒数。
+func loginLockRemaining(ip string) (int, bool) {
+	val, ok := loginAttempts.Load(ip)
+	if !ok {
+		return 0, false
+	}
+	attempt := val.(*loginAttempt)
+	attempt.mu.Lock()
+	defer attempt.mu.Unlock()
+	now := time.Now()
+	if now.Before(attempt.lockedUntil) {
+		return int(time.Until(attempt.lockedUntil).Seconds()), true
+	}
+	if now.Sub(attempt.firstAt) > windowDuration {
+		// 原地重置，不能 Store 新对象：会覆盖掉并发请求刚记上的失败次数
+		attempt.count = 0
+		attempt.firstAt = now
+		attempt.lockedUntil = time.Time{}
+	}
+	return 0, false
+}
 
 // LoginRateLimit 限制登录失败频率：10 分钟内失败 5 次，锁定 15 分钟
 func LoginRateLimit() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ip := c.ClientIP()
-		val, ok := loginAttempts.Load(ip)
-		if ok {
-			attempt := val.(*loginAttempt)
-			attempt.mu.Lock()
-			locked := time.Now().Before(attempt.lockedUntil)
-			remaining := int(time.Until(attempt.lockedUntil).Seconds())
-			expired := time.Since(attempt.firstAt) > windowDuration
-			attempt.mu.Unlock()
+		if remaining, locked := loginLockRemaining(c.ClientIP()); locked {
+			c.HTML(http.StatusTooManyRequests, "login", gin.H{
+				"Title": "登录",
+				"Error": "登录尝试过多，请 " + formatSeconds(remaining) + " 后再试",
+			})
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
 
-			if locked {
-				c.HTML(http.StatusTooManyRequests, "login", gin.H{
-					"Title": "登录",
-					"Error": "登录尝试过多，请 " + formatSeconds(remaining) + " 后再试",
-				})
-				c.Abort()
-				return
-			}
-			if expired {
-				loginAttempts.Store(ip, &loginAttempt{count: 0, firstAt: time.Now()})
-			}
+// APILoginRateLimit 与网页登录共用同一份失败计数，但按 JSON 返回
+func APILoginRateLimit() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if remaining, locked := loginLockRemaining(c.ClientIP()); locked {
+			c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "msg": "登录尝试过多，请 " + formatSeconds(remaining) + " 后再试"})
+			c.Abort()
+			return
 		}
 		c.Next()
 	}
@@ -94,9 +115,8 @@ func LoginRateLimit() gin.HandlerFunc {
 
 // RecordLoginFail 记录一次登录失败
 func RecordLoginFail(ip string) {
-	val, ok := loginAttempts.Load(ip)
-	if !ok {
-		loginAttempts.Store(ip, &loginAttempt{count: 1, firstAt: time.Now()})
+	val, loaded := loginAttempts.LoadOrStore(ip, &loginAttempt{count: 1, firstAt: time.Now()})
+	if !loaded {
 		return
 	}
 	attempt := val.(*loginAttempt)
@@ -174,6 +194,24 @@ func SendEmailRateLimit(email, ip string) int {
 	return 0
 }
 
+// emailSendMu 把「检查限流 + 记一次发送」合成原子操作。
+// 原来是先 SendEmailRateLimit 检查、SMTP 发完再 RecordEmailSendWithLimit，
+// 中间隔着一次 SMTP 往返（几百毫秒到数秒），并发请求能同时通过检查，
+// 突破邮箱冷却/每日上限/全局上限。现在改为发送前先占位，失败也计入消耗。
+var emailSendMu sync.Mutex
+
+// ReserveEmailSend 原子地检查并占用一次邮件发送额度。
+// 返回 0 表示占用成功；>0 表示需要等待的秒数。
+func ReserveEmailSend(email, ip string) int {
+	emailSendMu.Lock()
+	defer emailSendMu.Unlock()
+	if wait := SendEmailRateLimit(email, ip); wait > 0 {
+		return wait
+	}
+	RecordEmailSendWithLimit(email, ip)
+	return 0
+}
+
 // RecordEmailSendWithLimit 记录邮件发送（更新所有计数器）
 func RecordEmailSendWithLimit(email, ip string) {
 	now := time.Now()
@@ -244,9 +282,8 @@ func AIRateLimit() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ip := c.ClientIP()
 		now := time.Now()
-		val, ok := aiRequests.Load(ip)
-		if !ok {
-			aiRequests.Store(ip, &aiRequestRecord{count: 1, resetAt: now.Add(10 * time.Minute)})
+		val, loaded := aiRequests.LoadOrStore(ip, &aiRequestRecord{count: 1, resetAt: now.Add(10 * time.Minute)})
+		if !loaded {
 			c.Next()
 			return
 		}
@@ -368,10 +405,22 @@ func rateKey(c *gin.Context) string {
 
 // 各写接口的额度：数值是「窗口内允许的次数」。
 var (
-	uploadLimiter  = newSimpleRateLimiter(10, time.Minute)  // 上传：10 次/分钟
-	commentLimiter = newSimpleRateLimiter(5, time.Minute)   // 评论：5 条/分钟
-	guestbookLimiter = newSimpleRateLimiter(3, time.Minute) // 留言：3 条/分钟
+	uploadLimiter        = newSimpleRateLimiter(10, time.Minute) // 上传：10 次/分钟
+	commentLimiter       = newSimpleRateLimiter(5, time.Minute)  // 评论：5 条/分钟
+	guestbookLimiter     = newSimpleRateLimiter(3, time.Minute)  // 留言：3 条/分钟
+	passwordResetLimiter = newSimpleRateLimiter(10, 15*time.Minute)
+	forgotLimiter        = newSimpleRateLimiter(10, 15*time.Minute) // 忘记密码：每 IP 15 分钟最多 10 次
 )
+
+// AllowPasswordReset 限制同一 IP + 邮箱组合的密码重置提交次数，避免暴力尝试验证码。
+func AllowPasswordReset(ip, email string) (bool, int) {
+	return passwordResetLimiter.Allow("reset:" + ip + ":" + email)
+}
+
+// AllowForgotAttempt 限制忘记密码提交频率（按 IP），用于不匹配分支的兜底限流。
+func AllowForgotAttempt(ip string) (bool, int) {
+	return forgotLimiter.Allow("forgot:" + ip)
+}
 
 // UploadRateLimit 上传接口限流（需登录，按用户 ID）
 func UploadRateLimit() gin.HandlerFunc {
@@ -422,8 +471,12 @@ var registerLimiter = newSimpleRateLimiter(10, time.Hour)
 func RegisterRateLimit() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if ok, wait := registerLimiter.Allow("reg:" + c.ClientIP()); !ok {
-			msg := url.QueryEscape("操作过于频繁，请 " + formatSeconds(wait) + "后再试")
-			c.Redirect(http.StatusFound, "/register?error="+msg)
+			msg := "操作过于频繁，请 " + formatSeconds(wait) + "后再试"
+			if strings.HasPrefix(c.Request.URL.Path, "/api/") {
+				c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "msg": msg})
+			} else {
+				c.Redirect(http.StatusFound, "/register?error="+url.QueryEscape(msg))
+			}
 			c.Abort()
 			return
 		}

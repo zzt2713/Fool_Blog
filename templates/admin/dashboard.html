@@ -2,218 +2,183 @@
 {{ template "admin_head" . }}
 {{ template "admin_shell_open" . }}
 
-{{/* 欢迎条 */}}
-<div class="dash-hello">
-  <div class="hello-ava">
-    {{ if .CurrentUser }}
-      {{ if .CurrentUser.Avatar }}
-        <img src="{{ .CurrentUser.Avatar }}" alt="{{ .CurrentUser.Nickname }}">
-      {{ else }}
-        <span class="hello-ava-txt">{{ firstChar .CurrentUser.Nickname }}</span>
-      {{ end }}
-    {{ else }}
-      <i class="fa fa-user-circle"></i>
-    {{ end }}
+<div class="page-hd">
+  <div>
+    <h2>仪表盘</h2>
+    <p class="page-sub">今天新增 <b>{{ .Stats.TodayArticles }}</b> 篇文章、<b>{{ .Stats.TodayComments }}</b> 条评论；今日已有 <b>{{ .Stats.TodayVisitors }}</b> 位访客到访。</p>
   </div>
-  <div class="hello-tx">
-    <h2>欢迎回来，{{ if .CurrentUser }}{{ .CurrentUser.Nickname }}{{ else }}站长{{ end }}</h2>
-    <p>今日新增 <b>{{ .Stats.TodayArticles }}</b> 篇文章、<b>{{ .Stats.TodayComments }}</b> 条评论</p>
-  </div>
-  <div class="hello-r">
-    <span>今日访客</span>
-    <b>{{ .Stats.TodayVisitors }}</b>
-    {{ if .Stats.HasVisitorDelta }}
-    <span class="hello-delta">
-      {{ if ge .Stats.VisitorDelta 0 }}<i class="fa fa-arrow-up"></i> 比昨天 +{{ .Stats.VisitorDelta }}%
-      {{ else }}<i class="fa fa-arrow-down"></i> 比昨天 {{ .Stats.VisitorDelta }}%{{ end }}
-    </span>
-    {{ end }}
+  <div class="page-hd-r">
+    <a class="btn" href="/admin/comments?status=1"><i class="fa fa-comments-o"></i> 审阅评论</a>
+    <a class="btn primary" href="/admin/articles/new"><i class="fa fa-plus"></i> 新建文章</a>
   </div>
 </div>
 
-{{/* 统计卡：彩色图标样式 */}}
-<div class="dash-stats">
-  <div class="dsc">
-    <div class="dsc-hd"><span class="dsc-lb">文章</span><span class="dsc-ic g"><i class="fa fa-file-text-o"></i></span></div>
-    <div class="dsc-nm">{{ .Stats.ArticleCount }}</div>
-    <div class="dsc-tr">
-      今日 +{{ .Stats.TodayArticles }}
-      {{ if .Stats.HasArticleDelta }}
-        {{ if ge .Stats.ArticleDelta 0 }}<span class="delta up"><i class="fa fa-arrow-up"></i>{{ .Stats.ArticleDelta }}%</span>
-        {{ else }}<span class="delta down"><i class="fa fa-arrow-down"></i>{{ .Stats.ArticleDelta }}%</span>{{ end }}
-      {{ end }}
+<div class="ov-grid">
+  <div class="ov-col">
+    <div class="stat-grid" style="margin-bottom:0">
+      <div class="stat-card">
+        <span class="label">今日访客</span>
+        <div class="num" style="font-size:30px;font-weight:600">{{ .Stats.TodayVisitors }}</div>
+        <div class="sub">
+          {{ if .Stats.HasVisitorDelta }}
+            {{ if gt .Stats.VisitorDelta 0 }}<span style="color:var(--success);font-weight:500">+{{ .Stats.VisitorDelta }}%</span>
+            {{ else if lt .Stats.VisitorDelta 0 }}<span style="color:var(--error);font-weight:500">{{ .Stats.VisitorDelta }}%</span>
+            {{ else }}较昨日持平{{ end }}
+            · 昨日 {{ .Stats.YesterdayVisitors }} 人
+          {{ else }}昨日 {{ .Stats.YesterdayVisitors }} 人{{ end }}
+        </div>
+      </div>
+      <div class="stat-card">
+        <span class="label">累计阅读</span>
+        <div class="num">{{ .Stats.TotalViews }}</div>
+        <div class="sub">文章共 {{ .Stats.ArticleCount }} 篇 · 点赞 {{ .Stats.TotalLikes }}</div>
+      </div>
+      <div class="stat-card">
+        <span class="label">累计评论</span>
+        <div class="num">{{ .Stats.CommentCount }}</div>
+        <div class="sub">今日 +{{ .Stats.TodayComments }}{{ if .TodoComments }} · {{ .TodoComments }} 条已隐藏/待处理{{ end }}</div>
+      </div>
+      <div class="stat-card">
+        <span class="label">注册用户</span>
+        <div class="num">{{ .Stats.UserCount }}</div>
+        <div class="sub">7 日内活跃 <b style="color:var(--success)">{{ .Stats.OnlineUsers }}</b> 人</div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:0">
+      <h3><span>近 14 天访客趋势</span><span id="trendSummary" class="muted" style="font-size:12px;font-weight:400">加载中…</span></h3>
+      <div class="panel-body">
+        <div id="visitorSvgWrap" style="width:100%;min-height:220px"></div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:0">
+      <h3><span>最近文章</span><a href="/admin/articles" class="link-btn" style="font-size:12.5px">管理全部文章 <i class="fa fa-arrow-right"></i></a></h3>
+      <div class="panel-body" style="padding:4px 0 0">
+        <div style="overflow-x:auto">
+          <table class="data-table" style="border:0">
+            <thead><tr><th style="padding-left:20px">标题</th><th>状态</th><th class="num">浏览</th><th class="num">评论</th><th style="padding-right:20px">发布时间</th></tr></thead>
+            <tbody>
+            {{ range .Stats.RecentArticles }}
+              <tr>
+                <td style="max-width:0;width:56%;padding-left:20px"><a class="cell-link" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" href="/admin/articles/{{ .ID }}/edit">{{ .Title }}</a></td>
+                <td>{{ if eq .Status 1 }}<span class="badge ok">已发布</span>{{ else }}<span class="badge warn">草稿</span>{{ end }}</td>
+                <td class="num">{{ .ViewCount }}</td>
+                <td class="num">{{ .CommentCount }}</td>
+                <td class="dt-col muted" style="font-size:12px;padding-right:20px">{{ formatTime .CreatedAt }}</td>
+              </tr>
+            {{ else }}<tr><td colspan="5" class="empty-state">暂无文章</td></tr>{{ end }}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
-  <div class="dsc">
-    <div class="dsc-hd"><span class="dsc-lb">用户</span><span class="dsc-ic p"><i class="fa fa-users"></i></span></div>
-    <div class="dsc-nm">{{ .Stats.UserCount }}</div>
-    <div class="dsc-tr">注册用户</div>
-  </div>
-  <div class="dsc">
-    <div class="dsc-hd"><span class="dsc-lb">评论</span><span class="dsc-ic o"><i class="fa fa-comments-o"></i></span></div>
-    <div class="dsc-nm">{{ .Stats.CommentCount }}</div>
-    <div class="dsc-tr">
-      今日 +{{ .Stats.TodayComments }}
-      {{ if .Stats.HasCommentDelta }}
-        {{ if ge .Stats.CommentDelta 0 }}<span class="delta up"><i class="fa fa-arrow-up"></i>{{ .Stats.CommentDelta }}%</span>
-        {{ else }}<span class="delta down"><i class="fa fa-arrow-down"></i>{{ .Stats.CommentDelta }}%</span>{{ end }}
-      {{ end }}
+
+  <div class="ov-col">
+    <div>
+      <div class="out-hd">待办事项</div>
+      <div class="panel" style="margin-bottom:0">
+        <div class="panel-body" style="padding-top:8px;padding-bottom:10px">
+          <div class="todo-row">
+            <div class="todo-l"><span class="todo-ic"><i class="fa fa-comments-o"></i></span><div>已隐藏评论 <b class="num">{{ .TodoComments }}</b><div class="muted" style="font-size:11.5px">含待审核/被屏蔽的评论</div></div></div>
+            <a class="btn small" href="/admin/comments?status=1">查看</a>
+          </div>
+          <div class="todo-row">
+            <div class="todo-l"><span class="todo-ic"><i class="fa fa-flag-o"></i></span><div>待处理举报 <b class="num">{{ .TodoReports }}</b><div class="muted" style="font-size:11.5px">来自社区用户举报</div></div></div>
+            <a class="btn small" href="/admin/reports">处理</a>
+          </div>
+          <div class="todo-row">
+            <div class="todo-l"><span class="todo-ic"><i class="fa fa-file-text-o"></i></span><div>未发布草稿 <b class="num">{{ .DraftArticles }}</b><div class="muted" style="font-size:11.5px">继续写作完成发布</div></div></div>
+            <a class="btn small" href="/admin/articles?status=0">继续</a>
+          </div>
+        </div>
+      </div>
     </div>
-  </div>
-  <div class="dsc">
-    <div class="dsc-hd"><span class="dsc-lb">标签</span><span class="dsc-ic b"><i class="fa fa-tags"></i></span></div>
-    <div class="dsc-nm">{{ .Stats.TagCount }}</div>
-    <div class="dsc-tr">分类标签</div>
-  </div>
-  <div class="dsc">
-    <div class="dsc-hd"><span class="dsc-lb">总浏览</span><span class="dsc-ic g"><i class="fa fa-eye"></i></span></div>
-    <div class="dsc-nm green">{{ .Stats.TotalViews }}</div>
-    <div class="dsc-tr">累计阅读量</div>
-  </div>
-  <div class="dsc">
-    <div class="dsc-hd"><span class="dsc-lb">总点赞</span><span class="dsc-ic r"><i class="fa fa-heart-o"></i></span></div>
-    <div class="dsc-nm">{{ .Stats.TotalLikes }}</div>
-    <div class="dsc-tr">累计点赞数</div>
-  </div>
-  <div class="dsc">
-    <div class="dsc-hd"><span class="dsc-lb">活跃用户</span><span class="dsc-ic b"><i class="fa fa-bolt"></i></span></div>
-    <div class="dsc-nm">{{ .Stats.OnlineUsers }}</div>
-    <div class="dsc-tr">当前在线</div>
-  </div>
-  <div class="dsc">
-    <div class="dsc-hd"><span class="dsc-lb">建站时间</span><span class="dsc-ic p"><i class="fa fa-calendar"></i></span></div>
-    <div class="dsc-nm small">{{ .Stats.SiteCreated }}</div>
-    <div class="dsc-tr">站点诞生日</div>
+
+    <div>
+      <div class="out-hd">最新评论 <a href="/admin/comments" class="link-btn" style="font-size:12px;font-weight:400">全部</a></div>
+      <div class="panel" style="margin-bottom:0">
+        <div class="panel-body" style="padding-top:8px;padding-bottom:8px">
+          {{ range .Stats.RecentComments }}
+          <div style="display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--border-secondary)">
+            <span class="cm-ava">{{ if .User }}{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}{{ firstChar .User.Nickname }}{{ end }}{{ else }}匿{{ end }}</span>
+            <div style="min-width:0;flex:1">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;gap:6px">
+                <b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ if .User }}{{ .User.Nickname }}{{ else }}匿名{{ end }}</b>
+                <span class="muted" style="font-size:11px;white-space:nowrap">{{ formatTime .CreatedAt }}</span>
+              </div>
+              <div style="font-size:12.5px;color:var(--text-secondary);margin:3px 0;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{ .Content }}</div>
+              {{ if .Article }}<div class="muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">《{{ .Article.Title }}》</div>{{ end }}
+            </div>
+          </div>
+          {{ else }}<div class="muted" style="padding:12px 0;font-size:13px">暂无评论</div>{{ end }}
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="out-hd">快捷操作</div>
+      <div class="panel" style="margin-bottom:0">
+        <div class="panel-body">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <a class="btn small" href="/admin/articles/new" style="height:36px;justify-content:flex-start;padding:0 12px"><i class="fa fa-pencil" style="color:var(--primary)"></i> 写文章</a>
+            <a class="btn small" href="/admin/album" style="height:36px;justify-content:flex-start;padding:0 12px"><i class="fa fa-cloud-upload" style="color:var(--primary)"></i> 传图片</a>
+            <a class="btn small" href="/admin/releases" style="height:36px;justify-content:flex-start;padding:0 12px"><i class="fa fa-bullhorn" style="color:var(--primary)"></i> 更新公告</a>
+            <a class="btn small" href="/admin/monitor" style="height:36px;justify-content:flex-start;padding:0 12px"><i class="fa fa-heartbeat" style="color:var(--primary)"></i> 系统监控</a>
+          </div>
+          <div class="muted" style="font-size:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-secondary)">标签 {{ .Stats.TagCount }} 个 · 站点创建于 {{ .Stats.SiteCreated }}</div>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
-<section class="panel" style="margin-bottom:24px">
-  <h3><i class="fa fa-line-chart"></i> 近 14 天访客趋势</h3>
-  <div class="panel-body" style="position:relative;height:350px">
-    <canvas id="visitorChart"></canvas>
-  </div>
-</section>
-
-<div class="grid-2">
-  <section class="panel">
-    <h3><i class="fa fa-file-text-o"></i> 最近文章</h3>
-    <div class="panel-body">
-      <ul>
-      {{ range .Stats.RecentArticles }}
-        <li><a href="/admin/articles/{{ .ID }}/edit">{{ .Title }}</a> <span class="muted"> · {{ formatTime .CreatedAt }}</span></li>
-      {{ else }}<li class="muted">暂无</li>{{ end }}
-      </ul>
-    </div>
-  </section>
-  <section class="panel">
-    <h3><i class="fa fa-comments-o"></i> 最近评论</h3>
-    <div class="panel-body">
-      <ul>
-      {{ range .Stats.RecentComments }}
-        <li>
-          <strong>{{ if .User }}{{ .User.Nickname }}{{ end }}</strong>
-          @ {{ if .Article }}<a href="/article/{{ if .Article.Slug }}{{ .Article.Slug }}{{ else }}{{ .ArticleID }}{{ end }}">{{ .Article.Title }}</a>{{ end }}
-          <div class="muted">{{ .Content }} · {{ formatTime .CreatedAt }}</div>
-        </li>
-      {{ else }}<li class="muted">暂无</li>{{ end }}
-      </ul>
-    </div>
-  </section>
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2/dist/chartjs-plugin-datalabels.min.js"></script>
 <script>
-Chart.register(ChartDataLabels);
 (function(){
-  var isDark = document.documentElement.classList.contains('dark');
-  var gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
-  var textColor = isDark ? '#94a3b8' : '#64748b';
-  var tooltipBg = isDark ? '#1e293b' : '#ffffff';
-  var tooltipBorder = isDark ? '#334155' : '#e2e8f0';
-  var tooltipText = isDark ? '#f1f5f9' : '#0f172a';
-
+  var wrap = document.getElementById('visitorSvgWrap');
+  if (!wrap) return;
   fetch('/admin/api/visitor-stats')
     .then(function(r){ return r.json(); })
     .then(function(data){
-      var ctx = document.getElementById('visitorChart').getContext('2d');
-      var gradient = ctx.createLinearGradient(0, 0, 0, 300);
-      gradient.addColorStop(0, 'rgba(7,193,96,0.18)');
-      gradient.addColorStop(1, 'rgba(7,193,96,0.01)');
-
-      new Chart(ctx, {
-        type: 'line',
-        data: {
-          labels: data.dates.map(function(d){ return d.substring(5); }),
-          datasets: [{
-            label: '访客数',
-            data: data.counts,
-            borderColor: '#07c160',
-            backgroundColor: gradient,
-            fill: true,
-            tension: 0.4,
-            pointRadius: 3,
-            pointBackgroundColor: '#07c160',
-            pointBorderColor: '#fff',
-            pointBorderWidth: 2,
-            pointHoverRadius: 6,
-            pointHoverBackgroundColor: '#07c160',
-            pointHoverBorderColor: '#fff',
-            pointHoverBorderWidth: 2,
-            borderWidth: 2
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          layout: { padding: { top: 20 } },
-          interaction: { mode: 'index', intersect: false },
-          plugins: {
-            legend: { display: false },
-            datalabels: {
-              align: 'top',
-              anchor: 'end',
-              color: textColor,
-              font: { size: 10, weight: '600' },
-              formatter: function(value) { return value > 0 ? value : ''; },
-              offset: 4
-            },
-            tooltip: {
-              backgroundColor: tooltipBg,
-              titleColor: tooltipText,
-              bodyColor: tooltipText,
-              borderColor: tooltipBorder,
-              borderWidth: 1,
-              cornerRadius: 8,
-              padding: 12,
-              displayColors: false,
-              titleFont: { size: 13, weight: '600' },
-              bodyFont: { size: 14 },
-              callbacks: {
-                title: function(items) { return items[0].label; },
-                label: function(item) { return '访客数：' + item.formattedValue + ' 人'; }
-              }
-            }
-          },
-          scales: {
-            x: {
-              grid: { color: gridColor, drawBorder: false },
-              ticks: {
-                color: textColor,
-                maxRotation: 45,
-                minRotation: 0,
-                font: { size: 11 }
-              }
-            },
-            y: {
-              grid: { color: gridColor, drawBorder: false },
-              ticks: { color: textColor, font: { size: 11 }, stepSize: 1 },
-              beginAtZero: true,
-              suggestedMax: Math.max.apply(null, data.counts) + 2
-            }
-          }
-        }
+      var dates = data.dates || [], counts = (data.counts || []).map(Number);
+      if (!dates.length) { wrap.innerHTML = '<div class="muted" style="padding:24px;text-align:center">暂无访客数据</div>'; return; }
+      var total = counts.reduce(function(a, b){ return a + b; }, 0);
+      var sumEl = document.getElementById('trendSummary');
+      if (sumEl) sumEl.textContent = '累计 ' + total + ' 人';
+      var maxV = Math.max.apply(null, counts.concat([4]));
+      var yMax = Math.ceil(maxV / 20) * 20;
+      if (yMax <= 0) yMax = 20;
+      var W = 760, H = 224, padL = 34, padR = 16, padT = 20, padB = 30;
+      var pw = W - padL - padR, ph = H - padT - padB;
+      function x(i){ return padL + pw * i / (dates.length - 1); }
+      function y(v){ return padT + ph - (v / yMax) * ph; }
+      var grid = '';
+      for (var t = 0; t <= yMax; t += yMax / 4) {
+        grid += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(t) + '" y2="' + y(t) + '" stroke="' + (t === 0 ? 'var(--border-control)' : 'var(--border-secondary)') + '" stroke-width="1"/>'
+          + '<text x="' + (padL - 8) + '" y="' + (y(t) + 4) + '" text-anchor="end" font-size="11" fill="var(--text-tertiary)">' + t + '</text>';
+      }
+      var d = '', area = '', i;
+      for (i = 0; i < counts.length; i++) { d += (i === 0 ? 'M' : 'L') + x(i).toFixed(1) + ' ' + y(counts[i]).toFixed(1) + ' '; }
+      area = d + 'L ' + x(counts.length - 1).toFixed(1) + ' ' + y(0).toFixed(1) + ' L ' + x(0).toFixed(1) + ' ' + y(0).toFixed(1) + ' Z';
+      var xIdx = [0, 3, 6, 9, dates.length - 1], xl = '';
+      xIdx.forEach(function(k){
+        if (k < 0 || k >= dates.length) return;
+        xl += '<text x="' + x(k) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="var(--text-tertiary)">' + dates[k].substring(5) + '</text>';
       });
+      var maxI = 0;
+      counts.forEach(function(v, idx){ if (v > counts[maxI]) maxI = idx; });
+      var note = '<circle cx="' + x(maxI) + '" cy="' + y(counts[maxI]) + '" r="3.5" fill="var(--primary)"/>'
+        + '<text x="' + Math.min(W - 70, x(maxI) + 8) + '" y="' + Math.max(14, y(counts[maxI]) - 8) + '" font-size="11" font-weight="600" fill="var(--text-primary)">' + counts[maxI] + '</text>';
+      var lastDot = '<circle cx="' + x(counts.length - 1) + '" cy="' + y(counts[counts.length - 1]) + '" r="3.5" fill="var(--primary)"/>';
+      var zones = '';
+      for (i = 0; i < dates.length; i++) {
+        zones += '<rect x="' + (x(i) - pw / dates.length / 2) + '" y="' + padT + '" width="' + (pw / dates.length) + '" height="' + ph + '" fill="transparent" style="cursor:pointer"><title>' + dates[i] + '：' + counts[i] + ' 人</title></rect>';
+      }
+      wrap.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;overflow:visible">' + grid + '<path d="' + area + '" fill="var(--primary)" opacity="0.07"/><path d="' + d + '" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' + note + lastDot + xl + zones + '</svg>';
+    })
+    .catch(function(){
+      wrap.innerHTML = '<div class="muted" style="padding:24px;text-align:center">访客趋势加载失败</div>';
     });
 })();
 </script>

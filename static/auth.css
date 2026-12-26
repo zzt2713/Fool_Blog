@@ -1,0 +1,225 @@
+/* =========================================================
+ * Fool Blog Auth — 07 步骤流引导 (Wizard Steps)
+ * 登录 / 注册 / 忘记密码 / 重置密码 四页专用样式
+ * ========================================================= */
+
+.content.auth-page-content {
+  padding-top: clamp(28px, 4.5vh, 48px);
+  padding-bottom: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+}
+@media (min-width: 960px) {
+  .content.auth-page-content { padding-top: clamp(32px, 5vh, 56px); padding-bottom: 48px; }
+}
+
+.auth-wrap { width: 100%; max-width: 446px; margin: clamp(12px, 3vh, 28px) auto; }
+.auth-sub { text-align: left !important; font-family: var(--font, inherit) !important; margin: 0 0 20px !important; }
+
+.auth-card {
+  position: relative;
+  background: rgba(255, 255, 255, .62);
+  border: 1px solid rgba(255, 255, 255, .7);
+  border-radius: 16px;
+  padding: 30px 34px 26px;
+  box-shadow: 0 12px 32px rgba(30, 48, 96, .08);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  color: var(--text, #111d35);
+  transition: opacity .18s ease;
+}
+html.dark .auth-card {
+  background: rgba(23, 28, 38, .62);
+  border-color: rgba(255, 255, 255, .1);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .3);
+}
+/* 全站壁纸开启时，略降卡片底色不透明度让壁纸透出来 */
+body.has-wallpaper .auth-card {
+  background: rgba(255, 255, 255, .46);
+  border-color: rgba(255, 255, 255, .58);
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+}
+body.has-wallpaper.dark .auth-card,
+html.dark body.has-wallpaper .auth-card {
+  background: rgba(18, 23, 34, .52);
+  border-color: rgba(255, 255, 255, .13);
+}
+.auth-card.is-submitting { opacity: .85; }
+
+/* 顶部步骤指示 */
+.auth-steps {
+  display: flex; align-items: center; justify-content: center;
+  gap: 8px; margin-bottom: 22px; font-size: 12.5px; color: var(--text-tertiary, #73809b);
+}
+.auth-steps .st { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.auth-steps .st b {
+  width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 600; background: var(--bg-soft, #f2f5fb); border: 1px solid var(--border, #e2e8f4); color: var(--text-tertiary, #73809b);
+}
+html.dark .auth-steps .st b { background: #202634; border-color: #272e3d; color: #8a95a8; }
+.auth-steps .st.on { color: var(--primary, #3b5bfd); font-weight: 600; }
+.auth-steps .st.on b { background: var(--primary, #3b5bfd); border-color: var(--primary, #3b5bfd); color: #ffffff; }
+html.dark .auth-steps .st.on b { color: #0b1528; }
+.auth-steps .ln { width: 26px; height: 1px; background: var(--border, #cbd5e8); }
+
+/* 标题与副标题 */
+.auth-title {
+  margin: 0 0 6px; font-size: 23px; font-weight: 650; line-height: 1.3;
+  color: var(--text, #111d35); letter-spacing: -.01em; font-family: var(--font, inherit);
+}
+html.dark .auth-title { color: #edf1f7; }
+.auth-sub { margin: 0 0 20px; font-size: 13.5px; color: var(--text-secondary, #4f5d78); line-height: 1.55; }
+html.dark .auth-sub { color: #a8b2c3; }
+
+/* 错误提示（含 .alert class 供 app.js AJAX 提交失败提取文字） */
+.auth-err-box {
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(220, 38, 38, .08); border: 1px solid rgba(220, 38, 38, .22);
+  color: #dc2626; border-radius: 9px; padding: 10px 12px; font-size: 13px; line-height: 1.5; margin-bottom: 18px;
+}
+html.dark .auth-err-box { background: rgba(248, 113, 113, .12); color: #fca5a5; border-color: rgba(248, 113, 113, .25); }
+
+/* 验证码已发送提示框 */
+.auth-mail-note {
+  display: flex; align-items: flex-start; gap: 10px;
+  background: var(--primary-bg, #edf1ff); border: 1px solid var(--primary-border, rgba(59, 91, 253, .18));
+  border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.6; margin-bottom: 20px;
+  color: var(--text, #111d35); word-break: break-word;
+}
+html.dark .auth-mail-note { background: rgba(59, 130, 246, .14); color: #edf1f7; }
+.auth-mail-note i { color: var(--primary, #3b5bfd); margin-top: 4px; font-size: 14px; flex-shrink: 0; }
+.auth-mail-note .sub { display: block; font-size: 12px; color: var(--text-secondary, #4f5d78); margin-top: 3px; }
+html.dark .auth-mail-note .sub { color: #a8b2c3; }
+
+/* 表单字段 */
+.auth-field { display: flex; flex-direction: column; gap: 7px; margin-bottom: 16px; }
+.auth-label-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.auth-label { font-size: 13.5px; font-weight: 500; color: var(--text, #111d35); }
+html.dark .auth-label { color: #edf1f7; }
+.auth-opt { font-size: 12px; font-weight: 400; color: var(--text-tertiary, #73809b); margin-left: 4px; }
+.auth-mini-link { font-size: 12.5px; color: var(--primary); text-decoration: none; font-weight: 500; }
+.auth-mini-link:hover { text-decoration: underline; }
+
+.auth-inp-wrap { position: relative; }
+.auth-inp {
+  width: 100%; height: 45px; padding: 0 13px;
+  border-radius: 10px; border: 1px solid var(--border, #cbd5e8);
+  background: rgba(255, 255, 255, .78); color: var(--text, #111d35);
+  font-size: 14px; font-family: inherit; outline: none; box-sizing: border-box;
+  transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.auth-inp:focus { background: rgba(255, 255, 255, .92); }
+html.dark .auth-inp { background: rgba(19, 24, 36, .65); }
+html.dark .auth-inp:focus { background: rgba(19, 24, 36, .88); }
+html.dark .auth-inp { border-color: #384154; color: #edf1f7; }
+.auth-inp::placeholder { color: var(--text-quaternary, #98a1b3); }
+.auth-inp:focus { border-color: var(--primary); box-shadow: 0 0 0 3.5px var(--primary-bg, rgba(59, 91, 253, .14)); }
+
+.auth-inp-wrap.has-eye .auth-inp { padding-right: 44px; }
+.auth-eye {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 32px; height: 32px; border: 0; background: transparent; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center; color: var(--text-tertiary, #73809b); cursor: pointer;
+}
+.auth-eye:hover { color: var(--text, #111d35); background: var(--bg-soft, #f2f5fb); }
+.auth-eye svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.auth-code-in { letter-spacing: 4px; text-transform: uppercase; font-weight: 600; font-size: 16px !important; font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important; }
+.auth-code-in::placeholder { letter-spacing: 0; font-weight: 400; font-family: var(--font, inherit) !important; font-size: 13.5px !important; text-transform: none; }
+
+/* 邮箱 + 发送验证码 */
+.auth-code-row { display: flex; gap: 8px; align-items: stretch; }
+.auth-code-row > input { flex: 1; min-width: 0; }
+.auth-code-btn {
+  height: 45px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border, #cbd5e8);
+  background: var(--card, #ffffff); color: var(--primary); font-size: 13px; font-weight: 500; white-space: nowrap; flex-shrink: 0;
+  cursor: pointer; transition: border-color .15s, background .15s; font-family: inherit;
+}
+html.dark .auth-code-btn { background: #171c26; }
+.auth-code-btn:hover:not(:disabled) { border-color: var(--primary); background: var(--primary-bg); }
+.auth-code-btn:disabled { opacity: .65; cursor: not-allowed; }
+
+/* 密码强度条与一致性提示 */
+.auth-meter { display: flex; align-items: center; gap: 4px; margin-top: 1px; }
+.auth-meter i { flex: 1; height: 3px; border-radius: 2px; background: var(--border, #e2e8f4); transition: background .2s; }
+html.dark .auth-meter i { background: #2c3548; }
+.auth-meter i.f1 { background: #f59e0b; }
+.auth-meter i.f2 { background: #22c55e; }
+.auth-meter span { font-size: 11.5px; color: var(--text-tertiary, #73809b); margin-left: 8px; white-space: nowrap; }
+.auth-match-hint { font-size: 12px; color: var(--text-tertiary, #73809b); }
+.auth-match-hint.ok { color: #16a34a; }
+.auth-match-hint.bad { color: #dc2626; }
+
+/* 提交主按钮 */
+.auth-submit-btn {
+  width: 100%; height: 47px; border-radius: 12px; border: 1px solid var(--primary);
+  background: var(--primary); color: #ffffff; font-size: 15px; font-weight: 600; letter-spacing: .05em;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  margin-top: 6px; cursor: pointer; font-family: inherit;
+  box-shadow: none !important;
+  transition: filter .15s, opacity .15s, transform .06s, background-color .15s !important;
+}
+html.dark .auth-submit-btn, html.dark .np-btn-primary.auth-submit-btn { color: #0b1528; }
+.auth-submit-btn:hover:not(:disabled), .np-btn-primary.auth-submit-btn:hover:not(:disabled),
+.np-btn.auth-submit-btn:hover:not(:disabled) {
+  background: var(--primary) !important; border-color: var(--primary) !important;
+  color: #ffffff !important; filter: brightness(.92); transform: none !important;
+}
+html.dark .np-btn-primary.auth-submit-btn:hover:not(:disabled) { color: #0b1528 !important; }
+.auth-submit-btn:active:not(:disabled) { transform: scale(.99); }
+.auth-submit-btn:disabled, .auth-submit-btn.is-loading { opacity: .7; cursor: wait; }
+
+/* 底部链接 */
+.auth-foot { text-align: center; font-size: 13.5px; color: var(--text-secondary, #4f5d78); margin-top: 20px; line-height: 1.7; }
+html.dark .auth-foot { color: #a8b2c3; }
+.auth-foot a { color: var(--primary); text-decoration: none; font-weight: 500; }
+.auth-foot a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.auth-foot .sep { opacity: .38; margin: 0 10px; }
+.auth-foot-inline { text-align: center; font-size: 12px; color: var(--text-tertiary, #73809b); margin: 12px 0 0; }
+
+.auth-bottom-note { text-align: center; font-size: 12.5px; color: var(--text-tertiary, #73809b); margin-top: 18px; }
+
+/* 提交 loading 遮罩（app.js 创建 .auth-overlay） */
+.auth-overlay {
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(15, 23, 42, .32); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  color: #ffffff; font-size: 14px; font-weight: 500;
+}
+.auth-overlay-spinner {
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, .28); border-top-color: #ffffff;
+  animation: authSpin .75s linear infinite;
+}
+@keyframes authSpin { to { transform: rotate(360deg); } }
+
+/* 手机端 390px 适配 */
+@media (max-width: 640px) {
+  .content.auth-page-content { padding: 22px 14px 32px; }
+  .auth-wrap { margin: 6px auto 0; }
+  .auth-wrap { max-width: 100%; }
+  .auth-card { padding: 24px 20px 22px; border-radius: 15px; }
+  .auth-title { font-size: 21px; }
+  .auth-inp { height: 46px; font-size: 16px; }
+  .auth-code-btn { height: 46px; padding: 0 12px; }
+  .auth-submit-btn { height: 48px; }
+  .auth-steps { font-size: 12px; gap: 6px; }
+}
+
+/* GitHub OAuth 登录按钮（07 风格，半透白卡内） */
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; color: var(--text-tertiary, #73809b); font-size: 12px; }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--border, #e2e8f4); }
+html.dark .auth-divider::before, html.dark .auth-divider::after { background: #2c3548; }
+.auth-gh-btn {
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  width: 100%; height: 44px; border-radius: 11px;
+  background: rgba(255, 255, 255, .8); border: 1px solid var(--border, #cbd5e8);
+  color: #1f2328; font-size: 14px; font-weight: 500; text-decoration: none;
+  transition: background .15s, border-color .15s, transform .06s;
+}
+.auth-gh-btn:hover { background: #ffffff; border-color: #9aa4b2; color: #1f2328; text-decoration: none; }
+.auth-gh-btn:active { transform: scale(.99); }
+html.dark .auth-gh-btn { background: rgba(36, 42, 56, .85); border-color: #384154; color: #f0f3f8; }
+html.dark .auth-gh-btn:hover { background: rgba(48, 56, 74, .95); border-color: #4e5b78; color: #ffffff; }

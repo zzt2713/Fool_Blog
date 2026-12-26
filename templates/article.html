@@ -10,7 +10,7 @@
     <button class="art-menu-btn" id="artMenuBtn" type="button" aria-label="{{ call .T "art.menu" }}">
       <i class="fa fa-bars"></i><span>MENU</span>
     </button>
-    <a class="art-nav-brand" href="/"><img src="/static/favicon.png" width="26" height="26" alt="">{{ .Site.SiteName }}</a>
+    <a class="art-nav-brand" href="/" aria-label="{{ .Site.SiteName }}"><img src="/static/favicon.png" width="26" height="26" alt=""></a>
     <div class="art-nav-right">
       <button class="art-nav-theme" id="artThemeBtn" type="button" title="{{ call .T "art.theme" }}"><i class="fa fa-moon-o"></i></button>
     </div>
@@ -25,7 +25,13 @@
 {{ $cover := .Article.Cover }}{{ if and (not $cover) $.Site.DefaultCover }}{{ $cover = $.Site.DefaultCover }}{{ end }}
 <div class="np art-page"{{ if $cover }} style="--art-cover: url('{{ $cover }}')"{{ end }}>
   <section class="art-hero{{ if not $cover }} art-hero-plain{{ end }}"{{ if and $cover .Article.CoverPos }} style="--art-cover-pos: {{ .Article.CoverPos }}"{{ end }}>
+    <div class="art-hero-top"><span>FIELD NOTES</span><span>NO. {{ printf "%03d" .Article.ID }}</span></div>
     <div class="art-hero-in">
+      {{ if .Article.Tags }}
+      <div class="art-hero-kicker">
+        {{ range $i, $t := .Article.Tags }}{{ if $i }}<em>/</em>{{ end }}<a class="hero-tag" href="/tag/{{ $t.ID }}">{{ $t.Name }}</a>{{ end }}
+      </div>
+      {{ end }}
       <h1 class="art-hero-title"><span class="art-hero-typed" data-text="{{ .Article.Title }}">{{ .Article.Title }}</span><span class="art-hero-caret" aria-hidden="true"></span>{{ if .Article.IsRecommended }}<span class="badge-rec">{{ call .T "badge.rec" }}</span>{{ end }}{{ if index .HotIDs .Article.ID }}<span class="badge-hot">{{ call .T "badge.hot" }}</span>{{ end }}{{ if isNew .Article.PublishedAt }}<span class="badge-new">NEW！</span>{{ end }}</h1>
       {{ if .IsAIArticle }}
       <div class="art-ai-notice">
@@ -44,22 +50,16 @@
         <a href="/user/{{ .Article.Author.ID }}">{{ .Article.Author.Nickname }}</a>
         <span class="sep">·</span>
         {{ end }}
-        <span><i class="fa fa-clock-o"></i> {{ formatTime .Article.CreatedAt }}</span>
+        <span>{{ formatTime .Article.CreatedAt }}</span>
         <span class="sep">·</span>
-        <span><i class="fa fa-eye"></i> {{ .Article.ViewCount }}</span>
+        <span>{{ .Article.ViewCount }} {{ call .T "art.views" }}</span>
         <span class="sep">·</span>
-        <span><i class="fa fa-comment-o"></i> {{ .Article.CommentCount }}</span>
-        <span class="sep">·</span>
-        <span><i class="fa fa-heart-o"></i> {{ .Article.LikeCount }}</span>
+        <span>{{ .Article.CommentCount }} {{ call .T "art.comments" }}</span>
         <span class="sep">·</span>
         <span>{{ wordCount .Article.ContentMD }} {{ call .T "art.words" }}</span>
       </div>
-      {{ if .Article.Tags }}
-      <div class="art-hero-kicker">
-        {{ range .Article.Tags }}<a class="hero-tag" href="/tag/{{ .ID }}">#{{ .Name }}</a>{{ end }}
-      </div>
-      {{ end }}
     </div>
+    <div class="art-hero-scroll" aria-hidden="true">向下阅读<span>↓</span></div>
   </section>
 
   <div class="art-layout">
@@ -118,7 +118,7 @@
       <article class="np-panel art-article">
         <section class="art-ai" id="ai-review" data-article-id="{{ .Article.ID }}">
           <div class="ai-review-header">
-            <i class="fa fa-magic"></i>
+            <span class="art-ai-b">AI</span>
             <span>{{ call .T "art.ai_review" }}</span>
             <button class="ai-review-toggle" onclick="toggleAIReview()" type="button"><i class="fa fa-chevron-down"></i> {{ call .T "art.expand" }}</button>
           </div>
@@ -275,10 +275,10 @@
               <strong>{{ if $c.Comment.User }}{{ $c.Comment.User.Nickname }}{{ end }}</strong>
               <span class="level-badge level-badge-{{ if $c.Comment.User }}{{ $c.Comment.User.Level }}{{ else }}1{{ end }}">Lv.{{ if $c.Comment.User }}{{ $c.Comment.User.Level }}{{ else }}1{{ end }} {{ with $c.Comment.User }}{{ levelTitle .Level }}{{ else }}{{ levelTitle 1 }}{{ end }}</span>
               {{ if and $c.Comment.User $.Article.Author }}{{ if eq $c.Comment.User.ID $.Article.Author.ID }}<span class="cmt-pill cmt-pill-au">{{ call $.T "role.author" }}</span>{{ end }}{{ end }}
-              {{ if and (eq $.SortOrder "hot") (eq $i 0) }}<span class="cmt-pill cmt-pill-hot"><i class="fa fa-fire"></i> {{ call $.T "role.hot" }}</span>{{ end }}
+              {{ if and (eq $.SortOrder "hot") (eq $i 0) (eq $.CommentPage 1) }}<span class="cmt-pill cmt-pill-hot"><i class="fa fa-fire"></i> {{ call $.T "role.hot" }}</span>{{ end }}
               {{ if and $c.Comment.User $c.Comment.User.IsAI }}<span class="np-role np-role-ai"><b>AI</b> {{ call $.T "role.ai_admin" }}</span>{{ else if and $c.Comment.User $c.Comment.User.IsSuperAdmin }}<span class="np-role np-role-super">{{ call $.T "role.super" }}</span>{{ else if and $c.Comment.User $c.Comment.User.IsAdmin }}<span class="np-role">{{ call $.T "role.admin" }}</span>{{ end }}
               <span class="muted">{{ formatTime $c.Comment.CreatedAt }}</span>
-              <span class="cmt-floor">#{{ $i }}</span>
+              <span class="cmt-floor">#{{ add $i $.CommentFloorOffset }}</span>
               {{ if $.CurrentUser }}<button class="ghost-op reply-btn" onclick="showReplyForm({{ $c.Comment.ID }})"><i class="fa fa-reply"></i> {{ call $.T "art.reply" }}</button>{{ end }}
             </div>
             {{ if $c.Comment.ParentID }}
@@ -310,6 +310,23 @@
       {{ end }}
       </ul>
     </div>
+    {{ if gt (pageTotal .CommentRootTotal .CommentPageSize) 1 }}
+    <nav class="pagination art-comment-pager" aria-label="{{ call .T "pg.prev" }}">
+      {{ if .CommentHasPrev }}
+      <a class="pg-edge" href="?sort={{ .SortOrder }}&page=1#comments" aria-label="{{ call .T "pg.first" }}">&laquo;</a>
+      <a class="pg-edge" href="?sort={{ .SortOrder }}&page={{ sub .CommentPage 1 }}#comments" aria-label="{{ call .T "pg.prev" }}">&lsaquo;</a>
+      {{ end }}
+      {{ range $p := pageItems .CommentPage .CommentRootTotal .CommentPageSize 2 }}
+        {{ if eq $p 0 }}<span class="pg-ellipsis">…</span>
+        {{ else if eq $p $.CommentPage }}<span class="pg-num pg-current">{{ $p }}</span>
+        {{ else }}<a class="pg-num" href="?sort={{ $.SortOrder }}&page={{ $p }}#comments">{{ $p }}</a>{{ end }}
+      {{ end }}
+      {{ if .CommentHasNext }}
+      <a class="pg-edge" href="?sort={{ .SortOrder }}&page={{ add .CommentPage 1 }}#comments" aria-label="{{ call .T "pg.next" }}">&rsaquo;</a>
+      <a class="pg-edge" href="?sort={{ .SortOrder }}&page={{ pageTotal .CommentRootTotal .CommentPageSize }}#comments" aria-label="{{ call .T "pg.last" }}">&raquo;</a>
+      {{ end }}
+    </nav>
+    {{ end }}
   </section>
 
   {{ if .RelatedArticles }}
@@ -829,7 +846,10 @@ function submitComment(form){
             list.insertBefore(newItem,list.firstChild);
           }
         }else{
-          list.insertBefore(newItem,list.firstChild);
+          // 根评论分页后可能不在当前页（新评论落在按时间排序的最后一页），
+          // 本地插入位置和楼层号都会对不上，直接刷新让服务端重新分页
+          window.location.reload();
+          return;
         }
         var h2=document.querySelector('#comments h2');
         if(h2){
@@ -1218,22 +1238,31 @@ function trackShare(){
 function toggleEmojiPicker(e){e.stopPropagation();var p=document.getElementById("emoji-picker");if(!p)return;if(p.style.display!=="none"){p.style.display="none";return}p.style.display="block";setTimeout(function(){document.addEventListener("click",closeEmojiPicker,{once:true})},10)}function closeEmojiPicker(){var p=document.getElementById("emoji-picker");if(p)p.style.display="none"}
 function insertEmoji(btn){var ta=document.getElementById("comment-input");if(!ta)return;var emoji=btn.textContent;var start=ta.selectionStart;var end=ta.selectionEnd;ta.value=ta.value.substring(0,start)+emoji+ta.value.substring(end);ta.selectionStart=ta.selectionEnd=start+emoji.length;ta.focus()}
 
-// 文章页导航：滚过 Hero 后切 .scrolled（亮色=白底深字，暗色=深底浅字）
+// 文章页导航：滚出 Hero 后切 .scrolled（亮色=深色字，暗色=浅色字）
 (function(){
   var nav=document.getElementById('art-nav');
   if(!nav) return;
+  var hero=document.querySelector('.art-hero');
   var ticking=false;
+  var heroH=0, navH=64;
+  function measure(){
+    navH=nav.offsetHeight||64;
+    heroH=hero?hero.offsetHeight:0;
+  }
   function update(){
     ticking=false;
-    nav.classList.toggle('scrolled', window.scrollY > 60);
+    var threshold=hero?Math.max(0,heroH-navH):60;
+    nav.classList.toggle('scrolled', window.scrollY > threshold);
   }
   function onScroll(){
     if(ticking) return;
     ticking=true;
     requestAnimationFrame(update);
   }
+  measure();
   window.addEventListener('scroll',onScroll,{passive:true});
-  window.addEventListener('resize',onScroll,{passive:true});
+  window.addEventListener('resize',function(){ measure(); onScroll(); },{passive:true});
+  window.addEventListener('load',function(){ measure(); onScroll(); },{once:true});
   update();
 })();
 

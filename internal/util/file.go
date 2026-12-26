@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"image"
+	"image/gif"
 	"io"
 	"log"
 	"mime/multipart"
@@ -16,7 +17,6 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/image/draw"
 
-	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
 
@@ -41,6 +41,12 @@ const (
 	// WebP 有损质量：q80 在照片上与 q90 肉眼无差，体积只有其一半。
 	imageWebpQuality = 80
 	imageWebpMethod  = 4
+	// 解码前的尺寸/像素上限，防止超大图片在解码时耗尽内存。
+	imageMaxDimension = 12000
+	imageMaxPixels    = 50_000_000
+	// GIF 帧数与累计像素上限，防止超多帧动图放大内存。
+	gifMaxFrames      = 500
+	gifMaxTotalPixels = 80_000_000
 )
 
 // SaveUploadedImage 保存上传的图片。
@@ -70,19 +76,28 @@ func SaveUploadedImage(file *multipart.FileHeader, dir string, maxBytes int64, w
 	}
 	defer src.Close()
 
-	// GIF 保持原样：转成静态 WebP 会把动图变成一张图
-	if ext == ".gif" {
-		return saveRaw(src, target, name+ext)
-	}
-
-	data, err := io.ReadAll(src)
+	data, err := readLimited(src, maxBytes)
 	if err != nil {
 		return "", err
 	}
+
+	// GIF 保持原样：转成静态 WebP 会把动图变成一张图
+	if ext == ".gif" {
+		// 只看扩展名挡不住伪装文件：校验 GIF 头、可解码、尺寸与帧数上限
+		if err := validateGIF(data); err != nil {
+			return "", errors.New("图片文件无效")
+		}
+		return saveBytes(data, target, name+ext)
+	}
+
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || !validImageDimensions(cfg.Width, cfg.Height) {
+		return "", errors.New("图片文件无效或已损坏")
+	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		// 解不开的图（罕见格式/文件损坏）按原样落盘，不让上传失败
-		return saveBytes(data, target, name+ext)
+		// 解不开说明文件损坏或根本不是图片，不能把任意字节写进公开的 uploads 目录
+		return "", errors.New("图片文件无效或已损坏")
 	}
 
 	// 原图留底放 uploads/origin 下，与相册扫描的 uploads/article 隔离
@@ -90,14 +105,19 @@ func SaveUploadedImage(file *multipart.FileHeader, dir string, maxBytes int64, w
 	if err := os.MkdirAll(origin, 0o755); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(origin, name+ext), data, 0o644); err != nil {
+	originPath := filepath.Join(origin, name+ext)
+	if err := os.WriteFile(originPath, data, 0o644); err != nil {
 		return "", err
 	}
 
 	url, err := encodeWebp(resizeLongEdge(img, imageMaxEdge), target, name+".webp")
 	if err != nil {
 		// 编码失败退回原图，保证图能传上去
-		return saveBytes(data, target, name+ext)
+		url, err = saveBytes(data, target, name+ext)
+		if err != nil {
+			_ = os.Remove(originPath)
+			return "", err
+		}
 	}
 	// 缩略图失败不影响主图：前端 thumbURL 会落到不存在的路径，
 	// 由模板的 onerror 兜底，这里只记日志不阻断上传。
@@ -107,6 +127,48 @@ func SaveUploadedImage(file *multipart.FileHeader, dir string, maxBytes int64, w
 		}
 	}
 	return url, nil
+}
+
+// readLimited 读取至多 maxBytes 字节；超过上限直接报错（多读 1 字节用于判断超限）。
+func readLimited(src io.Reader, maxBytes int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(src, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, errors.New("文件过大")
+	}
+	return data, nil
+}
+
+func validImageDimensions(w, h int) bool {
+	if w <= 0 || h <= 0 || w > imageMaxDimension || h > imageMaxDimension {
+		return false
+	}
+	return int64(w)*int64(h) <= imageMaxPixels
+}
+
+func validateGIF(data []byte) error {
+	if !bytes.HasPrefix(data, []byte("GIF87a")) && !bytes.HasPrefix(data, []byte("GIF89a")) {
+		return errors.New("invalid gif header")
+	}
+	cfg, err := gif.DecodeConfig(bytes.NewReader(data))
+	if err != nil || !validImageDimensions(cfg.Width, cfg.Height) {
+		return errors.New("invalid gif")
+	}
+	img, err := gif.DecodeAll(bytes.NewReader(data))
+	if err != nil || len(img.Image) == 0 || len(img.Image) > gifMaxFrames {
+		return errors.New("invalid gif")
+	}
+	var total int64
+	for _, frame := range img.Image {
+		b := frame.Bounds()
+		total += int64(b.Dx()) * int64(b.Dy())
+		if total > gifMaxTotalPixels {
+			return errors.New("gif too large")
+		}
+	}
+	return nil
 }
 
 func resizeLongEdge(src image.Image, maxEdge int) image.Image {
@@ -150,22 +212,10 @@ func encodeWebp(img image.Image, dir, name string) (string, error) {
 	return "/" + filepath.ToSlash(dst), nil
 }
 
-func saveRaw(src io.Reader, dir, name string) (string, error) {
-	dst := filepath.Join(dir, name)
-	out, err := os.Create(dst)
-	if err != nil {
-		return "", err
-	}
-	defer out.Close()
-	if _, err := io.Copy(out, src); err != nil {
-		return "", err
-	}
-	return "/" + filepath.ToSlash(dst), nil
-}
-
 func saveBytes(data []byte, dir, name string) (string, error) {
 	dst := filepath.Join(dir, name)
 	if err := os.WriteFile(dst, data, 0o644); err != nil {
+		_ = os.Remove(dst)
 		return "", err
 	}
 	return "/" + filepath.ToSlash(dst), nil

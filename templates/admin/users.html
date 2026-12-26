@@ -4,42 +4,54 @@
 {{ $isSuperAdmin := .CurrentUser.IsSuperAdmin }}
 {{ $me := .CurrentUser }}
 
-<form method="get" class="toolbar">
-  <input name="q" value="{{ .Q }}" placeholder="搜索用户名 / 昵称 / 邮箱">
-  <button class="btn">搜索</button>
-</form>
+<div class="page-hd">
+  <div>
+    <h2>用户管理</h2>
+    <p class="page-sub">共 <b>{{ .Total }}</b> 位用户 · 角色变更与封禁即时生效</p>
+  </div>
+</div>
 
+<div class="toolbar">
+  <form method="get" class="inline-form">
+    <input name="q" value="{{ .Q }}" placeholder="搜索用户名 / 昵称 / 邮箱" style="width:240px">
+    <button type="submit" class="btn">搜索</button>
+    {{ if .Q }}<a class="btn" href="/admin/users">清空</a>{{ end }}
+  </form>
+</div>
+
+<div class="table-scroll">
 <table class="data-table">
-  <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>等级</th><th>邮箱</th><th>角色</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
+  <thead><tr><th>用户</th><th>等级与经验</th><th>邮箱</th><th>角色</th><th>状态</th><th>注册时间</th><th style="width:220px">操作</th></tr></thead>
   <tbody>
   {{ range .Users }}
     {{ $canManage := or $isSuperAdmin (and (eq .Role 0) (ne .ID $me.ID)) }}
     <tr>
-      <td class="muted">#{{ .ID }}</td>
       <td>
-        <div style="display:flex;align-items:center;gap:6px">
-          {{ if .Avatar }}<img src="{{ .Avatar }}" alt="" style="width:24px;height:24px;border-radius:50%;object-fit:cover">{{ end }}
-          <a href="/admin/users/{{ .ID }}" title="查看用户详情">{{ .Username }}</a>
+        <div style="display:flex;align-items:center;gap:9px">
+          <span class="u-ava">{{ if .Avatar }}<img src="{{ .Avatar }}" alt="">{{ else }}{{ firstChar .Nickname }}{{ end }}</span>
+          <div>
+            <a class="cell-link" href="/admin/users/{{ .ID }}" style="font-weight:550;color:var(--text-primary)">{{ .Nickname }}</a>
+            <div class="muted" style="font-size:11.5px">@{{ .Username }} · #{{ .ID }}</div>
+          </div>
         </div>
       </td>
-      <td>{{ .Nickname }}</td>
-      <td><span class="level-badge level-badge-{{ .Level }}">Lv.{{ .Level }} {{ levelTitle .Level }}</span> <span class="muted">{{ .Exp }}EXP</span></td>
-      <td class="muted">{{ .Email }}</td>
+      <td><span class="level-badge level-badge-{{ .Level }}">Lv.{{ .Level }} {{ levelTitle .Level }}</span> <span class="muted" style="font-size:12px;margin-left:4px">{{ .Exp }} EXP</span></td>
+      <td class="muted">{{ if .Email }}{{ .Email }}{{ else }}—{{ end }}</td>
       <td>
         {{ if $isSuperAdmin }}
         <form method="post" action="/admin/users/{{ .ID }}/role" class="inline-form">
           <select name="role" onchange="this.form.submit()">
-            <option value="0" {{ if eq .Role 0 }}selected{{ end }}>普通</option>
+            <option value="0" {{ if eq .Role 0 }}selected{{ end }}>普通用户</option>
             <option value="1" {{ if eq .Role 1 }}selected{{ end }}>管理员</option>
             <option value="2" {{ if eq .Role 2 }}selected{{ end }}>超级管理员</option>
             <option value="3" {{ if eq .Role 3 }}selected{{ end }}>AI 管理员</option>
           </select>
         </form>
         {{ else }}
-          {{ if eq .Role 2 }}<span class="badge">超级管理员</span>
-          {{ else if eq .Role 3 }}<span class="badge">AI 管理员</span>
-          {{ else if eq .Role 1 }}<span class="badge">管理员</span>
-          {{ else }}<span>普通</span>{{ end }}
+          {{ if eq .Role 2 }}<span class="badge accent">超级管理员</span>
+          {{ else if eq .Role 3 }}<span class="badge accent">AI 管理员</span>
+          {{ else if eq .Role 1 }}<span class="badge accent">管理员</span>
+          {{ else }}<span class="muted">普通用户</span>{{ end }}
         {{ end }}
       </td>
       <td>
@@ -51,77 +63,71 @@
           </select>
         </form>
         {{ else }}
-          {{ if eq .Status 0 }}<span class="badge">正常</span>{{ else }}<span class="badge">禁用</span>{{ end }}
+          {{ if eq .Status 0 }}<span class="badge ok">正常</span>{{ else }}<span class="badge err">禁用</span>{{ end }}
         {{ end }}
       </td>
-      <td class="muted">{{ formatTime .CreatedAt }}</td>
+      <td class="muted dt-col" style="font-size:12.5px;white-space:nowrap">{{ formatTime .CreatedAt }}</td>
       <td>
         <div class="actions">
-          <a href="/admin/comments?user_id={{ .ID }}"><i class="fa fa-comment-o"></i> 评论</a>
-          <button class="link-btn" onclick="grantExp({{ .ID }}, '{{ .Username }}')"><i class="fa fa-star"></i> 赠送经验</button>
+          <a class="link-btn muted" href="/admin/comments?user_id={{ .ID }}">评论</a>
+          <button type="button" class="link-btn muted" onclick="grantExp({{ .ID }}, '{{ .Username }}')">经验</button>
           {{ if $isSuperAdmin }}
-          <button class="link-btn" onclick="resetPwd({{ .ID }}, '{{ .Username }}')"><i class="fa fa-key"></i> 重置密码</button>
-          {{ if .Email }}<button class="link-btn" onclick="notifyUser({{ .ID }}, '{{ .Username }}')"><i class="fa fa-bell-o"></i> 通知</button>{{ end }}
+          <button type="button" class="link-btn muted" onclick="resetPwd({{ .ID }}, '{{ .Username }}')">改密</button>
+          {{ if .Email }}<button type="button" class="link-btn muted" onclick="notifyUser({{ .ID }}, '{{ .Username }}')">通知</button>{{ end }}
           {{ end }}
-          {{ if $canManage }}<button class="link-btn danger" onclick="deleteItem('/admin/users/{{ .ID }}/delete', this, '确认删除该用户及其所有评论？')"><i class="fa fa-trash-o"></i> 删除</button>{{ end }}
+          {{ if $canManage }}<button type="button" class="link-btn danger" onclick="deleteItem('/admin/users/{{ .ID }}/delete', this, '确认删除该用户及其所有评论？')">删除</button>{{ end }}
         </div>
       </td>
     </tr>
-  {{ else }}<tr><td colspan="9" class="empty-state">无用户</td></tr>{{ end }}
+  {{ else }}<tr><td colspan="7" class="empty-state">无用户</td></tr>{{ end }}
   </tbody>
 </table>
+</div>
 
 {{ template "pagination" . }}
 
 <script>
 function grantExp(id, username) {
   showInputModal({
-    title: '赠送经验 - ' + username,
+    title: '赠送经验 - ' + username, type: 'number',
     msg: '请输入要赠送给 "' + username + '" 的经验值（1-10000）：',
-    placeholder: '输入经验值',
-    confirmText: '赠送',
-    validate: function(v) { var n = parseInt(v); return n > 0 && n <= 10000; },
+    placeholder: '输入经验值', confirmText: '赠送',
+    validate: function(v) { var n = parseInt(v, 10); return n > 0 && n <= 10000; },
     errorMsg: '请输入 1-10000 之间的数值'
   }).then(function(amount) {
     if (!amount) return;
     fetch('/admin/users/' + id + '/grant-exp', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
       body: 'amount=' + encodeURIComponent(amount)
     }).then(function(r){ return r.json(); }).then(function(d){
-      if (d.ok) { showToast(d.msg || '赠送成功', 'success'); }
-      else { showToast(d.error || '操作失败', 'error'); }
+      if (d.ok) showToast(d.msg || '赠送成功', 'success'); else showToast(d.error || '操作失败', 'error');
     }).catch(function(){ showToast('网络错误', 'error'); });
   });
 }
 function resetPwd(id, username) {
   showInputModal({
     title: '重置密码 - ' + username,
-    msg: '请输入用户 "' + username + '" 的新密码（至少 6 位）：',
-    placeholder: '输入新密码',
-    confirmText: '重置',
+    msg: '为用户 "' + username + '" 设置新密码（至少 6 位）：',
+    placeholder: '新密码', confirmText: '重置',
     validate: function(v) { return v.length >= 6; },
-    errorMsg: '密码至少 6 位'
+    errorMsg: '密码长度至少 6 位'
   }).then(function(pwd) {
     if (!pwd) return;
     fetch('/admin/users/' + id + '/reset-password', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
       body: 'password=' + encodeURIComponent(pwd)
     }).then(function(r){ return r.json(); }).then(function(d){
-      if (d.ok) { showToast('密码已重置', 'success'); }
-      else { showToast(d.error || '操作失败', 'error'); }
+      if (d.ok) showToast('密码已重置', 'success'); else showToast(d.error || d.msg || '操作失败', 'error');
     }).catch(function(){ showToast('网络错误', 'error'); });
   });
 }
 function notifyUser(id, username) {
-  var btn = event.target;
-  btn.disabled = true; btn.textContent = '发送中…';
-  fetch('/admin/users/' + id + '/notify', { method: 'POST' })
-    .then(function(r){ return r.json(); }).then(function(d){
-      if (d.ok) { btn.textContent = '已通知'; showToast('通知已发送', 'success'); }
-      else { btn.textContent = '通知'; btn.disabled = false; showToast(d.error || '发送失败', 'error'); }
-    }).catch(function(){ btn.textContent = '通知'; btn.disabled = false; showToast('网络错误', 'error'); });
+  showModal({ type: 'info', title: '推送最新文章', msg: '确认向 ' + username + ' 的邮箱发送最新文章的邮件通知？', confirmText: '发送' }).then(function(ok){
+    if (!ok) return;
+    fetch('/admin/users/' + id + '/notify', { method: 'POST' }).then(function(r){ return r.json(); }).then(function(d){
+      if (d.ok) showToast('通知邮件已发送', 'success'); else showToast(d.error || '发送失败', 'error');
+    }).catch(function(){ showToast('网络错误', 'error'); });
+  });
 }
 </script>
 

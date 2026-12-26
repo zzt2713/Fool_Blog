@@ -1,0 +1,32 @@
+{{ define "new_tags" }}
+{{ template "new_head" . }}
+{{ template "new_nav" . }}
+
+<div class="ns-wrap-narrow" style="padding-top:32px">
+  <h1 style="font-size:28px;margin:0;font-weight:750;letter-spacing:-.02em">标签</h1>
+  <p style="color:var(--ns-muted);font-size:13.5px;margin:6px 0 24px">共 <b style="color:var(--ns-text)">{{ len .Tags }}</b> 个标签 · 点击探索同主题文章</p>
+
+  <div class="ns-card ns-card-p" style="padding:28px 24px">
+    <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center">
+      {{ range .Tags }}
+      {{ $cnt := index $.TagCounts .ID }}
+      <a href="/tag_new/{{ .ID }}" class="ns-tag" style="font-size:{{ if gt $cnt 15 }}16px{{ else if gt $cnt 8 }}14.5px{{ else }}13px{{ end }};padding:6px 13px;{{ if gt $cnt 12 }}border-color:var(--ns-accent);color:var(--ns-accent){{ end }}">
+        # {{ .Name }} <b style="font-weight:500;font-size:11px;opacity:.75">{{ $cnt }}</b>
+      </a>
+      {{ end }}
+    </div>
+  </div>
+
+  <div class="ns-sec-hd"><h2 class="ns-sec-tt" style="font-size:19px">全部标签索引</h2><a class="ns-sec-more" href="/archive_new">按时间归档 →</a></div>
+  <div class="ns-card" style="padding:8px 22px">
+    {{ range .Tags }}
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid var(--ns-rule);font-size:14px">
+      <a href="/tag_new/{{ .ID }}" style="font-weight:500"># {{ .Name }}</a>
+      <span class="ns-pill">{{ index $.TagCounts .ID }} 篇</span>
+    </div>
+    {{ end }}
+  </div>
+</div>
+
+{{ template "new_foot" . }}
+{{ end }}

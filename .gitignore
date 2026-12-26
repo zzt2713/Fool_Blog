@@ -29,6 +29,7 @@ convert_*.py
 
 # 本地备份与设计预览（含旧版本快照，不入库）
 /backup/
+/beifen/
 /preview/
 /.bak-*/
 /.tmpcss/

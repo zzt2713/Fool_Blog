@@ -2,22 +2,31 @@
 {{ template "admin_head" . }}
 {{ template "admin_shell_open" . }}
 
+<div class="page-hd">
+  <div>
+    <h2>操作日志</h2>
+    <p class="page-sub">后台操作与权限变更的审计记录</p>
+  </div>
+</div>
+
+<div class="table-scroll">
 <table class="data-table">
   <thead><tr><th>时间</th><th>操作人</th><th>模块</th><th>动作</th><th>对象</th><th>摘要</th><th>IP</th></tr></thead>
   <tbody>
   {{ range .Logs }}
     <tr>
-      <td class="muted">{{ formatTime .CreatedAt }}</td>
-      <td>{{ .Operator }}</td>
+      <td class="muted dt-col" style="font-size:12px;white-space:nowrap">{{ formatTime .CreatedAt }}</td>
+      <td><strong>{{ .Operator }}</strong></td>
       <td><span class="badge">{{ .Module }}</span></td>
       <td>{{ .Action }}</td>
-      <td class="muted">{{ .TargetType }}#{{ .TargetID }}</td>
+      <td class="muted" style="font-size:12px">{{ .TargetType }}#{{ .TargetID }}</td>
       <td>{{ .Summary }}</td>
-      <td class="muted">{{ .IP }}</td>
+      <td class="muted" style="font-family:var(--mono);font-size:11.5px">{{ .IP }}</td>
     </tr>
   {{ else }}<tr><td colspan="7" class="empty-state">暂无日志</td></tr>{{ end }}
   </tbody>
 </table>
+</div>
 
 {{ template "pagination" . }}
 

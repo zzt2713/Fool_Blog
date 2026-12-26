@@ -79,6 +79,12 @@ type QQConfig struct {
 	Callback string `yaml:"callback"`
 }
 
+type GitHubConfig struct {
+	ClientID     string `yaml:"client_id"`
+	ClientSecret string `yaml:"client_secret"`
+	Callback     string `yaml:"callback"`
+}
+
 type Config struct {
 	App       AppConfig       `yaml:"app"`
 	Database  DatabaseConfig  `yaml:"database"`
@@ -90,6 +96,7 @@ type Config struct {
 	AI        AIConfig        `yaml:"ai"`
 	Update    UpdateConfig    `yaml:"update"`
 	QQ        QQConfig        `yaml:"qq"`
+	GitHub    GitHubConfig    `yaml:"github"`
 }
 
 var Current *Config

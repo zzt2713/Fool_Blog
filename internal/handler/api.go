@@ -2,14 +2,18 @@ package handler
 
 import (
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"fool_blog_go/internal/ai"
+	"fool_blog_go/internal/email"
 	"fool_blog_go/internal/middleware"
 	"fool_blog_go/internal/model"
 	"fool_blog_go/internal/service"
@@ -29,36 +33,41 @@ func (h *Handler) APILogin() gin.HandlerFunc {
 		}
 		u, err := service.Authenticate(h.DB, strings.TrimSpace(req.Username), req.Password)
 		if err != nil {
+			middleware.RecordLoginFail(c.ClientIP())
 			c.JSON(200, gin.H{"code": 1, "msg": err.Error()})
 			return
 		}
+		middleware.ClearLoginAttempts(c.ClientIP())
 		now := time.Now()
 		if u.LastLoginAt == nil || u.LastLoginAt.Format("2006-01-02") != now.Format("2006-01-02") {
 			go service.GrantExp(h.DB, u.ID, service.ExpLogin, "login")
-			h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("last_login_at", now)
+			if err := h.DB.Model(&model.User{}).Where("id = ?", u.ID).Update("last_login_at", now).Error; err != nil {
+				fmt.Printf("[APILogin] 更新最后登录时间失败 uid=%d: %v\n", u.ID, err)
+			}
 		}
-		s := sessions.Default(c)
-		s.Set(middleware.SessionUserID, u.ID)
-		_ = s.Save()
+		if err := middleware.SetLoginSession(c, u); err != nil {
+			c.JSON(200, gin.H{"code": 1, "msg": "登录状态保存失败，请重试"})
+			return
+		}
 
 		levelTitle := service.GetLevelTitle(h.DB, u.Level)
 		nextExp := model.NextLevelExp(u.Level)
 		c.JSON(200, gin.H{"code": 0, "msg": "ok", "data": gin.H{
 			"user": gin.H{
-				"id":                  u.ID,
-				"username":            u.Username,
-				"nickname":            u.Nickname,
-				"email":               u.Email,
-				"avatar":              u.Avatar,
-				"avatar_frame":        u.AvatarFrame,
-				"bio":                 u.Bio,
-				"role":                u.Role,
-				"level":               u.Level,
-				"exp":                 u.Exp,
-				"level_title":         levelTitle,
-				"next_exp":            nextExp,
+				"id":                   u.ID,
+				"username":             u.Username,
+				"nickname":             u.Nickname,
+				"email":                u.Email,
+				"avatar":               u.Avatar,
+				"avatar_frame":         u.AvatarFrame,
+				"bio":                  u.Bio,
+				"role":                 u.Role,
+				"level":                u.Level,
+				"exp":                  u.Exp,
+				"level_title":          levelTitle,
+				"next_exp":             nextExp,
 				"consecutive_check_in": u.ConsecutiveCheckIn,
-				"created_at":          u.CreatedAt,
+				"created_at":           u.CreatedAt,
 			},
 		}})
 	}
@@ -71,19 +80,36 @@ func (h *Handler) APIRegister() gin.HandlerFunc {
 			Username string `json:"username"`
 			Password string `json:"password"`
 			Nickname string `json:"nickname"`
+			Email    string `json:"email"`
+			Code     string `json:"code"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil {
 			c.JSON(200, gin.H{"code": 1, "msg": "参数格式错误"})
 			return
 		}
-		u, err := service.Register(h.DB, strings.TrimSpace(req.Username), req.Password, strings.TrimSpace(req.Nickname), "")
+		emailAddr := strings.TrimSpace(req.Email)
+		if emailAddr == "" {
+			c.JSON(200, gin.H{"code": 1, "msg": "邮箱不能为空"})
+			return
+		}
+		if !validEmailAddress(emailAddr) {
+			c.JSON(200, gin.H{"code": 1, "msg": "邮箱格式不正确"})
+			return
+		}
+		// 与网页注册一致：必须先通过邮箱验证码校验，不能绕过验证批量建号
+		if !email.VerifyCode(emailAddr, strings.TrimSpace(req.Code), "register") {
+			c.JSON(200, gin.H{"code": 1, "msg": "邮箱验证码错误或已过期"})
+			return
+		}
+		u, err := service.Register(h.DB, strings.TrimSpace(req.Username), req.Password, strings.TrimSpace(req.Nickname), emailAddr)
 		if err != nil {
 			c.JSON(200, gin.H{"code": 1, "msg": err.Error()})
 			return
 		}
-		s := sessions.Default(c)
-		s.Set(middleware.SessionUserID, u.ID)
-		_ = s.Save()
+		if err := middleware.SetLoginSession(c, u); err != nil {
+			c.JSON(200, gin.H{"code": 1, "msg": "注册成功但登录状态保存失败，请重新登录"})
+			return
+		}
 		go service.GrantExp(h.DB, u.ID, service.ExpRegister, "register")
 
 		c.JSON(200, gin.H{"code": 0, "msg": "注册成功", "data": gin.H{
@@ -146,7 +172,7 @@ func (h *Handler) APIArticles() gin.HandlerFunc {
 			page = lastPage
 		}
 		var articles []model.Article
-		service.ExcludeAI(h.DB.Preload("Author").Preload("Tags").
+		service.ExcludeAI(h.DB.Select(articleCardCols).Preload("Author").Preload("Tags").
 			Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false)).
 			Order("is_top DESC, pin_bottom ASC, display_time DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
@@ -241,7 +267,7 @@ func (h *Handler) APIArticleLike() gin.HandlerFunc {
 		}
 		id := c.Param("id")
 		var a model.Article
-		if err := h.DB.First(&a, id).Error; err != nil {
+		if err := h.DB.Where("id = ? AND status = ?", id, model.ArticleStatusPublished).First(&a).Error; err != nil {
 			// 文章不存在时静默返回 code:1（避免闪退）
 			c.JSON(200, gin.H{"code": 404, "msg": "文章不存在"})
 			return
@@ -250,29 +276,58 @@ func (h *Handler) APIArticleLike() gin.HandlerFunc {
 		h.DB.Model(&model.ArticleLike{}).Where("article_id = ? AND user_id = ?", a.ID, u.ID).Count(&count)
 		if count > 0 {
 			// 已点赞 → 取消点赞
-			h.DB.Where("article_id = ? AND user_id = ?", a.ID, u.ID).Delete(&model.ArticleLike{})
+			if err := h.DB.Transaction(func(tx *gorm.DB) error {
+				delRes := tx.Where("article_id = ? AND user_id = ?", a.ID, u.ID).Delete(&model.ArticleLike{})
+				if delRes.Error != nil {
+					return delRes.Error
+				}
+				if delRes.RowsAffected > 0 {
+					return tx.Model(&model.Article{}).Where("id = ?", a.ID).
+						UpdateColumn("like_count", gorm.Expr("CASE WHEN like_count > 0 THEN like_count - 1 ELSE 0 END")).Error
+				}
+				return nil
+			}); err != nil {
+				log.Printf("[APIArticleLike] 取消点赞失败 article=%d user=%d: %v", a.ID, u.ID, err)
+				c.JSON(200, gin.H{"code": 500, "msg": "操作失败，请稍后重试"})
+				return
+			}
 			var realCount int64
-			h.DB.Model(&model.ArticleLike{}).Where("article_id = ?", a.ID).Count(&realCount)
-			h.DB.Model(&a).UpdateColumn("like_count", int(realCount))
+			h.DB.Model(&model.Article{}).Where("id = ?", a.ID).Pluck("like_count", &realCount)
 			c.JSON(200, gin.H{"code": 0, "msg": "ok", "data": gin.H{"like_count": int(realCount), "liked": false}})
 			return
 		}
 		// 未点赞 → 点赞。
 		// Create 失败说明并发下另一请求已经插入过（唯一索引 idx_article_user 冲突），
 		// 此时不能再发经验，否则连点可以给作者刷取大量 EXP。
-		createRes := h.DB.Clauses(clause.OnConflict{DoNothing: true}).
-			Create(&model.ArticleLike{ArticleID: a.ID, UserID: u.ID})
+		var created bool
+		if err := h.DB.Transaction(func(tx *gorm.DB) error {
+			createRes := tx.Clauses(clause.OnConflict{DoNothing: true}).
+				Create(&model.ArticleLike{ArticleID: a.ID, UserID: u.ID})
+			if createRes.Error != nil {
+				return createRes.Error
+			}
+			if createRes.RowsAffected == 0 {
+				return nil
+			}
+			created = true
+			// 计数用原子 +1，避免并发点赞时「数一遍再写回」互相覆盖
+			return tx.Model(&model.Article{}).Where("id = ?", a.ID).
+				UpdateColumn("like_count", gorm.Expr("like_count + 1")).Error
+		}); err != nil {
+			log.Printf("[APIArticleLike] 点赞失败 article=%d user=%d: %v", a.ID, u.ID, err)
+			c.JSON(200, gin.H{"code": 500, "msg": "操作失败，请稍后重试"})
+			return
+		}
 		var realCount int64
-		h.DB.Model(&model.ArticleLike{}).Where("article_id = ?", a.ID).Count(&realCount)
-		h.DB.Model(&a).UpdateColumn("like_count", int(realCount))
+		h.DB.Model(&model.Article{}).Where("id = ?", a.ID).Pluck("like_count", &realCount)
 		// 只有真正插入了新记录才发经验/通知
-		if createRes.Error == nil && createRes.RowsAffected > 0 &&
-			a.AuthorID > 0 && a.AuthorID != u.ID {
+		if created && a.AuthorID > 0 && a.AuthorID != u.ID {
 			// 每日前 N 次点赞才给作者经验。计数直接数今天已发的 article_liked，
 			// 不插 Amount=0 的占位日志（会在经验列表里显示成「+0 EXP」）。
+			dayStart, dayEnd := todayRange()
 			var todayLikes int64
 			h.DB.Model(&model.ExpLog{}).
-				Where("user_id = ? AND source = ? AND DATE(created_at) = ?", a.AuthorID, "article_liked", time.Now().Format("2006-01-02")).
+				Where("user_id = ? AND source = ? AND created_at >= ? AND created_at < ?", a.AuthorID, "article_liked", dayStart, dayEnd).
 				Count(&todayLikes)
 			if todayLikes < service.DailyLikeGivenLimit {
 				go service.GrantExp(h.DB, a.AuthorID, service.ExpLikeGiven, "article_liked", a.ID)
@@ -342,7 +397,7 @@ func (h *Handler) APITagArticles() gin.HandlerFunc {
 			page = lastPage
 		}
 		var articles []model.Article
-		service.ExcludeAI(h.DB.Preload("Author").
+		service.ExcludeAI(h.DB.Select(articleCardCols).Preload("Author").
 			Joins("JOIN article_tags at ON at.article_id = articles.id").
 			Where("at.tag_id = ? AND articles.status = ? AND articles.pin_hidden = ?", tagID, model.ArticleStatusPublished, false)).
 			Order("articles.created_at DESC").
@@ -365,7 +420,7 @@ func (h *Handler) APITagArticles() gin.HandlerFunc {
 				"cover": a.Cover, "is_top": a.IsTop, "is_recommended": a.IsRecommended,
 				"like_count": a.LikeCount, "comment_count": a.CommentCount, "view_count": a.ViewCount,
 				"liked": likedIDs[a.ID], "favorited": favIDs[a.ID],
-				"author": author,
+				"author":     author,
 				"created_at": a.CreatedAt, "published_at": a.PublishedAt,
 			}
 		}
@@ -391,11 +446,24 @@ func (h *Handler) APIGuestbook() gin.HandlerFunc {
 				c.JSON(200, gin.H{"code": 1, "msg": "内容不能为空"})
 				return
 			}
+			content := strings.TrimSpace(req.Content)
+			// 与网页端留言一致：先过 AI 内容审核
+			safe, reason, aiErr := ai.CheckComment(content)
+			if aiErr != nil {
+				log.Printf("[AI] 留言审核失败: %v", aiErr)
+			} else if !safe {
+				c.JSON(200, gin.H{"code": 1, "msg": "留言内容违规：" + reason})
+				return
+			}
 			msg := &model.Message{
-				UserID: u.ID, Nickname: u.Nickname, Content: strings.TrimSpace(req.Content),
+				UserID: u.ID, Nickname: u.Nickname, Content: content,
 				IP: c.ClientIP(), Status: model.MessageStatusNormal, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 			}
-			h.DB.Create(msg)
+			if err := h.DB.Create(msg).Error; err != nil {
+				log.Printf("[APIGuestbook] 保存留言失败 user=%d: %v", u.ID, err)
+				c.JSON(200, gin.H{"code": 1, "msg": "留言失败，请稍后重试"})
+				return
+			}
 			go service.GrantExp(h.DB, u.ID, service.ExpGuestbook, "guestbook")
 			c.JSON(200, gin.H{"code": 0, "msg": "留言成功"})
 			return
@@ -437,10 +505,7 @@ func (h *Handler) APIMe() gin.HandlerFunc {
 		}
 		levelTitle := service.GetLevelTitle(h.DB, u.Level)
 		nextExp := model.NextLevelExp(u.Level)
-		var prevExp int
-		if th, ok := model.LevelThresholds[u.Level]; ok {
-			prevExp = th
-		}
+		prevExp := model.GetLevelThreshold(u.Level)
 		checkedInToday := false
 		if u.LastCheckInAt != nil && u.LastCheckInAt.Format("2006-01-02") == time.Now().Format("2006-01-02") {
 			checkedInToday = true
@@ -454,9 +519,9 @@ func (h *Handler) APIMe() gin.HandlerFunc {
 				"role": u.Role, "level": u.Level, "exp": u.Exp,
 				"level_title": levelTitle, "next_exp": nextExp, "prev_exp": prevExp,
 				"is_admin": u.IsAdmin(), "is_super_admin": u.IsSuperAdmin(),
-				"checked_in_today":    checkedInToday,
+				"checked_in_today":     checkedInToday,
 				"consecutive_check_in": u.ConsecutiveCheckIn,
-				"created_at":          u.CreatedAt,
+				"created_at":           u.CreatedAt,
 			},
 			"exp_logs": expLogs,
 		}})
@@ -484,8 +549,9 @@ func (h *Handler) APICheckIn() gin.HandlerFunc {
 		}
 		// 用带条件的 UPDATE 抢占签到权：只有「上次签到不是今天」的请求才会改到行。
 		// 原来先 SELECT 判断再 UPDATE，两个并发请求会同时通过判断、各发一次经验。
+		dayStart, _ := todayRange()
 		res := h.DB.Model(&model.User{}).
-			Where("id = ? AND (last_check_in_at IS NULL OR DATE(last_check_in_at) < ?)", u.ID, today).
+			Where("id = ? AND (last_check_in_at IS NULL OR last_check_in_at < ?)", u.ID, dayStart).
 			Updates(map[string]any{
 				"last_check_in_at":     now,
 				"consecutive_check_in": consecutive,
@@ -506,7 +572,7 @@ func (h *Handler) APICheckIn() gin.HandlerFunc {
 		if bonus, ok := milestones[consecutive]; ok {
 			service.GrantExp(h.DB, u.ID, bonus, "checkin_streak_"+strconv.Itoa(consecutive))
 		}
-		c.JSON(200, gin.H{"code": 0, "msg": "签到成功 +"+strconv.Itoa(expAmount)+" EXP", "data": gin.H{
+		c.JSON(200, gin.H{"code": 0, "msg": "签到成功 +" + strconv.Itoa(expAmount) + " EXP", "data": gin.H{
 			"consecutive_check_in": consecutive, "exp_granted": expAmount,
 		}})
 	}
@@ -537,7 +603,7 @@ func (h *Handler) APIArticleComments() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		slug := c.Param("slug")
 		var article model.Article
-		if err := h.DB.Where("slug = ? OR id = ?", slug, slug).First(&article).Error; err != nil {
+		if err := h.DB.Select("id").Where("status = ? AND (slug = ? OR id = ?)", model.ArticleStatusPublished, slug, slug).First(&article).Error; err != nil {
 			c.JSON(200, gin.H{"code": 1, "msg": "文章不存在"})
 			return
 		}
@@ -577,9 +643,9 @@ func (h *Handler) APIArticleComments() gin.HandlerFunc {
 
 		// 构建评论树，展平为带深度的列表
 		type CommentItem struct {
-			Comment  model.Comment `json:"comment"`
-			Depth    int           `json:"depth"`
-			Liked    bool          `json:"liked"`
+			Comment model.Comment `json:"comment"`
+			Depth   int           `json:"depth"`
+			Liked   bool          `json:"liked"`
 		}
 		childrenMap := make(map[uint][]model.Comment)
 		var rootComments []model.Comment
@@ -654,7 +720,7 @@ func (h *Handler) APIUserFavorites() gin.HandlerFunc {
 		var total int64
 		h.DB.Model(&model.Article{}).
 			Joins("JOIN favorites ON favorites.article_id = articles.id").
-			Where("favorites.user_id = ? AND articles.status = ?", user.ID, model.ArticleStatusPublished).
+			Where("favorites.user_id = ? AND articles.status = ? AND articles.pin_hidden = ?", user.ID, model.ArticleStatusPublished, false).
 			Count(&total)
 
 		if lastPage := (int(total) + pageSize - 1) / pageSize; page > lastPage && lastPage > 0 {
@@ -662,9 +728,9 @@ func (h *Handler) APIUserFavorites() gin.HandlerFunc {
 		}
 
 		var articles []model.Article
-		h.DB.Preload("Tags").
+		h.DB.Select(articleCardCols).Preload("Tags").
 			Joins("JOIN favorites ON favorites.article_id = articles.id").
-			Where("favorites.user_id = ? AND articles.status = ?", user.ID, model.ArticleStatusPublished).
+			Where("favorites.user_id = ? AND articles.status = ? AND articles.pin_hidden = ?", user.ID, model.ArticleStatusPublished, false).
 			Order("favorites.created_at DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).
 			Find(&articles)
@@ -712,7 +778,9 @@ func (h *Handler) APIUserComments() gin.HandlerFunc {
 
 		var total int64
 		h.DB.Model(&model.Comment{}).
-			Where("user_id = ? AND status = ?", user.ID, model.CommentStatusNormal).
+			Joins("JOIN articles ON articles.id = comments.article_id").
+			Where("comments.user_id = ? AND comments.status = ? AND articles.status = ? AND articles.pin_hidden = ? AND articles.deleted_at IS NULL",
+				user.ID, model.CommentStatusNormal, model.ArticleStatusPublished, false).
 			Count(&total)
 
 		if lastPage := (int(total) + pageSize - 1) / pageSize; page > lastPage && lastPage > 0 {
@@ -728,7 +796,8 @@ func (h *Handler) APIUserComments() gin.HandlerFunc {
 		h.DB.Table("comments").
 			Select("comments.*, articles.title AS article_title, articles.slug AS article_slug").
 			Joins("JOIN articles ON articles.id = comments.article_id").
-			Where("comments.user_id = ? AND comments.status = ?", user.ID, model.CommentStatusNormal).
+			Where("comments.user_id = ? AND comments.status = ? AND articles.status = ? AND articles.pin_hidden = ? AND articles.deleted_at IS NULL",
+				user.ID, model.CommentStatusNormal, model.ArticleStatusPublished, false).
 			Order("comments.created_at DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&cwtList)
 
@@ -760,31 +829,73 @@ func (h *Handler) APIUserUpdate() gin.HandlerFunc {
 			return
 		}
 		var req struct {
-			Nickname string `json:"nickname"`
-			Email    string `json:"email"`
-			Bio      string `json:"bio"`
+			Nickname  *string `json:"nickname"`
+			Email     *string `json:"email"`
+			Bio       *string `json:"bio"`
+			EmailCode string  `json:"email_code"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil {
 			c.JSON(200, gin.H{"code": 1, "msg": "参数格式错误"})
 			return
 		}
 		updates := map[string]any{"updated_at": time.Now()}
-		if strings.TrimSpace(req.Nickname) != "" {
-			updates["nickname"] = strings.TrimSpace(req.Nickname)
+		// 未传的字段保持原值，不再无条件写空（旧逻辑会把邮箱/简介清空）
+		nickname := ""
+		if req.Nickname != nil {
+			nickname = strings.TrimSpace(*req.Nickname)
+			if nickname != "" {
+				updates["nickname"] = nickname
+			}
 		}
-		updates["email"] = strings.TrimSpace(req.Email)
-		updates["bio"] = strings.TrimSpace(req.Bio)
+		bio := ""
+		if req.Bio != nil {
+			bio = strings.TrimSpace(*req.Bio)
+			updates["bio"] = bio
+		}
+		// 改邮箱必须带邮箱验证码；空值视为不修改
+		if req.Email != nil {
+			newEmail := strings.TrimSpace(*req.Email)
+			if newEmail != "" && newEmail != u.Email {
+				if !validEmailAddress(newEmail) {
+					c.JSON(200, gin.H{"code": 1, "msg": "邮箱格式不正确"})
+					return
+				}
+				code := strings.TrimSpace(req.EmailCode)
+				if code == "" {
+					c.JSON(200, gin.H{"code": 1, "msg": "修改邮箱需要邮箱验证码"})
+					return
+				}
+				if !email.VerifyCode(newEmail, code, "email_change") {
+					c.JSON(200, gin.H{"code": 1, "msg": "邮箱验证码错误或已过期"})
+					return
+				}
+				var cnt int64
+				if err := h.DB.Model(&model.User{}).Where("email = ? AND id <> ?", newEmail, u.ID).Count(&cnt).Error; err != nil {
+					c.JSON(200, gin.H{"code": 1, "msg": "服务暂时不可用，请稍后重试"})
+					return
+				}
+				if cnt > 0 {
+					c.JSON(200, gin.H{"code": 1, "msg": "该邮箱已被其他账号使用"})
+					return
+				}
+				updates["email"] = newEmail
+			}
+		}
 
-		h.DB.Model(&model.User{}).Where("id = ?", u.ID).Updates(updates)
+		if err := h.DB.Model(&model.User{}).Where("id = ?", u.ID).Updates(updates).Error; err != nil {
+			c.JSON(200, gin.H{"code": 1, "msg": "保存失败，请稍后重试"})
+			return
+		}
+		middleware.InvalidateUserCache(u.ID)
 
-		if strings.TrimSpace(req.Nickname) != "" && u.Nickname == "" {
+		if nickname != "" && u.Nickname == "" {
 			var cnt int64
 			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ?", u.ID, "profile_nickname").Count(&cnt)
 			if cnt == 0 {
 				service.GrantExp(h.DB, u.ID, service.ExpProfileEdit, "profile_nickname")
 			}
 		}
-		if strings.TrimSpace(req.Bio) != "" && u.Bio == "" {
+		if bio != "" && u.Bio == "" {
 			var cnt int64
 			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ?", u.ID, "profile_bio").Count(&cnt)
 			if cnt == 0 {
@@ -792,13 +903,13 @@ func (h *Handler) APIUserUpdate() gin.HandlerFunc {
 			}
 		}
 
-		h.DB.First(u, u.ID)
+		if err := h.DB.First(u, u.ID).Error; err != nil {
+			c.JSON(200, gin.H{"code": 1, "msg": "读取用户信息失败"})
+			return
+		}
 		levelTitle := service.GetLevelTitle(h.DB, u.Level)
 		nextExp := model.NextLevelExp(u.Level)
-		var prevExp int
-		if th, ok := model.LevelThresholds[u.Level]; ok {
-			prevExp = th
-		}
+		prevExp := model.GetLevelThreshold(u.Level)
 		checkedInToday := false
 		if u.LastCheckInAt != nil && u.LastCheckInAt.Format("2006-01-02") == time.Now().Format("2006-01-02") {
 			checkedInToday = true
@@ -810,9 +921,9 @@ func (h *Handler) APIUserUpdate() gin.HandlerFunc {
 				"role": u.Role, "level": u.Level, "exp": u.Exp,
 				"level_title": levelTitle, "next_exp": nextExp, "prev_exp": prevExp,
 				"is_admin": u.IsAdmin(), "is_super_admin": u.IsSuperAdmin(),
-				"checked_in_today":    checkedInToday,
+				"checked_in_today":     checkedInToday,
 				"consecutive_check_in": u.ConsecutiveCheckIn,
-				"created_at":          u.CreatedAt,
+				"created_at":           u.CreatedAt,
 			},
 		}})
 	}
@@ -833,10 +944,7 @@ func (h *Handler) APIUserProfile() gin.HandlerFunc {
 		}
 		levelTitle := service.GetLevelTitle(h.DB, u.Level)
 		nextExp := model.NextLevelExp(u.Level)
-		var prevExp int
-		if th, ok := model.LevelThresholds[u.Level]; ok {
-			prevExp = th
-		}
+		prevExp := model.GetLevelThreshold(u.Level)
 		c.JSON(200, gin.H{"code": 0, "data": gin.H{
 			"id": u.ID, "nickname": u.Nickname, "avatar": u.Avatar,
 			"avatar_frame": u.AvatarFrame, "bio": u.Bio,
@@ -897,11 +1005,11 @@ func (h *Handler) APIUserArticles() gin.HandlerFunc {
 		// 定时待发布文章一并列出来（标题/摘要/封面全泄露）。
 		var total int64
 		h.DB.Model(&model.Article{}).
-			Where("author_id = ? AND status = ?", id, model.ArticleStatusPublished).
+			Where("author_id = ? AND status = ? AND pin_hidden = ?", id, model.ArticleStatusPublished, false).
 			Count(&total)
 
 		var articles []model.Article
-		h.DB.Where("author_id = ? AND status = ?", id, model.ArticleStatusPublished).
+		h.DB.Select(articleCardCols).Where("author_id = ? AND status = ? AND pin_hidden = ?", id, model.ArticleStatusPublished, false).
 			Order("created_at DESC").
 			Offset(offset).Limit(pageSize).
 			Preload("Author").Preload("Tags").
@@ -954,16 +1062,16 @@ func (h *Handler) APINotifications() gin.HandlerFunc {
 			return
 		}
 		type notifyItem struct {
-			ID           uint      `json:"id"`
-			Type         string    `json:"type"`
-			ActorID      uint      `json:"actor_id"`
-			ActorNickname string   `json:"actor_nickname"`
-			ActorAvatar  string    `json:"actor_avatar"`
-			ArticleID    uint      `json:"article_id"`
-			ArticleTitle string    `json:"article_title"`
-			ArticleSlug  string    `json:"article_slug"`
-			IsRead       bool      `json:"is_read"`
-			CreatedAt    time.Time `json:"created_at"`
+			ID            uint      `json:"id"`
+			Type          string    `json:"type"`
+			ActorID       uint      `json:"actor_id"`
+			ActorNickname string    `json:"actor_nickname"`
+			ActorAvatar   string    `json:"actor_avatar"`
+			ArticleID     uint      `json:"article_id"`
+			ArticleTitle  string    `json:"article_title"`
+			ArticleSlug   string    `json:"article_slug"`
+			IsRead        bool      `json:"is_read"`
+			CreatedAt     time.Time `json:"created_at"`
 		}
 		var notifications []model.Notification
 		h.DB.Where("user_id = ?", u.ID).Order("created_at DESC").Limit(50).Find(&notifications)
@@ -990,7 +1098,7 @@ func (h *Handler) APINotifications() gin.HandlerFunc {
 		articleMap := make(map[uint]model.Article)
 		if len(articleIDs) > 0 {
 			var articles []model.Article
-			h.DB.Where("id IN ?", articleIDs).Find(&articles)
+			h.DB.Select("id", "title", "slug").Where("id IN ?", articleIDs).Find(&articles)
 			for _, a := range articles {
 				articleMap[a.ID] = a
 			}
@@ -1054,7 +1162,7 @@ func (h *Handler) APIMarkNotificationsRead() gin.HandlerFunc {
 // APISearchArticles 搜索文章
 func (h *Handler) APISearchArticles() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		q := strings.TrimSpace(c.Query("q"))
+		q := trimSearchQuery(c.Query("q"))
 		if q == "" {
 			c.JSON(200, gin.H{"code": 0, "data": gin.H{"articles": []gin.H{}, "total": 0}})
 			return
@@ -1064,14 +1172,14 @@ func (h *Handler) APISearchArticles() gin.HandlerFunc {
 			page = 1
 		}
 		const pageSize = 10
-		like := "%" + q + "%"
+		like := "%" + escapeLike(q) + "%"
 		var total int64
-		h.DB.Model(&model.Article{}).Where("status = ? AND pin_hidden = ? AND (title LIKE ? OR summary LIKE ?)",
-			model.ArticleStatusPublished, false, like, like).Count(&total)
+		h.DB.Model(&model.Article{}).Where("status = ? AND pin_hidden = ? AND (title LIKE ? OR summary LIKE ? OR content_md LIKE ?)",
+			model.ArticleStatusPublished, false, like, like, like).Count(&total)
 		var articles []model.Article
-		h.DB.Preload("Author").Preload("Tags").
-			Where("status = ? AND pin_hidden = ? AND (title LIKE ? OR summary LIKE ?)",
-				model.ArticleStatusPublished, false, like, like).
+		h.DB.Select(articleCardCols).Preload("Author").Preload("Tags").
+			Where("status = ? AND pin_hidden = ? AND (title LIKE ? OR summary LIKE ? OR content_md LIKE ?)",
+				model.ArticleStatusPublished, false, like, like, like).
 			Order("is_top DESC, display_time DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
@@ -1118,14 +1226,21 @@ func (h *Handler) APIReadHistory() gin.HandlerFunc {
 			page = 1
 		}
 		const pageSize = 10
-		// 按文章去重，取最新阅读时间
+		// 按文章去重，取最新阅读时间；只统计仍然公开可见的文章
 		var total int64
-		h.DB.Model(&model.ReadRecord{}).Where("user_id = ?", u.ID).
-			Select("article_id").Group("article_id").Count(&total)
+		h.DB.Model(&model.ReadRecord{}).
+			Joins("JOIN articles ON articles.id = read_records.article_id").
+			Where("read_records.user_id = ? AND articles.status = ? AND articles.pin_hidden = ? AND articles.deleted_at IS NULL",
+				u.ID, model.ArticleStatusPublished, false).
+			Distinct("read_records.article_id").Count(&total)
 		var records []model.ReadRecord
-		h.DB.Where("user_id = ? AND id IN (SELECT MAX(id) FROM read_records WHERE user_id = ? GROUP BY article_id)",
-			u.ID, u.ID).
-			Order("read_at DESC").
+		h.DB.Table("read_records").
+			Select("read_records.*").
+			Joins("JOIN articles ON articles.id = read_records.article_id").
+			Where("read_records.user_id = ? AND articles.status = ? AND articles.pin_hidden = ? AND articles.deleted_at IS NULL",
+				u.ID, model.ArticleStatusPublished, false).
+			Where("read_records.id IN (SELECT MAX(id) FROM read_records WHERE user_id = ? GROUP BY article_id)", u.ID).
+			Order("read_records.read_at DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&records)
 
 		articleIDs := make([]uint, 0, len(records))
@@ -1137,23 +1252,23 @@ func (h *Handler) APIReadHistory() gin.HandlerFunc {
 		articleMap := make(map[uint]model.Article)
 		if len(articleIDs) > 0 {
 			var articles []model.Article
-			h.DB.Preload("Author").Preload("Tags").Where("id IN ?", articleIDs).Find(&articles)
+			h.DB.Select(articleCardCols).Preload("Author").Preload("Tags").Where("id IN ?", articleIDs).Find(&articles)
 			for _, a := range articles {
 				articleMap[a.ID] = a
 			}
 		}
 
 		type readItem struct {
-			ID          uint      `json:"id"`
-			Slug        string    `json:"slug"`
-			Title       string    `json:"title"`
-			Summary     string    `json:"summary"`
-			Cover       string    `json:"cover"`
-			LikeCount   int       `json:"like_count"`
-			ViewCount   int       `json:"view_count"`
-			CommentCount int      `json:"comment_count"`
-			Author      gin.H     `json:"author"`
-			ReadAt      time.Time `json:"read_at"`
+			ID           uint      `json:"id"`
+			Slug         string    `json:"slug"`
+			Title        string    `json:"title"`
+			Summary      string    `json:"summary"`
+			Cover        string    `json:"cover"`
+			LikeCount    int       `json:"like_count"`
+			ViewCount    int       `json:"view_count"`
+			CommentCount int       `json:"comment_count"`
+			Author       gin.H     `json:"author"`
+			ReadAt       time.Time `json:"read_at"`
 		}
 		result := make([]readItem, 0, len(records))
 		for _, r := range records {
@@ -1182,7 +1297,7 @@ func (h *Handler) APIRelatedArticles() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		slug := c.Param("slug")
 		var article model.Article
-		if err := h.DB.Preload("Tags").Where("slug = ?", slug).First(&article).Error; err != nil {
+		if err := h.DB.Preload("Tags").Where("slug = ? AND status = ?", slug, model.ArticleStatusPublished).First(&article).Error; err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "文章不存在"})
 			return
 		}
@@ -1197,8 +1312,8 @@ func (h *Handler) APIRelatedArticles() gin.HandlerFunc {
 		// 相关文章只在同一内容池内推荐：AI 文章只推 AI，用户文章只推用户文章
 		q := h.DB.Distinct("articles.*").Preload("Tags").Preload("Author").
 			Joins("JOIN article_tags at ON at.article_id = articles.id").
-			Where("at.tag_id IN ? AND articles.id != ? AND articles.status = ?",
-				tagIDs, article.ID, model.ArticleStatusPublished)
+			Where("at.tag_id IN ? AND articles.id != ? AND articles.status = ? AND articles.pin_hidden = ?",
+				tagIDs, article.ID, model.ArticleStatusPublished, false)
 		if article.IsAI {
 			q = service.OnlyAI(q)
 		} else {
@@ -1207,24 +1322,43 @@ func (h *Handler) APIRelatedArticles() gin.HandlerFunc {
 		var related []model.Article
 		q.Order("articles.created_at DESC").Limit(6).Find(&related)
 
-		type articleItem struct {
-			ID       uint   `json:"id"`
-			Slug     string `json:"slug"`
-			Title    string `json:"title"`
-			Cover    string `json:"cover"`
-			Summary  string `json:"summary"`
-			LikeCount int   `json:"like_count"`
-			CommentCount int `json:"comment_count"`
-			ViewCount int    `json:"view_count"`
-			CreatedAt time.Time `json:"created_at"`
-			Author  *model.User `json:"author,omitempty"`
+		type authorItem struct {
+			ID           uint   `json:"id"`
+			Nickname     string `json:"nickname"`
+			Avatar       string `json:"avatar"`
+			AvatarFrame  string `json:"avatar_frame"`
+			Level        int    `json:"level"`
+			LevelTitle   string `json:"level_title"`
+			IsAdmin      bool   `json:"is_admin"`
+			IsSuperAdmin bool   `json:"is_super_admin"`
 		}
-		var result []articleItem
+		type articleItem struct {
+			ID           uint        `json:"id"`
+			Slug         string      `json:"slug"`
+			Title        string      `json:"title"`
+			Cover        string      `json:"cover"`
+			Summary      string      `json:"summary"`
+			LikeCount    int         `json:"like_count"`
+			CommentCount int         `json:"comment_count"`
+			ViewCount    int         `json:"view_count"`
+			CreatedAt    time.Time   `json:"created_at"`
+			Author       *authorItem `json:"author,omitempty"`
+		}
+		result := make([]articleItem, 0, len(related))
 		for _, a := range related {
+			var author *authorItem
+			if a.Author != nil {
+				author = &authorItem{
+					ID: a.Author.ID, Nickname: a.Author.Nickname, Avatar: a.Author.Avatar,
+					AvatarFrame: a.Author.AvatarFrame, Level: a.Author.Level,
+					LevelTitle: model.GetLevelTitleFromMap(a.Author.Level),
+					IsAdmin:    a.Author.IsAdmin(), IsSuperAdmin: a.Author.IsSuperAdmin(),
+				}
+			}
 			result = append(result, articleItem{
 				ID: a.ID, Slug: a.Slug, Title: a.Title, Cover: a.Cover,
 				Summary: a.Summary, LikeCount: a.LikeCount, CommentCount: a.CommentCount,
-				ViewCount: a.ViewCount, CreatedAt: a.CreatedAt, Author: a.Author,
+				ViewCount: a.ViewCount, CreatedAt: a.CreatedAt, Author: author,
 			})
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"articles": result}})

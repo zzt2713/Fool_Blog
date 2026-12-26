@@ -57,14 +57,17 @@
 </script>
 {{ end }}
 <link rel="icon" type="image/png" href="/static/favicon.png">
+{{/* 封面是 Hero 的 CSS 背景图，浏览器要等 CSS 解析完才发现它；提前 preload 让首屏大图尽早开始下载。
+     只 preload 站内路径，外链封面跨域需要 crossorigin，这里不碰。 */}}
+{{ if .Article }}{{ $preloadCover := .Article.Cover }}{{ if and (not $preloadCover) .Site.DefaultCover }}{{ $preloadCover = .Site.DefaultCover }}{{ end }}{{ if hasPrefix $preloadCover "/" }}<link rel="preload" as="image" href="{{ $preloadCover }}" fetchpriority="high">{{ end }}{{ end }}
 <link rel="stylesheet" href="/static/fa/css/font-awesome.min.css?v=4.7.0">
-<link rel="stylesheet" href="/static/app.css?v=95">
+<link rel="stylesheet" href="/static/app.css?v=97">
 <link rel="stylesheet" href="/static/ui-reset.css?v=31">
 <link rel="stylesheet" href="/static/navtop.css?v=32">
 <link rel="stylesheet" href="/static/chroma.css?v=1">
 {{/* 文章详情（新版）的样式表。必须写在 head 里：排在 body 里的样式块之后解析时，
      浏览器会先按默认样式把导航和 128×128 的 logo 原图画出来，再跳成正常布局。 */}}
-{{ if .ArticleNewCSS }}<link rel="stylesheet" href="/static/article.css?v=57">{{ end }}
+{{ if .ArticleNewCSS }}<link rel="stylesheet" href="/static/article.css?v=65">{{ end }}
 <script>
 function showToast(msg, type) {
   var svgCheck = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l5 5 9-10"/></svg>';
@@ -486,8 +489,58 @@ function applyWallpaper(url){
 </footer>
 */}}
 <script src="/static/app.js?v=52" defer></script>
+{{ template "release-modal" . }}
 </body>
 </html>
+{{ end }}
+
+{{/* 更新公告弹窗（A1 形态 + B4 暗色霓虹 + C1 信息排布）。
+     只在有 ReleaseNote 且用户没看过该 ID 时显示；关掉后 localStorage 记 ID，下次发布新公告再弹。 */}}
+{{ define "release-modal" }}
+{{ with .LatestRelease }}
+<div class="rel-mask" id="relMask" hidden>
+  <div class="rel-modal" role="dialog" aria-modal="true" aria-label="{{ .Title }}">
+    <div class="rel-hd">
+      <h2>{{ .Title }}</h2>
+      <button class="rel-x" id="relClose" type="button" aria-label="关闭">✕</button>
+    </div>
+    <div class="rel-bd">
+      <div class="rel-meta">
+        <span class="rel-tag">{{ call $.T "release.tag" }}</span>
+        {{ if .Author }}<span class="rel-who">{{ .Author }}</span><span class="rel-dot">·</span>{{ end }}
+        <span>{{ formatTime .CreatedAt }}</span>
+      </div>
+      <div class="markdown-body rel-content">{{ safehtml .ContentHTML }}</div>
+    </div>
+    <div class="rel-ft">
+      <span class="rel-hint">{{ call $.T "release.hint" }}</span>
+      <button class="rel-ok" id="relOk" type="button"><i class="fa fa-check" style="margin-right:6px;font-size:12px"></i>{{ call $.T "release.ok" }}</button>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var mask = document.getElementById('relMask');
+  if (!mask) return;
+  var KEY = 'release_seen';
+  var id = '{{ .ID }}';
+  if (localStorage.getItem(KEY) === id) return;
+  mask.hidden = false;
+  requestAnimationFrame(function(){ mask.classList.add('show'); });
+  document.body.style.overflow = 'hidden';
+  function close(){
+    mask.classList.remove('show');
+    setTimeout(function(){ mask.hidden = true; }, 220);
+    document.body.style.overflow = '';
+    localStorage.setItem(KEY, id);
+  }
+  document.getElementById('relClose').addEventListener('click', close);
+  document.getElementById('relOk').addEventListener('click', close);
+  mask.addEventListener('click', function(e){ if (e.target === mask) close(); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') close(); });
+})();
+</script>
+{{ end }}
 {{ end }}
 
 {{ define "pagination" }}

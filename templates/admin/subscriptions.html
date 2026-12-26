@@ -2,35 +2,37 @@
 {{ template "admin_head" . }}
 {{ template "admin_shell_open" . }}
 
-<div class="toolbar">
-  <span style="color:var(--text-secondary);font-size:14px">共 <strong>{{ .Total }}</strong> 位订阅用户</span>
+<div class="page-hd">
+  <div>
+    <h2>邮件订阅</h2>
+    <p class="page-sub">共 <b>{{ .Total }}</b> 位订阅用户</p>
+  </div>
 </div>
 
+<div class="table-scroll">
 <table class="data-table">
   <thead>
-    <tr>
-      <th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>订阅时间</th><th>操作</th>
-    </tr>
+    <tr><th>用户</th><th>邮箱</th><th>订阅时间</th><th style="width:120px">操作</th></tr>
   </thead>
   <tbody>
   {{ range .Subscriptions }}
     <tr>
-      <td class="muted">#{{ .User.ID }}</td>
-      <td>{{ .User.Username }}</td>
-      <td>{{ .User.Nickname }}</td>
-      <td>{{ if .User.Email }}{{ .User.Email }}{{ else }}<span class="muted">未设置</span>{{ end }}</td>
-      <td class="muted">{{ formatTime .CreatedAt }}</td>
       <td>
-        <div class="actions">
-          <button type="button" class="link-btn danger" onclick="deleteItem('/admin/subscriptions/{{ .ID }}/delete', this, '确认取消该用户的订阅？')"><i class="fa fa-ban"></i> 取消订阅</button>
+        <div style="display:flex;align-items:center;gap:9px">
+          <span class="u-ava">{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}{{ firstChar .User.Nickname }}{{ end }}</span>
+          <div><strong>{{ .User.Nickname }}</strong><div class="muted" style="font-size:11.5px">@{{ .User.Username }} · #{{ .User.ID }}</div></div>
         </div>
       </td>
+      <td>{{ if .User.Email }}{{ .User.Email }}{{ else }}<span class="muted">未设置</span>{{ end }}</td>
+      <td class="muted dt-col" style="font-size:12.5px">{{ formatTime .CreatedAt }}</td>
+      <td><button type="button" class="link-btn danger" onclick="deleteItem('/admin/subscriptions/{{ .ID }}/delete', this, '确认取消该用户的订阅？')">取消订阅</button></td>
     </tr>
   {{ else }}
-    <tr><td colspan="6" class="empty-state">暂无订阅用户</td></tr>
+    <tr><td colspan="4" class="empty-state">暂无订阅用户</td></tr>
   {{ end }}
   </tbody>
 </table>
+</div>
 
 {{ template "pagination" . }}
 

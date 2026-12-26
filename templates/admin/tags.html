@@ -2,37 +2,46 @@
 {{ template "admin_head" . }}
 {{ template "admin_shell_open" . }}
 
-<section class="panel">
-  <h4>新增标签</h4>
-  <form method="post" action="/admin/tags" class="inline-form" style="gap:10px" novalidate onsubmit="if(!this.name.value.trim()){showToast('请输入标签名','warning');this.name.focus();return false;}">
-    <input name="name" placeholder="标签名" required>
-    <input name="slug" placeholder="slug（可选）">
-    <button class="btn primary">添加</button>
-  </form>
-</section>
+<div class="page-hd">
+  <div>
+    <h2>标签管理</h2>
+    <p class="page-sub">共 <b>{{ len .Tags }}</b> 个标签 · 标签计数与展示包含 AI 文章</p>
+  </div>
+</div>
 
+<div class="panel">
+  <h3>新增标签</h3>
+  <div class="panel-body">
+    <form method="post" action="/admin/tags" class="inline-form" style="gap:10px" novalidate onsubmit="if(!this.name.value.trim()){showToast('请输入标签名','warning');this.name.focus();return false;}">
+      <input name="name" placeholder="标签名称" required>
+      <input name="slug" placeholder="slug（可选）">
+      <button type="submit" class="btn primary"><i class="fa fa-plus"></i> 添加标签</button>
+    </form>
+  </div>
+</div>
+
+<div class="table-scroll">
 <table class="data-table">
-  <thead><tr><th>ID</th><th>名称</th><th>Slug</th><th>创建时间</th><th>操作</th></tr></thead>
+  <thead><tr><th>标签名称</th><th>Slug</th><th>创建时间</th><th style="width:120px">操作</th></tr></thead>
   <tbody>
   {{ range .Tags }}
     <tr>
-      <td class="muted">#{{ .ID }}</td>
       <td>
         <form method="post" action="/admin/tags/{{ .ID }}" class="inline-form">
-          <input name="name" value="{{ .Name }}" required>
-          <input name="slug" value="{{ .Slug }}" placeholder="slug">
-          <button class="link-btn">保存</button>
+          <span class="badge accent" style="height:24px;font-size:12px">#</span>
+          <input name="name" value="{{ .Name }}" required style="width:140px">
+          <input name="slug" value="{{ .Slug }}" placeholder="slug" style="width:150px">
+          <button type="submit" class="link-btn">保存</button>
         </form>
       </td>
-      <td class="muted">{{ .Slug }}</td>
-      <td class="muted">{{ formatTime .CreatedAt }}</td>
-      <td>
-        <button class="link-btn danger" onclick="deleteItem('/admin/tags/{{ .ID }}/delete', this, '确认删除标签？')">删除</button>
-      </td>
+      <td class="muted" style="font-family:var(--mono);font-size:12px">{{ .Slug }}</td>
+      <td class="muted dt-col" style="font-size:12.5px">{{ formatTime .CreatedAt }}</td>
+      <td><button type="button" class="link-btn danger" onclick="deleteItem('/admin/tags/{{ .ID }}/delete', this, '确认删除标签？')">删除</button></td>
     </tr>
-  {{ else }}<tr><td colspan="5" class="empty-state">暂无标签</td></tr>{{ end }}
+  {{ else }}<tr><td colspan="4" class="empty-state">暂无标签</td></tr>{{ end }}
   </tbody>
 </table>
+</div>
 
 {{ template "admin_shell_close" . }}
 {{ end }}

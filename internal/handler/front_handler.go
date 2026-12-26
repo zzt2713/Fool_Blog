@@ -1,8 +1,12 @@
 package handler
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"html/template"
+	"image"
 	"io"
 	"log"
 	"math"
@@ -41,6 +45,24 @@ func clampPage(page int, total int64, pageSize int) int {
 		page = 1
 	}
 	return page
+}
+
+// maxSearchLen 搜索词长度上限：LIKE '%关键词%' 本来就用不上索引，
+// 再放任超长关键词只会让全表扫描更慢，这里截断到 50 个字符。
+const maxSearchLen = 50
+
+// trimSearchQuery 去掉首尾空白并截断过长的搜索词
+func trimSearchQuery(q string) string {
+	q = strings.TrimSpace(q)
+	if r := []rune(q); len(r) > maxSearchLen {
+		q = string(r[:maxSearchLen])
+	}
+	return q
+}
+
+// escapeLike 转义 LIKE 的通配符，避免用户输入的 % / _ 变成任意匹配
+func escapeLike(s string) string {
+	return strings.NewReplacer("%", `\%`, "_", `\_`).Replace(s)
 }
 
 // Index 首页：作者卡 + 订阅终端 + 精选七卡 + 状态条
@@ -93,7 +115,7 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 						data[k] = v
 					}
 					h.applyLiveIndexData(c, data)
-					c.HTML(http.StatusOK, tpl, data)
+					renderPage(c, tpl, http.StatusOK, data)
 					return
 				}
 			}
@@ -103,7 +125,7 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 		qTop := h.DB.Preload("Author").Preload("Tags").
 			Where("status = ? AND is_top = ? AND pin_hidden = ? AND (pin_expire_at IS NULL OR pin_expire_at > ?)",
 				model.ArticleStatusPublished, model.ArticleTop, false, time.Now())
-		service.ExcludeAI(qTop).
+		service.ExcludeAI(qTop).Select(articleCardCols).
 			Order("display_time DESC").Limit(5).Find(&topArticles)
 
 		var articles []model.Article
@@ -119,7 +141,7 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 		page = clampPage(page, total, pageSize)
 		qList := service.ExcludeAI(h.DB.Preload("Author").Preload("Tags").
 			Where("status = ? AND is_top = ? AND pin_hidden = ?", model.ArticleStatusPublished, model.ArticleNotTop, false))
-		qList.Order("pin_bottom ASC, display_time DESC").
+		qList.Select(articleCardCols).Order("pin_bottom ASC, display_time DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
 		// 精选 7 张：置顶优先，不足则补最新
@@ -137,8 +159,8 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 				q = q.Where("id NOT IN ?", ids)
 			}
 			var fill []model.Article
-			service.ExcludeAI(q).
-				Order("display_time DESC").Limit(featLimit - len(featured)).Find(&fill)
+			service.ExcludeAI(q).Select(articleCardCols).
+				Order("pin_bottom ASC, display_time DESC").Limit(featLimit - len(featured)).Find(&fill)
 			featured = append(featured, fill...)
 		}
 
@@ -153,7 +175,7 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 			Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false))
 		qAI = qAI.Where("(is_top = ? OR pin_expire_at IS NULL OR pin_expire_at > ?)",
 			model.ArticleNotTop, time.Now())
-		qAI.Order("is_top DESC, published_at DESC, created_at DESC").Limit(aiZoneLimit).Find(&aiArticles)
+		qAI.Select(articleCardCols).Order("is_top DESC, pin_bottom ASC, published_at DESC, created_at DESC").Limit(aiZoneLimit).Find(&aiArticles)
 
 		var tags []model.Tag
 		h.DB.Order("name").Find(&tags)
@@ -205,7 +227,9 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 				"VisitNonce", "TodayVisitors", "TotalVisitors", "SiteSeconds",
 				// 语言必须按请求重新注入：T/TF 是绑定到具体语言的闭包，
 				// 缓存会把第一个访客的语言固化 30 秒，导致别人切了语言也看不到变化。
-				"Lang", "LangName", "Langs", "T", "TF":
+				"Lang", "LangName", "Langs", "T", "TF",
+				// 更新公告：后台刚发布时应立即生效，不能被首页缓存固化 30 秒
+				"LatestRelease":
 				continue
 			}
 			cacheable[k] = v
@@ -222,7 +246,7 @@ func (h *Handler) indexPage(tpl string) gin.HandlerFunc {
 		h.indexCache.Set(m, 30*time.Second)
 
 		h.applyLiveIndexData(c, data)
-		c.HTML(http.StatusOK, tpl, data)
+		renderPage(c, tpl, http.StatusOK, data)
 	}
 }
 
@@ -238,6 +262,13 @@ func (h *Handler) applyLiveIndexData(c *gin.Context, data gin.H) {
 	data["T"] = tr
 	data["TF"] = i18n.TranslatorF(tr)
 	data["Langs"] = langOptions()
+	// 更新公告：缓存命中时也要重新查，保证后台一发布就立刻弹窗
+	var latestRelease model.ReleaseNote
+	if err := h.DB.Order("created_at DESC, id DESC").First(&latestRelease).Error; err == nil {
+		data["LatestRelease"] = &latestRelease
+	} else {
+		delete(data, "LatestRelease")
+	}
 	// 前端 JS 用的翻译表：只导出 js.* 前缀的词条。
 	// 必须是 template.JS，否则 html/template 会把 JSON 当字符串加引号转义。
 	data["I18NJS"] = template.JS(i18n.JSJSON(langCode))
@@ -324,11 +355,9 @@ func (h *Handler) shouldCountView(c *gin.Context, article model.Article) bool {
 		}
 		visitor = "user:" + strconv.FormatUint(uint64(u.ID), 10)
 	} else {
-		// nginx 已按 Cloudflare 真实 IP 还原，这里拿到的就是访客 IP
-		ip := strings.TrimSpace(c.GetHeader("CF-Connecting-IP"))
-		if ip == "" {
-			ip = c.ClientIP()
-		}
+		// 不再直接读 CF-Connecting-IP：该头客户端可以伪造，nginx 也没有覆盖它。
+		// c.ClientIP() 取自 nginx 按 realip 还原后传回的 X-Forwarded-For。
+		ip := c.ClientIP()
 		if ip == "" {
 			return false
 		}
@@ -369,14 +398,113 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 		toc := service.ExtractTOC(article.ContentHTML)
 
 		sortOrder := c.DefaultQuery("sort", "new") // new 或 hot
+		if sortOrder != "hot" {
+			sortOrder = "new"
+		}
+
+		// 评论分页：按「根评论」分页，子回复随所在根评论一起加载。
+		// 原来一次把整篇文章的评论连 User/Parent 预加载全查出来，评论多了文章页只会越来越慢。
+		const commentPageSize = 20
+		commentPage, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		if commentPage < 1 {
+			commentPage = 1
+		}
+		// 先轻量取一遍树结构（只有 id/parent_id/点赞数/时间），用来算根评论、分页和当前页的子树
+		type commentNode struct {
+			ID        uint
+			ParentID  uint
+			LikeCount int
+			CreatedAt time.Time
+		}
+		var allNodes []commentNode
+		h.DB.Model(&model.Comment{}).
+			Select("id", "parent_id", "like_count", "created_at").
+			Where("article_id = ? AND status = ?", article.ID, model.CommentStatusNormal).
+			Order("created_at ASC, id ASC").
+			Find(&allNodes)
+
+		nodeExists := make(map[uint]bool, len(allNodes))
+		for _, n := range allNodes {
+			nodeExists[n.ID] = true
+		}
+		childrenIDs := make(map[uint][]uint)
+		rootNodes := make([]commentNode, 0, len(allNodes))
+		for _, n := range allNodes {
+			if n.ParentID > 0 {
+				// 兜底：父评论可能已被删除、被隐藏或未过审，不在结果集里。
+				// 这种孤儿评论按根评论展示，否则它永远挂不上树（线上曾出现 #73）。
+				if nodeExists[n.ParentID] {
+					childrenIDs[n.ParentID] = append(childrenIDs[n.ParentID], n.ID)
+					continue
+				}
+			}
+			rootNodes = append(rootNodes, n)
+		}
+		if sortOrder == "hot" {
+			sort.SliceStable(rootNodes, func(i, j int) bool {
+				if rootNodes[i].LikeCount != rootNodes[j].LikeCount {
+					return rootNodes[i].LikeCount > rootNodes[j].LikeCount
+				}
+				return rootNodes[i].CreatedAt.After(rootNodes[j].CreatedAt)
+			})
+		}
+		rootTotal := int64(len(rootNodes))
+		commentPage = clampPage(commentPage, rootTotal, commentPageSize)
+		pageStart := (commentPage - 1) * commentPageSize
+		pageEnd := pageStart + commentPageSize
+		if pageStart > len(rootNodes) {
+			pageStart = len(rootNodes)
+		}
+		if pageEnd > len(rootNodes) {
+			pageEnd = len(rootNodes)
+		}
+		pageRoots := rootNodes[pageStart:pageEnd]
+
+		// 楼层号偏移 = 当前页之前所有根评论及其回复的总数，
+		// 楼层按展平后的顺序连续编号，不能直接用根评论下标（回复也会占楼层）
+		floorOffset := 0
+		stack := make([]uint, 0, pageStart)
+		for _, r := range rootNodes[:pageStart] {
+			stack = append(stack, r.ID)
+		}
+		for len(stack) > 0 {
+			id := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			floorOffset++
+			stack = append(stack, childrenIDs[id]...)
+		}
+
+		// 收集当前页根评论及其全部后代（更深的回复压平到第二层，但仍在同一棵子树里）
+		pageIDs := make([]uint, 0, len(pageRoots))
+		queue := make([]uint, 0, len(pageRoots))
+		for _, r := range pageRoots {
+			pageIDs = append(pageIDs, r.ID)
+			queue = append(queue, r.ID)
+		}
+		for len(queue) > 0 {
+			id := queue[0]
+			queue = queue[1:]
+			for _, cid := range childrenIDs[id] {
+				pageIDs = append(pageIDs, cid)
+				queue = append(queue, cid)
+			}
+		}
 
 		var comments []model.Comment
+		if len(pageIDs) > 0 {
+			h.DB.Preload("User").Preload("Parent.User").
+				Where("id IN ?", pageIDs).
+				Order("created_at ASC, id ASC").
+				Find(&comments)
+		}
+		// 热门排序：和原来一样，根评论与子回复都按点赞数、时间排
 		if sortOrder == "hot" {
-			h.DB.Preload("User").Preload("Parent.User").Where("article_id = ? AND status = ?", article.ID, model.CommentStatusNormal).
-				Order("like_count DESC, created_at DESC").Find(&comments)
-		} else {
-			h.DB.Preload("User").Preload("Parent.User").Where("article_id = ? AND status = ?", article.ID, model.CommentStatusNormal).
-				Order("created_at ASC").Find(&comments)
+			sort.SliceStable(comments, func(i, j int) bool {
+				if comments[i].LikeCount != comments[j].LikeCount {
+					return comments[i].LikeCount > comments[j].LikeCount
+				}
+				return comments[i].CreatedAt.After(comments[j].CreatedAt)
+			})
 		}
 		// 加载当前用户对本页评论的点赞状态（只查当前页的 comment_id）
 		commentLikedMap := make(map[uint]bool)
@@ -397,25 +525,29 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 			Comment model.Comment
 			Depth   int
 		}
-		nodeMap := make(map[uint]*model.Comment)
+		nodeMap := make(map[uint]*model.Comment, len(comments))
 		for i := range comments {
 			nodeMap[comments[i].ID] = &comments[i]
 		}
 		childrenMap := make(map[uint][]model.Comment)
-		var rootComments []model.Comment
 		for _, cm := range comments {
 			if cm.ParentID > 0 {
-				// 兜底：父评论可能已被删除、被隐藏或未过审，不在本次结果集里。
-				// 此时若仍挂到 childrenMap，flatten 从根展开时永远走不到它，
-				// 评论就变成「计数里有、列表里没有」的孤儿（线上曾出现 #73）。
 				if _, ok := nodeMap[cm.ParentID]; !ok {
-					cm.ParentID = 0
-					rootComments = append(rootComments, cm)
+					// 父评论不在当前页子树里（只有孤儿根评论会这样），它本身就在 pageRoots 里
 					continue
 				}
 				childrenMap[cm.ParentID] = append(childrenMap[cm.ParentID], cm)
-			} else {
-				rootComments = append(rootComments, cm)
+			}
+		}
+		rootComments := make([]model.Comment, 0, len(pageRoots))
+		for _, r := range pageRoots {
+			if cm, ok := nodeMap[r.ID]; ok {
+				c := *cm
+				// 孤儿根评论：父评论已不在正常评论里，清掉 ParentID，不显示「回复 @某某」
+				if c.ParentID > 0 && !nodeExists[c.ParentID] {
+					c.ParentID = 0
+				}
+				rootComments = append(rootComments, c)
 			}
 		}
 		// 只展示两层：根评论 + 一层回复。
@@ -459,73 +591,73 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 			}
 		}
 
-			// 相关文章 / 上一篇下一篇只在同一内容池内推荐：
-			// 读用户文章时不推 AI 文章，读 AI 文章时不推用户文章。
-			samePool := func(q *gorm.DB) *gorm.DB {
-				if article.IsAI {
-					return service.OnlyAI(q)
-				}
-				return service.ExcludeAI(q)
-			}
-
-			var relatedArticles []model.Article
-			if len(article.Tags) > 0 {
-				// 相关文章按文章 ID 缓存 10 分钟：同一篇文章的推荐结果很少变，
-				// 但每次访问都要跑 JOIN + DISTINCT + 排序，是全站最贵的查询之一。
-				// 新文章发布后最多 10 分钟才可能出现在别人的相关推荐里，可接受。
-				if v, ok := h.relatedCache.Get(); ok {
-					if m, ok := v.(map[uint][]model.Article); ok {
-						relatedArticles = m[article.ID]
-					}
-				}
-				if relatedArticles == nil {
-					var tagIDs []uint
-					for _, t := range article.Tags {
-						tagIDs = append(tagIDs, t.ID)
-					}
-					// 分两步查：先只取 ID，再按 ID 查详情。
-					// 原来一条 SELECT DISTINCT articles.* + JOIN + ORDER BY：
-					// DISTINCT 让 MySQL 建临时表再文件排序，压测时单条要 9~10 秒。
-					var relatedIDs []uint
-					samePool(h.DB.Model(&model.Article{}).
-						Joins("JOIN article_tags at ON at.article_id = articles.id").
-						Where("at.tag_id IN ? AND articles.id != ? AND articles.status = ?",
-							tagIDs, article.ID, model.ArticleStatusPublished)).
-						Group("articles.id").
-						Order("MAX(articles.created_at) DESC").
-						Limit(6).Pluck("articles.id", &relatedIDs)
-					if len(relatedIDs) > 0 {
-						h.DB.Preload("Tags").Where("id IN ?", relatedIDs).
-							Order("created_at DESC").Find(&relatedArticles)
-					}
-					// 写回缓存
-					m := make(map[uint][]model.Article)
-					if v, ok := h.relatedCache.Get(); ok {
-						if old, ok := v.(map[uint][]model.Article); ok {
-							m = old
-						}
-					}
-					m[article.ID] = relatedArticles
-					h.relatedCache.Set(m, 10*time.Minute)
-				}
-			}
-
-			// 上一篇/下一篇：与前台列表同口径（display_time 倒序），取相邻两篇
-			// 上一篇/下一篇：合并成一次查询。
-			// 原来是两条独立 SELECT（各 LIMIT 1），改成 UNION ALL 一次拿回两条，
-			// 少一次数据库往返。AI/非 AI 的池子过滤仍然生效。
-			var prevArticle, nextArticle *model.Article
-			type pnRow struct {
-				model.Article
-				Dir int
-			}
-			var pnRows []pnRow
-			poolCond := "is_ai = ?"
-			isAI := 0
+		// 相关文章 / 上一篇下一篇只在同一内容池内推荐：
+		// 读用户文章时不推 AI 文章，读 AI 文章时不推用户文章。
+		samePool := func(q *gorm.DB) *gorm.DB {
 			if article.IsAI {
-				isAI = 1
+				return service.OnlyAI(q)
 			}
-			h.DB.Raw(`
+			return service.ExcludeAI(q)
+		}
+
+		var relatedArticles []model.Article
+		if len(article.Tags) > 0 {
+			// 相关文章按文章 ID 缓存 10 分钟：同一篇文章的推荐结果很少变，
+			// 但每次访问都要跑 JOIN + DISTINCT + 排序，是全站最贵的查询之一。
+			// 新文章发布后最多 10 分钟才可能出现在别人的相关推荐里，可接受。
+			if v, ok := h.relatedCache.Get(); ok {
+				if m, ok := v.(map[uint][]model.Article); ok {
+					relatedArticles = m[article.ID]
+				}
+			}
+			if relatedArticles == nil {
+				var tagIDs []uint
+				for _, t := range article.Tags {
+					tagIDs = append(tagIDs, t.ID)
+				}
+				// 分两步查：先只取 ID，再按 ID 查详情。
+				// 原来一条 SELECT DISTINCT articles.* + JOIN + ORDER BY：
+				// DISTINCT 让 MySQL 建临时表再文件排序，压测时单条要 9~10 秒。
+				var relatedIDs []uint
+				samePool(h.DB.Model(&model.Article{}).
+					Joins("JOIN article_tags at ON at.article_id = articles.id").
+					Where("at.tag_id IN ? AND articles.id != ? AND articles.status = ?",
+						tagIDs, article.ID, model.ArticleStatusPublished)).
+					Group("articles.id").
+					Order("MAX(articles.created_at) DESC").
+					Limit(6).Pluck("articles.id", &relatedIDs)
+				if len(relatedIDs) > 0 {
+					h.DB.Preload("Tags").Where("id IN ?", relatedIDs).
+						Order("created_at DESC").Find(&relatedArticles)
+				}
+				// 写回缓存
+				m := make(map[uint][]model.Article)
+				if v, ok := h.relatedCache.Get(); ok {
+					if old, ok := v.(map[uint][]model.Article); ok {
+						m = old
+					}
+				}
+				m[article.ID] = relatedArticles
+				h.relatedCache.Set(m, 10*time.Minute)
+			}
+		}
+
+		// 上一篇/下一篇：与前台列表同口径（display_time 倒序），取相邻两篇
+		// 上一篇/下一篇：合并成一次查询。
+		// 原来是两条独立 SELECT（各 LIMIT 1），改成 UNION ALL 一次拿回两条，
+		// 少一次数据库往返。AI/非 AI 的池子过滤仍然生效。
+		var prevArticle, nextArticle *model.Article
+		type pnRow struct {
+			model.Article
+			Dir int
+		}
+		var pnRows []pnRow
+		poolCond := "is_ai = ?"
+		isAI := 0
+		if article.IsAI {
+			isAI = 1
+		}
+		h.DB.Raw(`
 				(SELECT articles.*, 0 AS dir FROM articles
 				 WHERE status = ? AND `+poolCond+` AND (display_time, id) < (?, ?)
 				 ORDER BY display_time DESC, id DESC LIMIT 1)
@@ -533,45 +665,52 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 				(SELECT articles.*, 1 AS dir FROM articles
 				 WHERE status = ? AND `+poolCond+` AND (display_time, id) > (?, ?)
 				 ORDER BY display_time ASC, id ASC LIMIT 1)`,
-				model.ArticleStatusPublished, isAI, article.DisplayTime, article.ID,
-				model.ArticleStatusPublished, isAI, article.DisplayTime, article.ID,
-			).Scan(&pnRows)
-			for i := range pnRows {
-				if pnRows[i].Dir == 0 {
-					prevArticle = &pnRows[i].Article
-				} else {
-					nextArticle = &pnRows[i].Article
-				}
+			model.ArticleStatusPublished, isAI, article.DisplayTime, article.ID,
+			model.ArticleStatusPublished, isAI, article.DisplayTime, article.ID,
+		).Scan(&pnRows)
+		for i := range pnRows {
+			if pnRows[i].Dir == 0 {
+				prevArticle = &pnRows[i].Article
+			} else {
+				nextArticle = &pnRows[i].Article
 			}
+		}
 
-			// AI 发布的文章要在正文里明确标注，读者需知道内容由 AI 生成
-			isAIArticle := article.IsAI
-			c.HTML(http.StatusOK, "article", h.viewData(c, gin.H{
-				"Title":         article.Title,
-				"Article":       article,
-				"IsAIArticle":   isAIArticle,
-				"TOC":           toc,
-				"CommentItems":  flatList,
-				"CommentCount":  len(comments),
-				"CommentLiked":  commentLikedMap,
-				"SortOrder":     sortOrder,
-				"Liked":         liked,
-				"Favorited":     favorited,
-				"Subscribed":    subscribed,
-				"AIReviewHTML":    aiReviewHTML,
-				"RelatedArticles": relatedArticles,
-				"PrevArticle":     prevArticle,
-				"NextArticle":     nextArticle,
-				// 详情页样式表要在 head 里引入，由 partials.html 判断这个标记
-				"ArticleNewCSS": true,
-			}));
+		// AI 发布的文章要在正文里明确标注，读者需知道内容由 AI 生成
+		isAIArticle := article.IsAI
+		renderFront(c, "article", h.viewData(c, gin.H{
+			"Title":        article.Title,
+			"Article":      article,
+			"IsAIArticle":  isAIArticle,
+			"TOC":          toc,
+			"CommentItems": flatList,
+			"CommentCount": len(allNodes),
+			"CommentLiked": commentLikedMap,
+			"SortOrder":    sortOrder,
+			// 评论分页（按根评论分页，CommentCount 仍是评论总数）
+			"CommentPage":        commentPage,
+			"CommentRootTotal":   rootTotal,
+			"CommentPageSize":    commentPageSize,
+			"CommentHasPrev":     commentPage > 1,
+			"CommentHasNext":     int64(commentPage*commentPageSize) < rootTotal,
+			"CommentFloorOffset": floorOffset,
+			"Liked":              liked,
+			"Favorited":          favorited,
+			"Subscribed":         subscribed,
+			"AIReviewHTML":       aiReviewHTML,
+			"RelatedArticles":    relatedArticles,
+			"PrevArticle":        prevArticle,
+			"NextArticle":        nextArticle,
+			// 详情页样式表要在 head 里引入，由 partials.html 判断这个标记
+			"ArticleNewCSS": true,
+		}))
 	}
 }
 
 // Search 文章搜索（标题/摘要/正文/标签）
 func (h *Handler) Search() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		q := strings.TrimSpace(c.Query("q"))
+		q := trimSearchQuery(c.Query("q"))
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 		if page < 1 {
 			page = 1
@@ -581,27 +720,30 @@ func (h *Handler) Search() gin.HandlerFunc {
 		var articles []model.Article
 		var total int64
 		if q != "" {
-			like := "%" + strings.NewReplacer("%", `\%`, "_", `\_`).Replace(q) + "%"
+			like := "%" + escapeLike(q) + "%"
 			subTag := h.DB.Table("article_tags at").
 				Select("at.article_id").
 				Joins("JOIN tags t ON t.id = at.tag_id").
 				Where("t.name LIKE ?", like)
 
 			countQ := h.DB.Model(&model.Article{}).
-				Where("status = ?", model.ArticleStatusPublished).
+				Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false).
 				Where("title LIKE ? OR summary LIKE ? OR content_md LIKE ? OR id IN (?)",
 					like, like, like, subTag)
 			countQ.Count(&total)
 			page = clampPage(page, total, pageSize)
 
-			h.DB.Preload("Author").Preload("Tags").
-				Where("status = ?", model.ArticleStatusPublished).
+			// 搜索结果要显示阅读时长（按正文字数算），所以这里保留 content_md；
+			// content_html 用不到，不查。
+			h.DB.Select(articleCardCols+", articles.content_md").
+				Preload("Author").Preload("Tags").
+				Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false).
 				Where("title LIKE ? OR summary LIKE ? OR content_md LIKE ? OR id IN (?)",
 					like, like, like, subTag).
 				Order("published_at DESC, created_at DESC").
 				Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 		}
-		c.HTML(http.StatusOK, "search", h.viewData(c, gin.H{
+		renderFront(c, "search", h.viewData(c, gin.H{
 			"Title":    "搜索: " + q,
 			"Q":        q,
 			"Articles": articles,
@@ -631,7 +773,7 @@ func (h *Handler) TagList() gin.HandlerFunc {
 		h.DB.Table("article_tags").
 			Select("tag_id, COUNT(*) AS count").
 			Joins("JOIN articles ON articles.id = article_tags.article_id").
-			Where("articles.status = ? AND articles.deleted_at IS NULL", model.ArticleStatusPublished).
+			Where("articles.status = ? AND articles.pin_hidden = ? AND articles.deleted_at IS NULL", model.ArticleStatusPublished, false).
 			Group("tag_id").
 			Find(&_tcList)
 		tagCounts := make(map[uint]int64)
@@ -639,7 +781,7 @@ func (h *Handler) TagList() gin.HandlerFunc {
 			tagCounts[t.TagID] = t.Count
 		}
 
-		c.HTML(http.StatusOK, "tags", h.viewData(c, gin.H{
+		renderFront(c, "tags", h.viewData(c, gin.H{
 			"Title":     "标签",
 			"Tags":      tags,
 			"TagCounts": tagCounts,
@@ -666,18 +808,18 @@ func (h *Handler) TagDetail() gin.HandlerFunc {
 		var total int64
 		h.DB.Model(&model.Article{}).
 			Joins("JOIN article_tags at ON at.article_id = articles.id").
-			Where("at.tag_id = ? AND articles.status = ?", tag.ID, model.ArticleStatusPublished).
+			Where("at.tag_id = ? AND articles.status = ? AND articles.pin_hidden = ?", tag.ID, model.ArticleStatusPublished, false).
 			Count(&total)
 		page = clampPage(page, total, pageSize)
 
 		var articles []model.Article
-		h.DB.Preload("Author").Preload("Tags").
+		h.DB.Select(articleCardCols).Preload("Author").Preload("Tags").
 			Joins("JOIN article_tags at ON at.article_id = articles.id").
-			Where("at.tag_id = ? AND articles.status = ?", tag.ID, model.ArticleStatusPublished).
+			Where("at.tag_id = ? AND articles.status = ? AND articles.pin_hidden = ?", tag.ID, model.ArticleStatusPublished, false).
 			Order("articles.published_at DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
-		c.HTML(http.StatusOK, "tag", h.viewData(c, gin.H{
+		renderFront(c, "tag", h.viewData(c, gin.H{
 			"Title":    "标签: " + tag.Name,
 			"Tag":      tag,
 			"Articles": articles,
@@ -700,7 +842,7 @@ func (h *Handler) ArchiveArticles() gin.HandlerFunc {
 			page = 1
 		}
 
-		query := h.DB.Model(&model.Article{}).Where("status = ?", model.ArticleStatusPublished)
+		query := h.DB.Model(&model.Article{}).Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false)
 		if tagID := c.Query("tag"); tagID != "" {
 			query = query.Joins("JOIN article_tags at ON at.article_id = articles.id").
 				Where("at.tag_id = ?", tagID)
@@ -761,7 +903,7 @@ func (h *Handler) Archive() gin.HandlerFunc {
 		var filterTag bool
 
 		var articles []model.Article
-		query := h.DB.Select("id", "title", "slug", "summary", "cover", "created_at", "published_at").Where("status = ?", model.ArticleStatusPublished)
+		query := h.DB.Select("id", "title", "slug", "summary", "cover", "created_at", "published_at").Where("status = ? AND pin_hidden = ?", model.ArticleStatusPublished, false)
 
 		if tagID != "" {
 			var tag model.Tag
@@ -827,14 +969,14 @@ func (h *Handler) Archive() gin.HandlerFunc {
 		qArcTag := service.ExcludeAI(h.DB.Table("article_tags").
 			Select("tag_id, COUNT(*) AS count").
 			Joins("JOIN articles ON articles.id = article_tags.article_id").
-			Where("articles.status = ? AND articles.deleted_at IS NULL", model.ArticleStatusPublished))
+			Where("articles.status = ? AND articles.pin_hidden = ? AND articles.deleted_at IS NULL", model.ArticleStatusPublished, false))
 		qArcTag.Group("tag_id").Find(&_tcList)
 		tagCounts := make(map[uint]int64)
 		for _, t := range _tcList {
 			tagCounts[t.TagID] = t.Count
 		}
 
-		c.HTML(http.StatusOK, "archive", h.viewData(c, gin.H{
+		renderFront(c, "archive", h.viewData(c, gin.H{
 			"Title":     "归档",
 			"Years":     years,
 			"Tags":      tags,
@@ -856,8 +998,10 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 				return
 			}
 			content := strings.TrimSpace(c.PostForm("content"))
+			gbPath := "/guestbook"
+			if isUINewRequest(c) { gbPath = "/guestbook_new" }
 			if content == "" {
-				c.Redirect(http.StatusFound, "/guestbook"+"?error=1")
+				c.Redirect(http.StatusFound, gbPath+"?error=1")
 				return
 			}
 			// AI 内容审核
@@ -865,7 +1009,7 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 			if aiErr != nil {
 				log.Printf("[AI] 留言审核失败: %v", aiErr)
 			} else if !safe {
-				c.Redirect(http.StatusFound, "/guestbook"+"?error=2&reason="+reason)
+				c.Redirect(http.StatusFound, gbPath+"?error=2&reason="+reason)
 				return
 			}
 			msg := &model.Message{
@@ -877,9 +1021,13 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
 			}
-			h.DB.Create(msg)
+			if err := h.DB.Create(msg).Error; err != nil {
+				log.Printf("[Guestbook] 保存留言失败 user=%d: %v", u.ID, err)
+				c.Redirect(http.StatusFound, gbPath+"?error=3")
+				return
+			}
 			go service.GrantExp(h.DB, u.ID, service.ExpGuestbook, "guestbook")
-			c.Redirect(http.StatusFound, "/guestbook"+"?posted=1")
+			c.Redirect(http.StatusFound, gbPath+"?posted=1")
 			return
 		}
 
@@ -899,7 +1047,7 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 			Order("created_at DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&messages)
 
-		c.HTML(http.StatusOK, "guestbook", h.viewData(c, gin.H{
+		renderFront(c, "guestbook", h.viewData(c, gin.H{
 			"Title":    "留言板",
 			"Messages": messages,
 			"Page":     page,
@@ -920,24 +1068,24 @@ func (h *Handler) About() gin.HandlerFunc {
 			h.DB.Preload("Author").Preload("Tags").Where("id = ? AND status = ?", *site.AboutArticleID, model.ArticleStatusPublished).First(&aboutArticle)
 		}
 		var authorUser *model.User
-			if site.AuthorID != nil {
-				h.DB.Where("id = ?", *site.AuthorID).First(&authorUser)
-			}
-			var favorited bool
-			if u := middleware.CurrentUser(c); u != nil && aboutArticle != nil && aboutArticle.ID > 0 {
-				var favCount int64
-				h.DB.Model(&model.Favorite{}).Where("article_id = ? AND user_id = ?", aboutArticle.ID, u.ID).Count(&favCount)
-				favorited = favCount > 0
-			}
-			c.HTML(http.StatusOK, "about", h.viewData(c, gin.H{
-				"Title":       "关于",
-				"AboutArticle": aboutArticle,
-				"AuthorUser":   authorUser,
-				"Favorited":    favorited,
-				// 关于页正文复用文章详情的正文样式（.art-body），
-				// 否则会落到 app.css 里那套橙色的 .markdown-body 规则
-				"ArticleNewCSS": true,
-			}))
+		if site.AuthorID != nil {
+			h.DB.Where("id = ?", *site.AuthorID).First(&authorUser)
+		}
+		var favorited bool
+		if u := middleware.CurrentUser(c); u != nil && aboutArticle != nil && aboutArticle.ID > 0 {
+			var favCount int64
+			h.DB.Model(&model.Favorite{}).Where("article_id = ? AND user_id = ?", aboutArticle.ID, u.ID).Count(&favCount)
+			favorited = favCount > 0
+		}
+		renderFront(c, "about", h.viewData(c, gin.H{
+			"Title":        "关于",
+			"AboutArticle": aboutArticle,
+			"AuthorUser":   authorUser,
+			"Favorited":    favorited,
+			// 关于页正文复用文章详情的正文样式（.art-body），
+			// 否则会落到 app.css 里那套橙色的 .markdown-body 规则
+			"ArticleNewCSS": true,
+		}))
 	}
 }
 
@@ -951,7 +1099,7 @@ func (h *Handler) LikeArticle() gin.HandlerFunc {
 		}
 		id := c.Param("id")
 		var a model.Article
-		if err := h.DB.First(&a, id).Error; err != nil {
+		if err := h.DB.Where("id = ? AND status = ?", id, model.ArticleStatusPublished).First(&a).Error; err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 404, "msg": "文章不存在"})
 			return
 		}
@@ -965,19 +1113,37 @@ func (h *Handler) LikeArticle() gin.HandlerFunc {
 		}
 		// OnConflict DoNothing：并发点赞时唯一索引会拦住重复插入，
 		// 用 RowsAffected 判断是否真的新增了一条，没新增就不发经验。
-		createRes := h.DB.Clauses(clause.OnConflict{DoNothing: true}).
-			Create(&model.ArticleLike{ArticleID: a.ID, UserID: u.ID})
+		// 点赞记录与计数放在同一事务里，避免出现「点了赞但计数没加」。
+		var created bool
+		err := h.DB.Transaction(func(tx *gorm.DB) error {
+			createRes := tx.Clauses(clause.OnConflict{DoNothing: true}).
+				Create(&model.ArticleLike{ArticleID: a.ID, UserID: u.ID})
+			if createRes.Error != nil {
+				return createRes.Error
+			}
+			if createRes.RowsAffected == 0 {
+				return nil
+			}
+			created = true
+			// 计数用原子 +1，不再「数一遍再写回去」：并发点赞时后者会互相覆盖。
+			return tx.Model(&model.Article{}).Where("id = ?", a.ID).
+				UpdateColumn("like_count", gorm.Expr("like_count + 1")).Error
+		})
+		if err != nil {
+			log.Printf("[LikeArticle] 点赞失败 article=%d user=%d: %v", a.ID, u.ID, err)
+			c.JSON(http.StatusOK, gin.H{"code": 500, "msg": "点赞失败，请稍后重试"})
+			return
+		}
 		var realCount int64
-		h.DB.Model(&model.ArticleLike{}).Where("article_id = ?", a.ID).Count(&realCount)
-		h.DB.Model(&a).UpdateColumn("like_count", int(realCount))
-		if createRes.Error == nil && createRes.RowsAffected > 0 &&
-			a.AuthorID > 0 && a.AuthorID != u.ID {
+		h.DB.Model(&model.Article{}).Where("id = ?", a.ID).Pluck("like_count", &realCount)
+		if created && a.AuthorID > 0 && a.AuthorID != u.ID {
 			// 每日前 N 次点赞才给作者经验，防止连点刷经验。
 			// 计数直接数「今天发出去的 article_liked 经验」，不另外插占位日志——
 			// 经验日志列表会展示每条记录，伪造 Amount=0 的行会让用户看到「+0 EXP」。
+			dayStart, dayEnd := todayRange()
 			var todayLikes int64
 			h.DB.Model(&model.ExpLog{}).
-				Where("user_id = ? AND source = ? AND DATE(created_at) = ?", a.AuthorID, "article_liked", time.Now().Format("2006-01-02")).
+				Where("user_id = ? AND source = ? AND created_at >= ? AND created_at < ?", a.AuthorID, "article_liked", dayStart, dayEnd).
 				Count(&todayLikes)
 			if todayLikes < service.DailyLikeGivenLimit {
 				go service.GrantExp(h.DB, a.AuthorID, service.ExpLikeGiven, "article_liked", a.ID)
@@ -992,11 +1158,15 @@ func (h *Handler) LikeArticle() gin.HandlerFunc {
 func (h *Handler) PostComment() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		isAJAX := strings.Contains(c.GetHeader("Accept"), "application/json") || c.GetHeader("X-Requested-With") == "XMLHttpRequest"
+		cmtBase := "/article/"
+		if isUINewRequest(c) {
+			cmtBase = "/article_new/"
+		}
 		respond := func(code int, data gin.H) {
 			if isAJAX {
 				c.JSON(code, data)
 			} else {
-				c.Redirect(http.StatusFound, "/article/"+c.Param("id"))
+				c.Redirect(http.StatusFound, cmtBase+c.Param("id"))
 			}
 		}
 		u := middleware.CurrentUser(c)
@@ -1010,7 +1180,7 @@ func (h *Handler) PostComment() gin.HandlerFunc {
 		}
 		id := c.Param("id")
 		var a model.Article
-		if err := h.DB.First(&a, id).Error; err != nil {
+		if err := h.DB.Where("id = ? AND status = ?", id, model.ArticleStatusPublished).First(&a).Error; err != nil {
 			respond(http.StatusNotFound, gin.H{"error": "文章不存在"})
 			return
 		}
@@ -1038,7 +1208,8 @@ func (h *Handler) PostComment() gin.HandlerFunc {
 		if pid := c.PostForm("parent_id"); pid != "" {
 			if id, err := strconv.Atoi(pid); err == nil && id > 0 {
 				var p model.Comment
-				if err := h.DB.Select("id", "article_id").First(&p, id).Error; err == nil && p.ArticleID == a.ID {
+				if err := h.DB.Select("id", "article_id", "status").First(&p, id).Error; err == nil &&
+					p.ArticleID == a.ID && p.Status == model.CommentStatusNormal {
 					parentID = p.ID
 				}
 			}
@@ -1053,12 +1224,22 @@ func (h *Handler) PostComment() gin.HandlerFunc {
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		}
-		h.DB.Create(cm)
-		h.DB.Model(&a).UpdateColumn("comment_count", a.CommentCount+1)
+		if err := h.DB.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Create(cm).Error; err != nil {
+				return err
+			}
+			return tx.Model(&model.Article{}).Where("id = ?", a.ID).
+				UpdateColumn("comment_count", gorm.Expr("comment_count + 1")).Error
+		}); err != nil {
+			log.Printf("[PostComment] 保存评论失败 article=%d user=%d: %v", a.ID, u.ID, err)
+			respond(http.StatusInternalServerError, gin.H{"error": "评论发表失败，请稍后重试"})
+			return
+		}
 		// 每日评论经验上限：原来无限制，可以刷「发表→删除→再发」循环刷经验
+		dayStart, dayEnd := todayRange()
 		var todayComment int64
 		h.DB.Model(&model.ExpLog{}).
-			Where("user_id = ? AND source = ? AND DATE(created_at) = ?", u.ID, "comment", time.Now().Format("2006-01-02")).
+			Where("user_id = ? AND source = ? AND created_at >= ? AND created_at < ?", u.ID, "comment", dayStart, dayEnd).
 			Count(&todayComment)
 		if todayComment < service.DailyCommentLimit {
 			go service.GrantExp(h.DB, u.ID, service.ExpComment, "comment")
@@ -1070,7 +1251,7 @@ func (h *Handler) PostComment() gin.HandlerFunc {
 		if parentID > 0 && a.AuthorID == u.ID {
 			var todayReply int64
 			h.DB.Model(&model.ExpLog{}).
-				Where("user_id = ? AND source = ? AND DATE(created_at) = ?", u.ID, "author_reply", time.Now().Format("2006-01-02")).
+				Where("user_id = ? AND source = ? AND created_at >= ? AND created_at < ?", u.ID, "author_reply", dayStart, dayEnd).
 				Count(&todayReply)
 			if todayReply < service.DailyAuthorReplyLimit {
 				go service.GrantExp(h.DB, u.ID, service.ExpAuthorReply, "author_reply", a.ID)
@@ -1109,33 +1290,55 @@ func (h *Handler) LikeComment() gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 404, "msg": "评论不存在"})
 			return
 		}
+		if cm.Status != model.CommentStatusNormal {
+			c.JSON(http.StatusOK, gin.H{"code": 404, "msg": "评论不存在"})
+			return
+		}
+		var articleCount int64
+		if err := h.DB.Model(&model.Article{}).
+			Where("id = ? AND status = ?", cm.ArticleID, model.ArticleStatusPublished).
+			Count(&articleCount).Error; err != nil || articleCount == 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 404, "msg": "文章不存在"})
+			return
+		}
 		var count int64
 		h.DB.Model(&model.CommentLike{}).Where("comment_id = ? AND user_id = ?", commentID, u.ID).Count(&count)
 		if count > 0 {
-			h.DB.Delete(&model.CommentLike{}, "comment_id = ? AND user_id = ?", commentID, u.ID)
+			delRes := h.DB.Where("comment_id = ? AND user_id = ?", commentID, u.ID).Delete(&model.CommentLike{})
+			if delRes.Error == nil && delRes.RowsAffected > 0 {
+				if err := h.DB.Model(&model.Comment{}).Where("id = ?", cm.ID).
+					UpdateColumn("like_count", gorm.Expr("CASE WHEN like_count > 0 THEN like_count - 1 ELSE 0 END")).Error; err != nil {
+					log.Printf("[LikeComment] 更新点赞数失败 comment=%d: %v", cm.ID, err)
+				}
+			}
 			var realCount int64
-			h.DB.Model(&model.CommentLike{}).Where("comment_id = ?", commentID).Count(&realCount)
-			h.DB.Model(&cm).UpdateColumn("like_count", int(realCount))
+			h.DB.Model(&model.Comment{}).Where("id = ?", cm.ID).Pluck("like_count", &realCount)
 			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"like_count": int(realCount), "liked": false}})
 			return
 		}
 		// OnConflict 防并发重复；只有真新增才算经验
 		clRes := h.DB.Clauses(clause.OnConflict{DoNothing: true}).
 			Create(&model.CommentLike{CommentID: cm.ID, UserID: u.ID})
+		if clRes.Error == nil && clRes.RowsAffected > 0 {
+			if err := h.DB.Model(&model.Comment{}).Where("id = ?", cm.ID).
+				UpdateColumn("like_count", gorm.Expr("like_count + 1")).Error; err != nil {
+				log.Printf("[LikeComment] 更新点赞数失败 comment=%d: %v", cm.ID, err)
+			}
+		}
 		var realCount int64
-		h.DB.Model(&model.CommentLike{}).Where("comment_id = ?", commentID).Count(&realCount)
-		h.DB.Model(&cm).UpdateColumn("like_count", int(realCount))
+		h.DB.Model(&model.Comment{}).Where("id = ?", cm.ID).Pluck("like_count", &realCount)
 		if clRes.Error == nil && clRes.RowsAffected > 0 && cm.UserID != u.ID {
 			// 评论被点赞：+3，每日上限 5 次
+			dayStart, dayEnd := todayRange()
 			var todayLiked int64
 			h.DB.Model(&model.ExpLog{}).
-				Where("user_id = ? AND source = ? AND DATE(created_at) = ?", cm.UserID, "comment_liked", time.Now().Format("2006-01-02")).
+				Where("user_id = ? AND source = ? AND created_at >= ? AND created_at < ?", cm.UserID, "comment_liked", dayStart, dayEnd).
 				Count(&todayLiked)
 			if todayLiked < service.DailyCommentLikedLimit {
 				go service.GrantExp(h.DB, cm.UserID, service.ExpCommentLiked, "comment_liked", cm.ArticleID)
 			}
+			go service.Notify(h.DB, cm.UserID, u.ID, model.NotifyCommentLiked, cm.ArticleID, cm.ID)
 		}
-		go service.Notify(h.DB, cm.UserID, u.ID, model.NotifyCommentLiked, cm.ArticleID, cm.ID)
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok", "data": gin.H{"like_count": int(realCount), "liked": true}})
 	}
 }
@@ -1154,6 +1357,17 @@ func (h *Handler) ReportComment() gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 404, "msg": "评论不存在"})
 			return
 		}
+		if cm.Status != model.CommentStatusNormal {
+			c.JSON(http.StatusOK, gin.H{"code": 404, "msg": "评论不存在"})
+			return
+		}
+		var articleCount int64
+		if err := h.DB.Model(&model.Article{}).
+			Where("id = ? AND status = ?", cm.ArticleID, model.ArticleStatusPublished).
+			Count(&articleCount).Error; err != nil || articleCount == 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 404, "msg": "文章不存在"})
+			return
+		}
 		reason := strings.TrimSpace(c.PostForm("reason"))
 		if reason == "" {
 			c.JSON(http.StatusOK, gin.H{"code": 400, "msg": "请填写举报理由"})
@@ -1165,13 +1379,21 @@ func (h *Handler) ReportComment() gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "你已经举报过了"})
 			return
 		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusOK, gin.H{"code": 500, "msg": "提交举报失败，请稍后重试"})
+			return
+		}
 		report := &model.CommentReport{
 			CommentID: cm.ID,
 			UserID:    u.ID,
 			Reason:    reason,
 			Status:    0,
 		}
-		h.DB.Create(report)
+		if err := h.DB.Create(report).Error; err != nil {
+			log.Printf("[ReportComment] 保存举报失败 comment=%d user=%d: %v", cm.ID, u.ID, err)
+			c.JSON(http.StatusOK, gin.H{"code": 500, "msg": "提交举报失败，请稍后重试"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已提交举报"})
 	}
 }
@@ -1198,6 +1420,7 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 		data = gin.H{}
 	}
 	data["Site"] = site
+	data["GitHubEnabled"] = strings.TrimSpace(h.Cfg.GitHub.ClientID) != "" && strings.TrimSpace(h.Cfg.GitHub.ClientSecret) != ""
 	data["RequestURI"] = c.Request.RequestURI
 	data["SiteHost"] = h.siteHost()
 	// 语言：模板里用 {{ .T "nav.home" }} 取文案，带参数用 {{ .TF "pg.n_of" .Page }}
@@ -1222,6 +1445,11 @@ func (h *Handler) viewData(c *gin.Context, data gin.H) gin.H {
 	data["WallpaperCategories"] = uapisCategories
 	// 热门文章 ID 集合，模板里用 {{ if $.HotIDs .ID }} 判断是否挂热门徽标
 	data["HotIDs"] = h.hotArticleIDs()
+	// 最新一条更新公告：前台弹窗用（前端按 localStorage 记录已看过的 ID，不重复弹）
+	var latestRelease model.ReleaseNote
+	if err := h.DB.Order("created_at DESC, id DESC").First(&latestRelease).Error; err == nil {
+		data["LatestRelease"] = &latestRelease
+	}
 	// 隐私政策和用户协议文章 slug
 	if site.PrivacyArticleID != nil {
 		var article model.Article
@@ -1305,7 +1533,7 @@ func (h *Handler) FavoriteArticle() gin.HandlerFunc {
 		}
 		id := c.Param("id")
 		var a model.Article
-		if err := h.DB.First(&a, id).Error; err != nil {
+		if err := h.DB.Where("id = ? AND status = ?", id, model.ArticleStatusPublished).First(&a).Error; err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 404, "msg": "文章不存在"})
 			return
 		}
@@ -1313,27 +1541,33 @@ func (h *Handler) FavoriteArticle() gin.HandlerFunc {
 		h.DB.Model(&model.Favorite{}).Where("article_id = ? AND user_id = ?", a.ID, u.ID).Count(&count)
 		if count > 0 {
 			// 已收藏→取消
-			h.DB.Where("article_id = ? AND user_id = ?", a.ID, u.ID).Delete(&model.Favorite{})
+			if err := h.DB.Where("article_id = ? AND user_id = ?", a.ID, u.ID).Delete(&model.Favorite{}).Error; err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 500, "msg": "取消收藏失败"})
+				return
+			}
 			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已取消收藏", "data": gin.H{"favorited": false}})
 			return
 		}
 		// 收藏：OnConflict 防并发重复插入；只有真的新增才算数
 		createRes := h.DB.Clauses(clause.OnConflict{DoNothing: true}).
 			Create(&model.Favorite{ArticleID: a.ID, UserID: u.ID})
+		if createRes.Error != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 500, "msg": "收藏失败，请稍后重试"})
+			return
+		}
 		if createRes.Error == nil && createRes.RowsAffected > 0 {
 			// 收藏者 EXP（每日上限 3 次）
-			today := time.Now().Format("2006-01-02")
+			dayStart, dayEnd := todayRange()
 			var daily int64
-			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ? AND DATE(created_at) = ?",
-				u.ID, "favorite_article", today).Count(&daily)
+			h.DB.Model(&model.ExpLog{}).Where("user_id = ? AND source = ? AND created_at >= ? AND created_at < ?",
+				u.ID, "favorite_article", dayStart, dayEnd).Count(&daily)
 			if daily < service.DailyFavoriteLimit {
 				service.GrantExp(h.DB, u.ID, service.ExpFavorited, "favorite_article", a.ID)
 			}
 			// 作者 EXP：被收藏 +8，每日最多计 3 次，且同一用户对同一文章只算一次。
 			// 「取消再收藏」不能重复领，靠 ExpLog 里「收藏者+文章」去重。
 			if a.AuthorID > 0 && a.AuthorID != u.ID {
-				todayStart := time.Now().Truncate(24 * time.Hour)
-				authorDaily := h.countExpLogSince(a.AuthorID, "favorite_author", todayStart)
+				authorDaily := h.countExpLogSince(a.AuthorID, "favorite_author", dayStart)
 				alreadyCredited := h.hasExpLogSince("favorite_author", a.ID, time.Now().AddDate(0, 0, -365))
 				if authorDaily < service.DailyFavoriteReceivedLimit && !alreadyCredited {
 					service.GrantExp(h.DB, a.AuthorID, service.ExpFavoriteReceived, "favorite_author", a.ID)
@@ -1368,20 +1602,23 @@ func (h *Handler) UserProfile() gin.HandlerFunc {
 			// 用户收藏的文章（只显示已发布）
 			h.DB.Model(&model.Article{}).
 				Joins("JOIN favorites ON favorites.article_id = articles.id").
-				Where("favorites.user_id = ? AND articles.status = ?", user.ID, model.ArticleStatusPublished).
+				Where("favorites.user_id = ? AND articles.status = ? AND articles.pin_hidden = ?", user.ID, model.ArticleStatusPublished, false).
 				Count(&total)
 			page = clampPage(page, total, pageSize)
 
 			h.DB.Preload("Tags").
+				Select(articleCardCols).
 				Joins("JOIN favorites ON favorites.article_id = articles.id").
-				Where("favorites.user_id = ? AND articles.status = ?", user.ID, model.ArticleStatusPublished).
+				Where("favorites.user_id = ? AND articles.status = ? AND articles.pin_hidden = ?", user.ID, model.ArticleStatusPublished, false).
 				Order("favorites.created_at DESC").
 				Offset((page - 1) * pageSize).Limit(pageSize).
 				Find(&articles)
 
 		case "comments":
 			h.DB.Model(&model.Comment{}).
-				Where("user_id = ? AND status = ?", user.ID, model.CommentStatusNormal).
+				Joins("JOIN articles ON articles.id = comments.article_id").
+				Where("comments.user_id = ? AND comments.status = ? AND articles.status = ? AND articles.pin_hidden = ? AND articles.deleted_at IS NULL",
+					user.ID, model.CommentStatusNormal, model.ArticleStatusPublished, false).
 				Count(&total)
 			page = clampPage(page, total, pageSize)
 
@@ -1394,22 +1631,23 @@ func (h *Handler) UserProfile() gin.HandlerFunc {
 			h.DB.Table("comments").
 				Select("comments.*, articles.title AS article_title").
 				Joins("JOIN articles ON articles.id = comments.article_id").
-				Where("comments.user_id = ? AND comments.status = ?", user.ID, model.CommentStatusNormal).
+				Where("comments.user_id = ? AND comments.status = ? AND articles.status = ? AND articles.pin_hidden = ? AND articles.deleted_at IS NULL",
+					user.ID, model.CommentStatusNormal, model.ArticleStatusPublished, false).
 				Order("comments.created_at DESC").
 				Offset((page - 1) * pageSize).Limit(pageSize).Find(&cwtList)
 
 			levelTitle := service.GetLevelTitle(h.DB, user.Level)
-			c.HTML(http.StatusOK, "user_profile", h.viewData(c, gin.H{
-				"Title":          user.Nickname + " 的个人主页",
-				"ProfileUser":    &user,
-				"LevelTitle":     levelTitle,
-				"Tab":            tab,
-				"Comments":       cwtList,
-				"Page":           page,
-				"PageSize":       pageSize,
-				"Total":          total,
-				"HasNext":        int64(page*pageSize) < total,
-				"HasPrev":        page > 1,
+			renderFront(c, "user_profile", h.viewData(c, gin.H{
+				"Title":       user.Nickname + " 的个人主页",
+				"ProfileUser": &user,
+				"LevelTitle":  levelTitle,
+				"Tab":         tab,
+				"Comments":    cwtList,
+				"Page":        page,
+				"PageSize":    pageSize,
+				"Total":       total,
+				"HasNext":     int64(page*pageSize) < total,
+				"HasPrev":     page > 1,
 			}))
 			return
 
@@ -1420,19 +1658,19 @@ func (h *Handler) UserProfile() gin.HandlerFunc {
 				return
 			}
 			h.DB.Model(&model.Article{}).
-				Where("author_id = ? AND status = ?", user.ID, model.ArticleStatusPublished).
+				Where("author_id = ? AND status = ? AND pin_hidden = ?", user.ID, model.ArticleStatusPublished, false).
 				Count(&total)
 			page = clampPage(page, total, pageSize)
 
-			h.DB.Model(&model.Article{}).Preload("Tags").
-				Where("author_id = ? AND status = ?", user.ID, model.ArticleStatusPublished).
+			h.DB.Model(&model.Article{}).Select(articleCardCols).Preload("Tags").
+				Where("author_id = ? AND status = ? AND pin_hidden = ?", user.ID, model.ArticleStatusPublished, false).
 				Order("published_at DESC, created_at DESC").
 				Offset((page - 1) * pageSize).Limit(pageSize).
 				Find(&articles)
 		}
 
 		levelTitle := service.GetLevelTitle(h.DB, user.Level)
-		c.HTML(http.StatusOK, "user_profile", h.viewData(c, gin.H{
+		renderFront(c, "user_profile", h.viewData(c, gin.H{
 			"Title":       user.Nickname + " 的个人主页",
 			"ProfileUser": &user,
 			"LevelTitle":  levelTitle,
@@ -1484,7 +1722,7 @@ func (h *Handler) NotificationsPage() gin.HandlerFunc {
 		// 拉取后统一标记已读
 		h.DB.Model(&model.Notification{}).Where("user_id = ? AND is_read = ?", u.ID, false).Update("is_read", true)
 
-		c.HTML(http.StatusOK, "notifications", h.viewData(c, gin.H{
+		renderFront(c, "notifications", h.viewData(c, gin.H{
 			"Title":         "我的通知",
 			"Notifications": list,
 			"Page":          page,
@@ -1632,38 +1870,27 @@ func (h *Handler) WallpaperProxy() gin.HandlerFunc {
 func (h *Handler) AdminFetchImage() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		src := c.Query("src")
-		u, err := url.Parse(src)
-		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		if _, err := validatePublicURL(src); err != nil {
 			c.String(http.StatusBadRequest, "invalid url")
 			return
 		}
-		host := strings.ToLower(u.Hostname())
-		if host == "localhost" {
-			c.String(http.StatusBadRequest, "forbidden host")
-			return
-		}
-		// 只对字面量 IP 直接判定；域名交给下面解析后再判。
-		if ip := net.ParseIP(host); ip != nil {
-			if isPrivateIP(ip) {
-				c.String(http.StatusBadRequest, "forbidden host")
-				return
-			}
-		} else {
-			// 域名：解析成真实 IP 再判一次，防 DNS 重绑定
-			// （公网域名解析结果指向 127.0.0.1 / 内网段）。
-			addrs, lerr := net.LookupIP(host)
-			if lerr != nil || len(addrs) == 0 {
-				c.String(http.StatusBadRequest, "cannot resolve host")
-				return
-			}
-			for _, ip := range addrs {
-				if isPrivateIP(ip) {
-					c.String(http.StatusBadRequest, "forbidden host")
-					return
+		// 实际建立连接时再按解析结果校验 IP（防 DNS 重绑定），
+		// 并且重定向的每一跳都要重新过同样的校验。
+		client := &http.Client{
+			Timeout: 15 * time.Second,
+			Transport: &http.Transport{
+				DialContext:           safePublicDialContext,
+				TLSHandshakeTimeout:   10 * time.Second,
+				ResponseHeaderTimeout: 10 * time.Second,
+			},
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 5 {
+					return errors.New("too many redirects")
 				}
-			}
+				_, err := validatePublicURL(req.URL.String())
+				return err
+			},
 		}
-		client := &http.Client{Timeout: 15 * time.Second}
 		resp, err := client.Get(src)
 		if err != nil {
 			c.String(http.StatusBadGateway, "fetch failed")
@@ -1674,15 +1901,103 @@ func (h *Handler) AdminFetchImage() gin.HandlerFunc {
 			c.String(http.StatusBadGateway, "upstream status %d", resp.StatusCode)
 			return
 		}
-		contentType := resp.Header.Get("Content-Type")
-		if !strings.HasPrefix(contentType, "image/") {
+		const maxImageBytes = 12 << 20
+		data, err := io.ReadAll(io.LimitReader(resp.Body, maxImageBytes+1))
+		if err != nil || len(data) == 0 || len(data) > maxImageBytes {
+			c.String(http.StatusBadGateway, "image too large or unreadable")
+			return
+		}
+		cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil || cfg.Width <= 0 || cfg.Height <= 0 ||
+			cfg.Width > 20000 || cfg.Height > 20000 {
+			c.String(http.StatusBadGateway, "not a valid image")
+			return
+		}
+		var contentType string
+		switch format {
+		case "jpeg":
 			contentType = "image/jpeg"
+		case "png":
+			contentType = "image/png"
+		case "gif":
+			contentType = "image/gif"
+		case "webp":
+			contentType = "image/webp"
+		case "bmp":
+			contentType = "image/bmp"
+		default:
+			c.String(http.StatusBadGateway, "unsupported image format")
+			return
 		}
 		c.Header("Cache-Control", "no-store")
 		c.Header("Content-Type", contentType)
 		c.Status(http.StatusOK)
-		_, _ = io.Copy(c.Writer, io.LimitReader(resp.Body, 12<<20))
+		_, _ = c.Writer.Write(data)
 	}
+}
+
+// validatePublicURL 校验 URL 协议、主机以及域名解析结果，拒绝内网/保留地址。
+func validatePublicURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return nil, errors.New("invalid url")
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return nil, errors.New("forbidden host")
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if isPrivateIP(ip) {
+			return nil, errors.New("forbidden host")
+		}
+		return u, nil
+	}
+	addrs, err := net.DefaultResolver.LookupIP(context.Background(), "ip", host)
+	if err != nil || len(addrs) == 0 {
+		return nil, errors.New("cannot resolve host")
+	}
+	for _, ip := range addrs {
+		if isPrivateIP(ip) {
+			return nil, errors.New("forbidden host")
+		}
+	}
+	return u, nil
+}
+
+// safePublicDialContext 在真正建连前解析并校验目标 IP，防止 DNS 重绑定绕过。
+func safePublicDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	var ips []net.IP
+	if ip := net.ParseIP(host); ip != nil {
+		ips = append(ips, ip)
+	} else {
+		addrs, lerr := net.DefaultResolver.LookupIP(ctx, "ip", host)
+		if lerr != nil {
+			return nil, lerr
+		}
+		ips = addrs
+	}
+	if len(ips) == 0 {
+		return nil, errors.New("cannot resolve host")
+	}
+	for _, ip := range ips {
+		if isPrivateIP(ip) {
+			return nil, errors.New("forbidden host")
+		}
+	}
+	d := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	var lastErr error
+	for _, ip := range ips {
+		conn, derr := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if derr == nil {
+			return conn, nil
+		}
+		lastErr = derr
+	}
+	return nil, lastErr
 }
 
 // Posts 文章列表页：网格卡片布局，支持分页与标签筛选
@@ -1725,8 +2040,8 @@ func (h *Handler) postsList(title, basePath string, aiOnly bool) gin.HandlerFunc
 		page = clampPage(page, total, pageSize)
 
 		var articles []model.Article
-		query.Preload("Tags").Preload("Author").
-			Order("is_top DESC, published_at DESC, created_at DESC").
+		query.Select(articleCardCols).Preload("Tags").Preload("Author").
+			Order("is_top DESC, pin_bottom ASC, published_at DESC, created_at DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
 		var tags []model.Tag
@@ -1743,7 +2058,7 @@ func (h *Handler) postsList(title, basePath string, aiOnly bool) gin.HandlerFunc
 		}
 
 		site := h.loadSite()
-		c.HTML(http.StatusOK, "posts", h.viewData(c, gin.H{
+		renderFront(c, "posts", h.viewData(c, gin.H{
 			"Title":        title,
 			"BasePath":     basePath,
 			"IsAI":         aiOnly,
@@ -1775,6 +2090,10 @@ func isPrivateIP(ip net.IP) bool {
 	}
 	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
 		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return true
+	}
+	// CGNAT 100.64.0.0/10，云内网常见
+	if v4 := ip.To4(); v4 != nil && v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127 {
 		return true
 	}
 	// 云厂商元数据服务常用地址，单独拦一道

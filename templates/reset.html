@@ -1,45 +1,101 @@
 {{ define "reset" }}
 {{ template "head" . }}
 <link rel="stylesheet" href="/static/np.css?v=23">
+<link rel="stylesheet" href="/static/auth.css?v=2">
 {{ template "nav" . }}
 
-<div class="np">
-  <div class="np-auth-wrap">
-    <div class="np-auth">
-      <h1 class="np-auth-title">{{ call .T "reset.title" }}</h1>
-      <p class="np-auth-sub">{{ call .TF "reset.sub" .Email }}</p>
+<div class="np auth-page">
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-steps">
+        <span class="st"><b><i class="fa fa-check" style="font-size:10px"></i></b>{{ call .T "auth.step_verify" }}</span>
+        <span class="ln"></span>
+        <span class="st on"><b>2</b>{{ call .T "auth.step_reset" }}</span>
+      </div>
+      <h1 class="auth-title">{{ call .T "reset.title" }}</h1>
 
-      {{ if .Error }}<p class="np-alert" id="err-msg" style="display:none;margin-bottom:18px">{{ .Error }}</p>{{ end }}
+      <div class="auth-mail-note">
+        <i class="fa fa-envelope-o"></i>
+        <div>
+          {{ call .TF "reset.sub" .Email }}
+          <span class="sub">{{ call .T "auth.mail_note_sub" }}</span>
+        </div>
+      </div>
 
-      <form method="post" action="/reset" class="np-form" novalidate>
-        <label class="np-field">
-          <span>{{ call .T "reset.code" }}</span>
-          <input type="text" name="code" required placeholder="{{ call .T "reg.code_ph" }}" maxlength="4" style="text-transform:uppercase;letter-spacing:4px;font-size:16px">
-        </label>
-        <label class="np-field">
-          <span>{{ call .T "reset.new_pwd" }}</span>
-          <span class="np-input-wrap">
-            <input type="password" name="password" required placeholder="至少 6 位" minlength="6" autocomplete="new-password">
-            <button type="button" class="np-eye" onclick="togglePwd(this)" aria-label="{{ call .T "login.show_pwd" }}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            </button>
+      {{ if .Error }}<div class="auth-err-box alert" id="err-msg"><i class="fa fa-exclamation-circle"></i><span>{{ .Error }}</span></div>{{ end }}
+
+      <form method="post" action="/reset" class="auth-form" data-loading-text="{{ call .T "login.loading" }}" novalidate>
+        <label class="auth-field">
+          <span class="auth-label">{{ call .T "reset.code" }}</span>
+          <span class="auth-inp-wrap">
+            <input class="auth-inp auth-code-in" type="text" name="code" required placeholder="{{ call .T "reg.code_ph" }}" maxlength="6" autocomplete="off">
           </span>
         </label>
-        <label class="np-field">
-          <span>{{ call .T "reset.confirm" }}</span>
-          <input type="password" name="confirm" required placeholder="{{ call .T "reset.confirm_ph" }}" autocomplete="new-password">
-        </label>
-        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit">{{ call .T "reset.submit" }}</button>
+        <div class="auth-field">
+          <label class="auth-label" for="reset-pwd">{{ call .T "reset.new_pwd" }}</label>
+          <div class="auth-inp-wrap has-eye">
+            <input class="auth-inp" id="reset-pwd" type="password" name="password" required placeholder="{{ call .T "reset.new_pwd_ph" }}" minlength="6" autocomplete="new-password">
+            <button type="button" class="np-eye auth-eye" onclick="togglePwd(this)" aria-label="{{ call .T "login.show_pwd" }}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <div class="auth-meter" id="reset-meter"><i></i><i></i><i></i><span id="reset-meter-txt">{{ call .T "auth.pwd_min_hint" }}</span></div>
+        </div>
+        <div class="auth-field">
+          <div class="auth-label-row">
+            <label class="auth-label" for="reset-confirm">{{ call .T "reset.confirm" }}</label>
+            <span class="auth-match-hint" id="match-hint"></span>
+          </div>
+          <span class="auth-inp-wrap">
+            <input class="auth-inp" id="reset-confirm" type="password" name="confirm" required placeholder="{{ call .T "reset.confirm_ph" }}" autocomplete="new-password">
+          </span>
+        </div>
+        <button type="submit" class="np-btn np-btn-primary np-btn-block auth-submit auth-submit-btn">{{ call .T "reset.submit" }}</button>
       </form>
 
-      <div class="np-auth-foot"><a href="/login">{{ call .T "reset.back_login" }}</a></div>
+      <div class="auth-foot">
+        <a href="/login">{{ call .T "reset.back_login" }}</a>
+        <span class="sep">·</span>
+        <a href="/forgot">{{ call .T "auth.no_code_resend" }}</a>
+      </div>
     </div>
   </div>
 </div>
 
-{{ if .Error }}
-<script>document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('err-msg');if(e)showToast(e.textContent,'error')});</script>
-{{ end }}
+<script>
+(function(){
+  var p1 = document.getElementById('reset-pwd');
+  var p2 = document.getElementById('reset-confirm');
+  var bar = document.getElementById('reset-meter');
+  var txt = document.getElementById('reset-meter-txt');
+  var hint = document.getElementById('match-hint');
+  function sync(){
+    if (p1 && bar) {
+      var v = p1.value;
+      var segs = bar.querySelectorAll('i');
+      segs.forEach(function(s){ s.className = ''; });
+      if (v.length >= 6) {
+        segs[0].className = 'f2';
+        if (v.length >= 9 || /\d/.test(v)) segs[1].className = 'f2';
+        if (v.length >= 12 || (/[A-Z]/.test(v) && /[^a-zA-Z0-9]/.test(v))) segs[2].className = 'f2';
+        txt.textContent = v.length >= 12 ? __t('auth.pwd_strength_strong') : (v.length >= 9 || /\d/.test(v) ? __t('auth.pwd_strength_mid') : __t('auth.pwd_strength_ok'));
+      } else if (v.length > 0) {
+        segs[0].className = 'f1';
+        txt.textContent = __t('auth.pwd_too_short');
+      } else {
+        txt.textContent = __t('auth.pwd_min_hint');
+      }
+    }
+    if (p1 && p2 && hint) {
+      if (!p2.value) { hint.textContent = ''; hint.className = 'auth-match-hint'; }
+      else if (p1.value === p2.value) { hint.textContent = __t('auth.match_ok'); hint.className = 'auth-match-hint ok'; }
+      else { hint.textContent = __t('auth.match_bad'); hint.className = 'auth-match-hint bad'; }
+    }
+  }
+  if (p1) p1.addEventListener('input', sync);
+  if (p2) p2.addEventListener('input', sync);
+})();
+</script>
 
 {{ template "foot" . }}
 {{ end }}

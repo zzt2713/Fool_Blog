@@ -324,15 +324,15 @@ func (h *Handler) AdminVisitors() gin.HandlerFunc {
 			Count(&todayCount)
 
 		c.HTML(http.StatusOK, "admin_visitors", h.adminView(c, gin.H{
-			"Title":   "访客日志",
-			"Logs":    logs,
-			"Total":   total,
-			"Page":    page,
-			"PageSize": pageSize,
-			"HasNext": int64(page*pageSize) < total,
-			"HasPrev": page > 1,
-			"Date":    date,
-			"IP":      ip,
+			"Title":      "访客日志",
+			"Logs":       logs,
+			"Total":      total,
+			"Page":       page,
+			"PageSize":   pageSize,
+			"HasNext":    int64(page*pageSize) < total,
+			"HasPrev":    page > 1,
+			"Date":       date,
+			"IP":         ip,
 			"Trend":      trend,
 			"UniqIPs":    uniqIPs,
 			"TodayCount": todayCount,
@@ -530,7 +530,8 @@ func (h *Handler) AdminUserDetail() gin.HandlerFunc {
 
 		// 该用户的文章（含草稿）
 		var articles []model.Article
-		h.DB.Where("author_id = ?", u.ID).Order("created_at DESC").Limit(20).Find(&articles)
+		h.DB.Select("id", "title", "status", "view_count", "created_at").
+			Where("author_id = ?", u.ID).Order("created_at DESC").Limit(20).Find(&articles)
 		var articleCount int64
 		h.DB.Model(&model.Article{}).Where("author_id = ?", u.ID).Count(&articleCount)
 

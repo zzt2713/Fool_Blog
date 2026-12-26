@@ -13,6 +13,8 @@ import (
 	"fool_blog_go/internal/config"
 )
 
+const maxAIResponseBytes = 1 << 20
+
 // ReviewStream sends article content to AI and returns a channel of text chunks.
 // Each string sent on the channel is a small piece of the AI response.
 // The channel is closed when the response is complete or an error occurs.
@@ -51,8 +53,8 @@ func ReviewStream(articleTitle, articleContent string) (<-chan string, error) {
 		"messages": []map[string]string{
 			{"role": "user", "content": prompt},
 		},
-		"stream": true,
-		"max_tokens": 1024,
+		"stream":      true,
+		"max_tokens":  1024,
 		"temperature": 0.7,
 	}
 
@@ -75,7 +77,7 @@ func ReviewStream(articleTitle, articleContent string) (<-chan string, error) {
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(resp.Body)
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, maxAIResponseBytes))
 		resp.Body.Close()
 		return nil, fmt.Errorf("AI API returned status %d: %s", resp.StatusCode, string(respBody))
 	}
@@ -86,7 +88,8 @@ func ReviewStream(articleTitle, articleContent string) (<-chan string, error) {
 		defer close(ch)
 		defer resp.Body.Close()
 
-		scanner := bufio.NewScanner(resp.Body)
+		scanner := bufio.NewScanner(io.LimitReader(resp.Body, maxAIResponseBytes))
+		scanner.Buffer(make([]byte, 64*1024), maxAIResponseBytes)
 		for scanner.Scan() {
 			line := scanner.Text()
 			if !strings.HasPrefix(line, "data: ") {
@@ -135,10 +138,14 @@ func stripHTML(s string) string {
 
 // truncate shortens a string to maxLen characters.
 func truncate(s string, maxLen int) string {
-	if len(s) <= maxLen {
+	if maxLen <= 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= maxLen {
 		return s
 	}
-	return s[:maxLen] + "..."
+	return string(runes[:maxLen]) + "..."
 }
 
 // CheckComment 使用 AI 检查评论是否违规，返回 (safe, reason, error)
@@ -175,7 +182,7 @@ func CheckComment(content string) (bool, string, error) {
 		"messages": []map[string]string{
 			{"role": "user", "content": prompt},
 		},
-		"max_tokens": 100,
+		"max_tokens":  100,
 		"temperature": 0.1,
 	}
 
@@ -199,7 +206,7 @@ func CheckComment(content string) (bool, string, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(resp.Body)
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, maxAIResponseBytes))
 		return false, "", fmt.Errorf("AI API returned status %d: %s", resp.StatusCode, string(respBody))
 	}
 
@@ -210,7 +217,7 @@ func CheckComment(content string) (bool, string, error) {
 			} `json:"message"`
 		} `json:"choices"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAIResponseBytes)).Decode(&result); err != nil {
 		return false, "", err
 	}
 	if len(result.Choices) == 0 {
@@ -266,7 +273,7 @@ func Review(articleTitle, articleContent string) (string, error) {
 		"messages": []map[string]string{
 			{"role": "user", "content": prompt},
 		},
-		"max_tokens": 1024,
+		"max_tokens":  1024,
 		"temperature": 0.7,
 	}
 
@@ -290,7 +297,7 @@ func Review(articleTitle, articleContent string) (string, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(resp.Body)
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, maxAIResponseBytes))
 		return "", fmt.Errorf("AI API returned status %d: %s", resp.StatusCode, string(respBody))
 	}
 
@@ -301,7 +308,7 @@ func Review(articleTitle, articleContent string) (string, error) {
 			} `json:"message"`
 		} `json:"choices"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAIResponseBytes)).Decode(&result); err != nil {
 		return "", err
 	}
 	if len(result.Choices) == 0 {

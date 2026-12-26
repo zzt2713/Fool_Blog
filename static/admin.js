@@ -1,4 +1,22 @@
-// 自定义模态框
+/* =========================================================
+ * Fool Blog Admin — 01 编辑室 交互脚本
+ * 兼容全部后台模板调用的全局函数 + 单左栏高亮 / SPA 局部刷新
+ * ========================================================= */
+
+/* ---- 分页跳页（与前台 app.js 同逻辑，后台未引 app.js） ---- */
+function pgJump(form, last) {
+  var input = form.querySelector('input[name="page"]');
+  var n = parseInt(input.value, 10);
+  if (isNaN(n)) return false;
+  if (n < 1) n = 1;
+  if (n > last) n = last;
+  var params = new URLSearchParams(location.search);
+  params.set('page', n);
+  location.search = params.toString();
+  return false;
+}
+
+/* ---- 自定义确认弹窗 ---- */
 function showModal(options) {
   return new Promise(function(resolve) {
     var type = options.type || 'warning';
@@ -9,8 +27,8 @@ function showModal(options) {
       + '<div class="modal-title ' + type + '"><i class="fa ' + (icons[type] || icons.warning) + '"></i>' + (options.title || '确认操作') + '</div>'
       + '<p class="modal-msg">' + (options.msg || '确定要执行此操作吗？') + '</p>'
       + '<div class="modal-actions">'
-      + '<button class="btn" id="modal-cancel">取消</button>'
-      + '<button class="btn ' + (type === 'danger' ? 'danger' : 'primary') + '" id="modal-confirm">' + (options.confirmText || '确定') + '</button>'
+      + '<button type="button" class="btn" id="modal-cancel">取消</button>'
+      + '<button type="button" class="btn ' + (type === 'danger' ? 'danger' : 'primary') + '" id="modal-confirm">' + (options.confirmText || '确定') + '</button>'
       + '</div></div>';
     document.body.appendChild(overlay);
     requestAnimationFrame(function() { overlay.classList.add('show'); });
@@ -23,287 +41,31 @@ function showModal(options) {
 
     overlay.querySelector('#modal-cancel').addEventListener('click', function() { close(false); });
     overlay.querySelector('#modal-confirm').addEventListener('click', function() { close(true); });
-    overlay.addEventListener('click', function(e) {
-      if (e.target === overlay) close(false);
+    overlay.addEventListener('click', function(e) { if (e.target === overlay) close(false); });
+    document.addEventListener('keydown', function escClose(e) {
+      if (e.key === 'Escape' && document.body.contains(overlay)) { close(false); document.removeEventListener('keydown', escClose); }
+      else if (!document.body.contains(overlay)) { document.removeEventListener('keydown', escClose); }
     });
   });
 }
 
-// 异步删除 + toast
-function deleteItem(url, btn, msg) {
-  showModal({
-    type: 'danger',
-    title: '确认删除',
-    msg: msg || '删除后无法恢复，确定要删除吗？',
-    confirmText: '删除'
-  }).then(function(ok) {
-    if (!ok) return;
-    fetch(url, { method: 'POST', redirect: 'follow' })
-      .then(function(r) {
-        if (r.ok) {
-          showToast('删除成功', 'success');
-          var tr = btn.closest('tr');
-          if (tr) {
-            tr.style.transition = 'opacity 0.3s, transform 0.3s';
-            tr.style.opacity = '0';
-            tr.style.transform = 'translateX(20px)';
-            setTimeout(function() { tr.remove(); }, 300);
-          }
-        } else {
-          r.text().then(function(t) {
-            var m = t.match(/<div class="alert[^"]*">([\s\S]*?)<\/div>/);
-            showToast(m ? m[1].trim() : '操作失败', 'error');
-          });
-        }
-      })
-      .catch(function() { showToast('网络错误', 'error'); });
-  });
-}
-
-document.addEventListener('DOMContentLoaded', function() {
-  // textarea 自动高度
-  document.querySelectorAll('textarea.auto-resize').forEach(function(ta) {
-    function resize() {
-      ta.style.height = 'auto';
-      var border = ta.offsetHeight - ta.clientHeight;
-      ta.style.height = (ta.scrollHeight + border) + 'px';
-    }
-    ta.addEventListener('input', resize);
-    resize();
-  });
-
-  // 明/暗模式分段开关
-  var modeLight = document.getElementById('adminModeLight');
-  var modeDark = document.getElementById('adminModeDark');
-  if (modeLight && modeDark) {
-    // 暗黑状态由 head 内联脚本先行恢复，这里把选中项对齐到实际模式
-    modeDark.checked = document.documentElement.classList.contains('dark');
-    modeLight.checked = !modeDark.checked;
-    var onModeChange = function() {
-      var isDark = modeDark.checked;
-      document.documentElement.classList.toggle('dark', isDark);
-      localStorage.setItem('darkMode', isDark);
-    };
-    modeLight.addEventListener('change', onModeChange);
-    modeDark.addEventListener('change', onModeChange);
-  }
-
-  // ---- 侧栏会话卡片：当前页高亮 + 导轨分类切换 ----
-  var path = location.pathname;
-  var convs = document.querySelectorAll('.conv-list .conv');
-  var groups = document.querySelectorAll('.conv-group');
-  var railBtns = document.querySelectorAll('.admin-rail .rail-btn[data-cat]');
-  var activeCat = 'home';
-
-  // 找出当前页对应的会话卡片（最长前缀匹配，避免 /admin 命中一切）
-  var best = null, bestLen = -1;
-  convs.forEach(function(a) {
-    var href = a.getAttribute('href');
-    if (!href) return;
-    var hit = (href === path || path === href + '/') ||
-              (href !== '/admin' && path.indexOf(href) === 0);
-    if (hit && href.length > bestLen) { best = a; bestLen = href.length; }
-  });
-  if (best) {
-    best.classList.add('active');
-    var g = best.closest('.conv-group');
-    if (g) activeCat = g.getAttribute('data-cat') || 'home';
-  } else {
-    // /admin 本身 -> 仪表盘
-    var dash = document.querySelector('.conv[data-key="dash"]');
-    if (dash) { dash.classList.add('active'); activeCat = 'home'; }
-  }
-
-  function showCat(cat) {
-    groups.forEach(function(g) {
-      g.classList.toggle('on', g.getAttribute('data-cat') === cat);
-    });
-    railBtns.forEach(function(b) {
-      b.classList.toggle('on', b.getAttribute('data-cat') === cat);
-    });
-  }
-
-  railBtns.forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      var cat = this.getAttribute('data-cat');
-      showCat(cat);
-      // 跳到该分类第一项：优先走 SPA 局部刷新，没有 SPA 时回退整页跳转
-      var first = null;
-      groups.forEach(function(g) {
-        if (first) return;
-        if (g.getAttribute('data-cat') === cat) first = g.querySelector('.conv');
-      });
-      if (!first) return;
-      if (window.__adminSpaNavigate) {
-        window.__adminSpaNavigate(first.getAttribute('href'));
-      } else {
-        location.href = first.getAttribute('href');
-      }
-    });
-  });
-
-  showCat(activeCat);
-
-  // ---- 侧栏搜索：输入关键词过滤会话卡片 ----
-  var sideSearch = document.getElementById('sideSearch');
-  var sideSearchClear = document.getElementById('sideSearchClear');
-  var searchBox = sideSearch ? sideSearch.closest('.side-search') : null;
-  var convList = document.querySelector('.conv-list');
-  var emptyTip = null;
-
-  function runSearch() {
-    var q = (sideSearch.value || '').trim().toLowerCase();
-    searchBox.classList.toggle('has-value', q.length > 0);
-
-    if (!q) {
-      // 清空搜索：恢复当前分类的显示
-      showCat(activeCat);
-      if (emptyTip) { emptyTip.remove(); emptyTip = null; }
-      return;
-    }
-
-    // 有搜索词：跨所有分组搜索，按名称/描述匹配
-    var anyHit = false;
-    groups.forEach(function(g) {
-      var grpHit = false;
-      g.querySelectorAll('.conv').forEach(function(a) {
-        var nm = (a.querySelector('.conv-nm') || {}).textContent || '';
-        var pv = (a.querySelector('.conv-pv') || {}).textContent || '';
-        var tm = (a.querySelector('.conv-tm') || {}).textContent || '';
-        // data-kw 是隐藏的搜索关键词（同义词/功能描述），让「改站点」这类意图也能命中
-        var kw = a.getAttribute('data-kw') || '';
-        var hay = (nm + ' ' + pv + ' ' + tm + ' ' + kw).toLowerCase();
-        // 空格分隔的多词：全部命中才算匹配
-        var terms = q.split(/\s+/).filter(Boolean);
-        var hit = terms.every(function(t){ return hay.indexOf(t) !== -1; });
-        a.style.display = hit ? '' : 'none';
-        if (hit) grpHit = true;
-      });
-      g.classList.toggle('on', grpHit);
-      if (grpHit) anyHit = true;
-    });
-
-    // 无结果提示
-    if (!anyHit) {
-      if (!emptyTip) {
-        emptyTip = document.createElement('div');
-        emptyTip.className = 'conv-empty';
-        emptyTip.innerHTML = '<i class="fa fa-search"></i>没有匹配的功能<br>试试「文章」「评论」「设置」';
-        convList.appendChild(emptyTip);
-      }
-    } else if (emptyTip) {
-      emptyTip.remove();
-      emptyTip = null;
-    }
-  }
-
-  if (sideSearch) {
-    sideSearch.addEventListener('input', runSearch);
-    sideSearch.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') { sideSearch.value = ''; runSearch(); sideSearch.blur(); }
-      // 回车跳转到第一个命中项
-      if (e.key === 'Enter') {
-        var firstVisible = null;
-        groups.forEach(function(g) {
-          if (firstVisible || !g.classList.contains('on')) return;
-          g.querySelectorAll('.conv').forEach(function(a) {
-            if (!firstVisible && a.style.display !== 'none') firstVisible = a;
-          });
-        });
-        if (firstVisible) location.href = firstVisible.getAttribute('href');
-      }
-    });
-    if (sideSearchClear) {
-      sideSearchClear.addEventListener('click', function() {
-        sideSearch.value = '';
-        runSearch();
-        sideSearch.focus();
-      });
-    }
-    // Ctrl/Cmd + K 聚焦搜索
-    document.addEventListener('keydown', function(e) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        sideSearch.focus();
-        sideSearch.select();
-      }
-    });
-  }
-
-  // 侧边栏折叠切换（移动端）
-  var sidebarToggle = document.getElementById('sidebarToggle');
-  var sidebar = document.querySelector('.admin-sidebar');
-  var adminMain = document.querySelector('.admin-main');
-  if (sidebarToggle && sidebar) {
-    // 移动端抽屉遮罩
-    var mask = document.createElement('div');
-    mask.className = 'sidebar-mask';
-    document.body.appendChild(mask);
-
-    function openSidebar() {
-      sidebar.classList.add('open');
-      mask.classList.add('show');
-    }
-    function closeSidebar() {
-      sidebar.classList.remove('open');
-      mask.classList.remove('show');
-    }
-
-    sidebarToggle.addEventListener('click', function(e) {
-      e.stopPropagation();
-      if (sidebar.classList.contains('open')) closeSidebar();
-      else openSidebar();
-    });
-    mask.addEventListener('click', closeSidebar);
-    // 点击主区关闭（保留原行为）
-    if (adminMain) {
-      adminMain.addEventListener('click', function() {
-        if (sidebar.classList.contains('open')) closeSidebar();
-      });
-    }
-    // 点侧栏里的链接后自动收起抽屉
-    sidebar.addEventListener('click', function(e) {
-      if (e.target.closest('.conv')) closeSidebar();
-    });
-  }
-
-  // 数字滚动动画（统计卡片）
-  document.querySelectorAll('.stat-card .num').forEach(function(el) {
-    var text = el.textContent.trim();
-    var num = parseInt(text, 10);
-    if (isNaN(num) || num === 0) return;
-    var duration = 800;
-    var start = performance.now();
-    el.textContent = '0';
-    function animate(now) {
-      var progress = Math.min((now - start) / duration, 1);
-      var ease = 1 - Math.pow(1 - progress, 3);
-      el.textContent = Math.floor(ease * num).toLocaleString();
-      if (progress < 1) requestAnimationFrame(animate);
-    }
-    requestAnimationFrame(animate);
-  });
-});
-
-// 自定义输入框模态框（重置密码、设置值等）
 function showInputModal(options) {
   return new Promise(function(resolve) {
     var overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
     overlay.innerHTML = '<div class="modal-box" style="max-width:420px">'
       + '<div class="modal-title info"><i class="fa fa-key"></i>' + (options.title || '请输入') + '</div>'
-      + '<div style="padding:0 0 20px">'
-      + '<p style="margin:0 0 12px;font-size:14px;color:var(--text-secondary)">' + (options.msg || '') + '</p>'
-      + '<input type="' + (options.type || 'password') + '" id="modal-input" placeholder="' + (options.placeholder || '') + '" class="modal-input">'
-      + '<p id="modal-input-error" style="margin:8px 0 0;font-size:13px;color:var(--danger);display:none">' + (options.errorMsg || '输入不合法') + '</p>'
+      + '<div style="margin-bottom:16px">'
+      + '<p style="margin:0 0 10px;font-size:13.5px;color:var(--text-secondary)">' + (options.msg || '') + '</p>'
+      + '<input type="' + (options.type || 'password') + '" id="modal-input" class="modal-input" placeholder="' + (options.placeholder || '') + '">'
+      + '<p id="modal-input-error" style="margin:6px 0 0;font-size:12px;color:var(--error);display:none">' + (options.errorMsg || '输入不合法') + '</p>'
       + '</div>'
-      + '<div class="modal-actions" style="padding:0 0 0">'
-      + '<button class="btn" id="modal-cancel">取消</button>'
-      + '<button class="btn primary" id="modal-confirm">' + (options.confirmText || '确定') + '</button>'
+      + '<div class="modal-actions">'
+      + '<button type="button" class="btn" id="modal-cancel">取消</button>'
+      + '<button type="button" class="btn primary" id="modal-confirm">' + (options.confirmText || '确定') + '</button>'
       + '</div></div>';
     document.body.appendChild(overlay);
     requestAnimationFrame(function() { overlay.classList.add('show'); });
-
     var input = overlay.querySelector('#modal-input');
     var error = overlay.querySelector('#modal-input-error');
     setTimeout(function() { input.focus(); }, 100);
@@ -313,151 +75,271 @@ function showInputModal(options) {
       setTimeout(function() { overlay.remove(); }, 200);
       resolve(result);
     }
-
     overlay.querySelector('#modal-cancel').addEventListener('click', function() { close(null); });
     overlay.querySelector('#modal-confirm').addEventListener('click', function() {
       var val = input.value.trim();
-      if (options.validate && !options.validate(val)) {
-        error.style.display = 'block';
-        input.focus();
-        return;
-      }
+      if (options.validate && !options.validate(val)) { error.style.display = 'block'; input.focus(); return; }
       error.style.display = 'none';
       close(val);
     });
-    input.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') {
-        overlay.querySelector('#modal-confirm').click();
-      }
-    });
-    overlay.addEventListener('click', function(e) {
-      if (e.target === overlay) close(null);
-    });
+    input.addEventListener('keydown', function(e) { if (e.key === 'Enter') overlay.querySelector('#modal-confirm').click(); });
+    overlay.addEventListener('click', function(e) { if (e.target === overlay) close(null); });
   });
 }
 
-/* ============================================================
-   侧栏局部刷新（SPA 式导航）
-   点侧栏链接时 fetch 目标页，只替换 .admin-body 内容，
-   保持外框/侧栏/滚动位置，避免整页白屏重载。
-   ============================================================ */
-(function () {
+/* ---- 删除行（articles 里的 <button onclick="deleteItem(...)"> 调用） ---- */
+function deleteItem(url, btn, msg) {
+  if (btn) btn.disabled = true;
+  showModal({ type: 'danger', title: '确认删除', msg: msg || '删除后无法恢复，确定要删除吗？', confirmText: '删除' })
+    .then(function(ok) {
+      if (!ok) { if (btn) btn.disabled = false; return; }
+      fetch(url, { method: 'POST', redirect: 'follow' })
+        .then(function(r) {
+          if (r.ok) {
+            showToast('删除成功', 'success');
+            if (btn && btn.closest) {
+              var tr = btn.closest('tr');
+              if (tr) { tr.style.opacity = '0'; setTimeout(function() { tr.remove(); }, 240); }
+            } else {
+              location.reload();
+            }
+          } else {
+            if (btn) btn.disabled = false;
+            showToast('操作失败', 'error');
+          }
+        })
+        .catch(function() { if (btn) btn.disabled = false; showToast('网络错误', 'error'); });
+    });
+}
+
+/* ---- 侧栏当前页匹配与高亮（最长前缀匹配，/admin 单独精确匹配） ---- */
+function syncSidebarActive(url) {
+  url = url || location.pathname + location.search;
+  var cleanPath = url.split('?')[0];
+  var params = new URLSearchParams(url.indexOf('?') >= 0 ? url.slice(url.indexOf('?')) : '');
+  var isNew = cleanPath === '/admin/articles/new';
+  var isTrash = params.get('trash') === '1';
+  var best = null, bestScore = -1;
+  document.querySelectorAll('#sbNav .nav-item').forEach(function(a) {
+    var href = a.getAttribute('href');
+    if (!href) return;
+    a.classList.remove('active');
+    if (href === '/admin/articles' && (isNew || isTrash)) return;
+    if (href === '/admin/articles/new' && !isNew) return;
+    var hit = false;
+    var score = 0;
+    if (href === '/admin') { hit = cleanPath === '/admin'; score = 10; }
+    else if (cleanPath === href || cleanPath.indexOf(href + '/') === 0) { hit = true; score = href.length; }
+    if (hit && score > bestScore) { best = a; bestScore = score; }
+  });
+  if (best) {
+    best.classList.add('active');
+    var grp = best.closest('.sb-group');
+    if (grp) {
+      var catEl = grp.querySelector('.sb-group-lb');
+      var crumb = document.querySelector('.admin-topbar .tb-cat');
+      if (catEl && crumb) crumb.textContent = catEl.textContent.trim();
+    }
+  }
+}
+
+/* ---- 页面初始化（首次加载与 SPA 局部刷新共用） ---- */
+function initAdminDynamic(root) {
+  root = root || document;
+  // textarea 自动高度（表单辅助输入，不碰 Markdown 编辑器本体）
+  root.querySelectorAll('textarea.auto-resize').forEach(function(ta) {
+    if (ta.dataset.resizeBound) return;
+    ta.dataset.resizeBound = '1';
+    function resize() {
+      ta.style.height = 'auto';
+      if (ta.scrollHeight > 0) ta.style.height = (ta.scrollHeight + 2) + 'px';
+    }
+    ta.addEventListener('input', resize);
+    resize();
+  });
+  syncSidebarActive();
+}
+
+/* ---- SPA 局部刷新（只针对侧栏导航链接与分页/筛选，不拦截表单内嵌脚本特殊页） ---- */
+(function() {
   if (window.__adminSPAReady) return;
   window.__adminSPAReady = true;
 
-  var body = document.querySelector('.admin-body');
-  if (!body) return;
-
-  // 用「无外框」查询参数也可以，但这里直接解析整页 HTML 取 .admin-body
   var cache = {};
-
+  var spabar = null;
   function setLoading(on) {
-    var bar = document.getElementById('admin-spa-bar');
-    if (!bar) {
-      if (!on) return;
-      bar = document.createElement('div');
-      bar.id = 'admin-spa-bar';
-      document.body.appendChild(bar);
+    if (!spabar) {
+      spabar = document.createElement('div');
+      spabar.id = 'admin-spa-bar';
+      document.body.appendChild(spabar);
     }
-    bar.classList.toggle('on', on);
-  }
-
-  function extract(html) {
-    var doc = new DOMParser().parseFromString(html, 'text/html');
-    var nb = doc.querySelector('.admin-body');
-    var title = doc.querySelector('.admin-topbar h1');
-    return {
-      html: nb ? nb.innerHTML : '',
-      title: title ? title.textContent : '',
-    };
+    spabar.classList.toggle('on', !!on);
   }
 
   function runScripts(container) {
-    // 内联 <script> 通过 innerHTML 插入不会执行，需要手动重建
-    container.querySelectorAll('script').forEach(function (old) {
+    container.querySelectorAll('script').forEach(function(old) {
       var s = document.createElement('script');
-      if (old.src) {
-        s.src = old.src;
-      } else {
-        s.textContent = old.textContent;
-      }
+      if (old.src) s.src = old.src;
+      else s.textContent = old.textContent;
       old.parentNode.replaceChild(s, old);
     });
   }
 
+  // 含复杂编辑器/裁剪/自定义顶层脚本的页面走整页跳转更稳妥
+  function isComplexTarget(href) {
+    return href.indexOf('/admin/articles/new') === 0 ||
+           (/\/admin\/articles\/\d+\/edit/.test(href));
+  }
+
   function navigate(url, push) {
+    if (isComplexTarget(url)) { location.href = url; return; }
     if (push !== false) history.pushState({ spa: true }, '', url);
     setLoading(true);
 
-    var doIt = function (html) {
-      var r = extract(html);
-      if (!r.html) { location.href = url; return; }
+    function applyHTML(html) {
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var nb = doc.querySelector('.admin-body');
+      var title = doc.querySelector('.admin-topbar h1');
+      var ttag = doc.querySelector('title');
+      if (!nb) { location.href = url; return; }
 
-      body.style.opacity = '0';
-      body.style.transition = 'opacity .12s ease';
+      var body = document.querySelector('.admin-body');
+      body.innerHTML = nb.innerHTML;
+      runScripts(body);
+      if (title) document.querySelector('.admin-topbar h1').textContent = title.textContent;
+      if (ttag) document.title = ttag.textContent;
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      syncSidebarActive(url);
+      initAdminDynamic(body);
+      setLoading(false);
+    }
 
-      setTimeout(function () {
-        body.innerHTML = r.html;
-        runScripts(body);
-        var h1 = document.querySelector('.admin-topbar h1');
-        if (h1 && r.title) h1.textContent = r.title;
-        body.style.opacity = '1';
-        window.scrollTo(0, 0);
-        document.documentElement.scrollTop = 0;
-
-        // 同步侧栏激活态
-        document.querySelectorAll('.conv-list .conv').forEach(function (a) {
-          var href = a.getAttribute('href');
-          var hit = (href === url) || (href !== '/admin' && url.indexOf(href) === 0);
-          a.classList.toggle('active', hit);
-        });
-        setLoading(false);
-      }, 120);
-    };
-
-    if (cache[url]) { doIt(cache[url]); return; }
     fetch(url, { credentials: 'same-origin' })
-      .then(function (res) {
+      .then(function(res) {
         if (!res.ok) throw new Error(res.status);
         return res.text();
       })
-      .then(function (html) {
-        cache[url] = html;
-        doIt(html);
-      })
-      .catch(function () {
-        setLoading(false);
-        location.href = url;   // 失败回退整页跳转
-      });
+      .then(applyHTML)
+      .catch(function() { setLoading(false); location.href = url; });
   }
 
-  // 拦截侧栏会话卡片点击
-  document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('.conv-list .conv');
-    if (!a) return;
-    var href = a.getAttribute('href');
-    if (!href || href.charAt(0) !== '/') return;
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
-    e.preventDefault();
-    navigate(href);
+  document.addEventListener('click', function(e) {
+    // 侧栏链接
+    var sbLink = e.target.closest && e.target.closest('#sbNav a.nav-item');
+    if (sbLink) {
+      closeDrawer();
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+      var h = sbLink.getAttribute('href');
+      if (!h || h.charAt(0) !== '/') return;
+      e.preventDefault();
+      navigate(h);
+      return;
+    }
+    // 主区内分页页码/筛选链接（非 /edit /new /preview /export /restore 等写操作或特殊流）
+    var mainLink = e.target.closest && e.target.closest('.admin-body .pagination a, .admin-body .art-tabs a');
+    if (mainLink && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) {
+      var mh = mainLink.getAttribute('href');
+      if (mh && mh.charAt(0) === '/' && !isComplexTarget(mh)) {
+        e.preventDefault();
+        navigate(mh);
+      }
+    }
   });
 
-  // 暴露给导轨等其他入口复用
+  window.addEventListener('popstate', function() { navigate(location.pathname + location.search, false); });
   window.__adminSpaNavigate = navigate;
 
-  // 浏览器前进/后退
-  window.addEventListener('popstate', function () {
-    navigate(location.pathname + location.search, false);
+  /* ---- 移动端抽屉 ---- */
+  function openDrawer() {
+    var sb = document.getElementById('adminSidebar');
+    var mask = document.getElementById('sbDrawerMask');
+    if (sb) sb.classList.add('open');
+    if (mask) mask.classList.add('show');
+  }
+  function closeDrawer() {
+    var sb = document.getElementById('adminSidebar');
+    var mask = document.getElementById('sbDrawerMask');
+    if (sb) sb.classList.remove('open');
+    if (mask) mask.classList.remove('show');
+  }
+  document.addEventListener('click', function(e) {
+    if (e.target.closest && e.target.closest('#sidebarToggle')) {
+      e.stopPropagation();
+      var sb = document.getElementById('adminSidebar');
+      if (sb && sb.classList.contains('open')) closeDrawer(); else openDrawer();
+    } else if (e.target.id === 'sbDrawerMask') {
+      closeDrawer();
+    }
   });
 
-  // 加载条样式
-  var st = document.createElement('style');
-  st.textContent = [
-    '#admin-spa-bar{position:fixed;top:0;left:0;right:0;height:2.5px;z-index:9999;',
-    'background:linear-gradient(90deg,transparent,var(--primary,#07c160),transparent);',
-    'transform:scaleX(0);transform-origin:left;opacity:0;transition:opacity .2s}',
-    '#admin-spa-bar.on{opacity:1;animation:spaBar 1s ease-in-out infinite}',
-    '@keyframes spaBar{0%{transform:scaleX(0)}50%{transform:scaleX(.7)}100%{transform:scaleX(1)}}'
-  ].join('');
-  document.head.appendChild(st);
+  /* ---- 侧栏搜索过滤 + 快捷键 ---- */
+  document.addEventListener('input', function(e) {
+    if (e.target.id !== 'sideSearch') return;
+    var q = e.target.value.trim().toLowerCase();
+    var box = e.target.closest('.sb-search');
+    if (box) box.classList.toggle('has-value', q.length > 0);
+    var any = false;
+    document.querySelectorAll('#sbNav .sb-group').forEach(function(g) {
+      var hitG = false;
+      g.querySelectorAll('.nav-item').forEach(function(a) {
+        var hay = (a.textContent + ' ' + (a.getAttribute('data-kw') || '')).toLowerCase();
+        var terms = q ? q.split(/\s+/).filter(Boolean) : [];
+        var hit = terms.every(function(t) { return hay.indexOf(t) !== -1; });
+        a.style.display = hit ? '' : 'none';
+        if (hit) hitG = true;
+      });
+      g.style.display = (!q || hitG) ? '' : 'none';
+      if (hitG) any = true;
+    });
+    var empty = document.getElementById('sbEmpty');
+    if (empty) empty.style.display = (!q || any) ? 'none' : 'block';
+  });
+
+  document.addEventListener('keydown', function(e) {
+    var inp = document.getElementById('sideSearch');
+    if (!inp) return;
+    if (e.key === '/' && document.activeElement !== inp && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+      e.preventDefault();
+      inp.focus();
+    }
+    if (e.target === inp) {
+      if (e.key === 'Escape') { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.blur(); }
+      if (e.key === 'Enter') {
+        var first = [...document.querySelectorAll('#sbNav .nav-item')].find(function(a) { return a.style.display !== 'none'; });
+        if (first) { e.preventDefault(); location.href = first.getAttribute('href'); }
+      }
+    }
+    // Ctrl+K 聚焦侧栏搜索
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
+      e.preventDefault();
+      if (window.innerWidth <= 980) openDrawer();
+      inp.focus();
+      inp.select();
+    }
+  });
+
+  document.addEventListener('click', function(e) {
+    if (e.target.closest && e.target.closest('#sideSearchClear')) {
+      var inp = document.getElementById('sideSearch');
+      if (inp) { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.focus(); }
+    }
+  });
+
+  /* ---- 明暗模式 ---- */
+  document.addEventListener('DOMContentLoaded', function() {
+    var ml = document.getElementById('adminModeLight');
+    var md = document.getElementById('adminModeDark');
+    function syncMode() {
+      var dark = md && md.checked;
+      document.documentElement.classList.toggle('dark', !!dark);
+      localStorage.setItem('darkMode', dark ? 'true' : 'false');
+      if (ml) ml.checked = !dark;
+      if (md) md.checked = !!dark;
+    }
+    if (ml) ml.addEventListener('change', syncMode);
+    if (md) md.addEventListener('change', syncMode);
+    if (ml && md) { var isDark = document.documentElement.classList.contains('dark'); ml.checked = !isDark; md.checked = isDark; }
+    initAdminDynamic(document);
+  });
 })();
