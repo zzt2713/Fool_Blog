@@ -12,7 +12,6 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"fool_blog_go/internal/ai"
 	"fool_blog_go/internal/email"
 	"fool_blog_go/internal/middleware"
 	"fool_blog_go/internal/model"
@@ -447,12 +446,9 @@ func (h *Handler) APIGuestbook() gin.HandlerFunc {
 				return
 			}
 			content := strings.TrimSpace(req.Content)
-			// 与网页端留言一致：先过 AI 内容审核
-			safe, reason, aiErr := ai.CheckComment(content)
-			if aiErr != nil {
-				log.Printf("[AI] 留言审核失败: %v", aiErr)
-			} else if !safe {
-				c.JSON(200, gin.H{"code": 1, "msg": "留言内容违规：" + reason})
+			// 与网页端留言一致：敏感词快速过滤 + AI 内容审核
+			if safe, reason := h.checkUserText(content, "留言"); !safe {
+				c.JSON(200, gin.H{"code": 1, "msg": reason})
 				return
 			}
 			msg := &model.Message{

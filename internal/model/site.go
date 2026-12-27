@@ -26,6 +26,9 @@ type SiteSetting struct {
 	// 站点默认外观：新访客首次访问时用的背景色与主题色（用户可在前台自行覆盖）
 	DefaultBgColor      string `gorm:"size:16" json:"default_bg_color"`
 	DefaultPrimaryColor string `gorm:"size:16" json:"default_primary_color"`
+	// 敏感词快速过滤（uapis profanitycheck）：开启后评论与留言先过词库检测，再走原有 AI 审核
+	ProfanityEnabled bool   `gorm:"default:true" json:"profanity_enabled"`
+	ProfanityAPIKey  string `gorm:"size:128" json:"profanity_api_key"`
 	ICPInfo               string     `gorm:"size:255" json:"icp_info"`
 	SecurityRecordInfo    string     `gorm:"size:255" json:"security_record_info"`
 	GitHubURL             string     `gorm:"size:255" json:"github_url"`

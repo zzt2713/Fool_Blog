@@ -22,7 +22,6 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"fool_blog_go/internal/ai"
 	"fool_blog_go/internal/i18n"
 	"fool_blog_go/internal/middleware"
 	"fool_blog_go/internal/model"
@@ -1010,12 +1009,9 @@ func (h *Handler) Guestbook() gin.HandlerFunc {
 				c.Redirect(http.StatusFound, gbPath+"?error=1")
 				return
 			}
-			// AI 内容审核
-			safe, reason, aiErr := ai.CheckComment(content)
-			if aiErr != nil {
-				log.Printf("[AI] 留言审核失败: %v", aiErr)
-			} else if !safe {
-				c.Redirect(http.StatusFound, gbPath+"?error=2&reason="+reason)
+			// 敏感词快速过滤 + AI 语义审核
+			if safe, reason := h.checkUserText(content, "留言"); !safe {
+				c.Redirect(http.StatusFound, gbPath+"?error=2&reason="+url.QueryEscape(reason))
 				return
 			}
 			msg := &model.Message{
@@ -1199,13 +1195,9 @@ func (h *Handler) PostComment() gin.HandlerFunc {
 			respond(400, gin.H{"error": "评论内容不能为空"})
 			return
 		}
-		// AI 内容审核
-		safe, reason, aiErr := ai.CheckComment(content)
-		if aiErr != nil {
-			log.Printf("[AI] 评论审核失败: %v", aiErr)
-			// AI 服务异常时放行，不影响用户评论
-		} else if !safe {
-			respond(400, gin.H{"error": "评论内容违规：" + reason})
+		// 敏感词快速过滤 + AI 语义审核
+		if safe, reason := h.checkUserText(content, "评论"); !safe {
+			respond(400, gin.H{"error": reason})
 			return
 		}
 		// parent_id 存「实际被回复的那条评论」，这样「回复 @某某」能显示对人。

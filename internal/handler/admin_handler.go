@@ -906,6 +906,11 @@ func (h *Handler) AdminSiteUpdate() gin.HandlerFunc {
 		site.DefaultCover = strings.TrimSpace(c.PostForm("default_cover"))
 		site.DefaultBgColor = strings.TrimSpace(c.PostForm("default_bg_color"))
 		site.DefaultPrimaryColor = strings.TrimSpace(c.PostForm("default_primary_color"))
+		// 敏感词过滤配置：开关默认开启（未提交表示关闭），Key 非空才更新（留空保留原 Key）
+		site.ProfanityEnabled = c.PostForm("profanity_enabled") == "on"
+		if key := strings.TrimSpace(c.PostForm("profanity_api_key")); key != "" {
+			site.ProfanityAPIKey = key
+		}
 		site.ICPInfo = c.PostForm("icp_info")
 		site.SecurityRecordInfo = c.PostForm("security_record_info")
 		site.GitHubURL = strings.TrimSpace(c.PostForm("github_url"))

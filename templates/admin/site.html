@@ -21,6 +21,7 @@
       <button type="button" class="on" data-pane="basic">基本资料</button>
       <button type="button" data-pane="content">内容与公告</button>
       <button type="button" data-pane="look">外观与壁纸</button>
+      <button type="button" data-pane="mod">内容审核</button>
       <button type="button" data-pane="social">社交与备案</button>
     </div>
 
@@ -186,6 +187,27 @@
             <div class="st-sec-ctl">
               <div class="field-block"><label class="field-label">ICP 备案</label><input name="icp_info" value="{{ .Setting.ICPInfo }}" placeholder="京ICP备XXXXXXXX号"></div>
               <div class="field-block" style="margin-top:14px"><label class="field-label">公安备案</label><input name="security_record_info" value="{{ .Setting.SecurityRecordInfo }}" placeholder="京公网安备 XXXXXXXXXXXXX号"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {{/* ========= 内容审核 ========= */}}
+      <div class="panel st-pane" data-pane="mod" hidden>
+        <h3>内容审核 <span class="muted" style="font-size:12px;font-weight:400">评论区与留言板敏感词过滤</span></h3>
+        <div style="padding:6px 20px 20px">
+          <div class="st-sec">
+            <div><div class="st-sec-lb">uapis 敏感词检测</div><div class="st-sec-ds">评论和留言提交时，先调用 uapis 快速词库检测，再经过原有 AI 审核</div></div>
+            <div class="st-sec-ctl">
+              <label class="pin-card" style="border:0;padding:0 0 14px">
+                <input type="checkbox" name="profanity_enabled" {{ if .Setting.ProfanityEnabled }}checked{{ end }}>
+                <span class="pin-card-body">启用评论区 / 留言板敏感词过滤</span>
+              </label>
+              <div class="field-block">
+                <label class="field-label">uapis API Key</label>
+                <input type="password" name="profanity_api_key" value="" autocomplete="new-password" placeholder="{{ if .Setting.ProfanityAPIKey }}已配置密钥（不修改请留空）{{ else }}uapi-xxxxxxxxxxxxxxxx{{ end }}">
+                <span class="hint">密钥保存在数据库中，不会进入代码仓库。{{ if .Setting.ProfanityAPIKey }}当前已配置密钥；输入新 Key 才会覆盖。{{ end }}接口超时或故障时自动降级放行（仅走 AI 审核），不会卡住评论。</span>
+              </div>
             </div>
           </div>
         </div>
