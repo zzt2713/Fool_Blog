@@ -33,11 +33,12 @@ var botKeywords = []string{
 	"duckduckbot", "yandexbot", "applebot", "bingbot", "googlebot",
 	"semrush", "ahrefs", "mj12bot", "dotbot", "petalbot", "bytespider",
 	"uptimerobot", "pingdom", "statuscake", "gtmetrix",
+	"meta-webindexer", "hatchfeed", "externalagent", "googleother", "facebookexternalhit",
 }
 
-// isBot 按 UA 判断是否为爬虫/自动化工具。
+// IsBot 按 UA 判断是否为爬虫/自动化工具。
 // UA 为空也当作机器人：真实浏览器一定会带 UA。
-func isBot(ua string) bool {
+func IsBot(ua string) bool {
 	if strings.TrimSpace(ua) == "" {
 		return true
 	}
@@ -149,7 +150,7 @@ func needsVisitorStats(c *gin.Context) bool {
 func TrackVisitor(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 只有「像页面」的请求才需要 nonce；静态资源、爬虫都不发。
-		if !isBot(c.GetHeader("User-Agent")) && shouldCountVisit(c) &&
+		if !IsBot(c.GetHeader("User-Agent")) && shouldCountVisit(c) &&
 			c.Request.Method == http.MethodGet {
 			c.Set("visitNonce", NewVisitNonce(clientIP(c)))
 		}

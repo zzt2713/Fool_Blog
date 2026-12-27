@@ -343,11 +343,17 @@ func (h *Handler) favoriteCounts(lists ...[]model.Article) map[uint]int {
 
 // shouldCountView 判断这次文章访问是否计入浏览量。
 //
-// 三个条件：
-//  1. 已登录用户是作者本人或管理员 → 不计（自己看自己不算读者）
-//  2. 访客标识：登录用户按 user:<ID>，未登录按 ip:<真实IP>
-//  3. 5 分钟窗口内同一访客同一文章只计一次（见 view_limiter.go）
+// 四个条件：
+//  1. 爬虫/自动化 UA → 不计（Meta 索引/链接预览等会轮换 IP 刷量）
+//  2. 已登录用户是作者本人或管理员 → 不计（自己看自己不算读者）
+//  3. 访客标识：登录用户按 user:<ID>，未登录按 ip:<真实IP>
+//  4. 5 分钟窗口内同一访客同一文章只计一次（见 view_limiter.go）
 func (h *Handler) shouldCountView(c *gin.Context, article model.Article) bool {
+	// 爬虫/自动化工具不计浏览量：Meta 索引、链接预览等会用大量轮换 IP
+	// 反复抓取同一篇文章，靠 IP 限频拦不住。
+	if middleware.IsBot(c.GetHeader("User-Agent")) {
+		return false
+	}
 	visitor := ""
 	if u := middleware.CurrentUser(c); u != nil {
 		if u.ID == article.AuthorID || u.IsAdmin() {
