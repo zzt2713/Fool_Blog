@@ -23,10 +23,10 @@
   {{ range .Messages }}
   <div class="ns-card ns-card-p" style="margin-bottom:12px">
     <div style="display:flex;gap:12px">
-      <div class="ns-ava">{{ if .User }}{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}{{ firstChar .Nickname }}{{ end }}{{ else }}{{ firstChar .Nickname }}{{ end }}</div>
+      <div class="ns-ava">{{ if .User }}{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}{{ firstChar .User.Nickname }}{{ end }}{{ else }}{{ firstChar .User.Nickname }}{{ end }}</div>
       <div style="flex:1;min-width:0">
         <div style="display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap">
-          <b>{{ .Nickname }}</b>
+          <b>{{ if .User }}{{ .User.Nickname }}{{ else }}{{ .Nickname }}{{ end }}</b>
           {{ if .User }}<span class="ns-pill">Lv.{{ .User.Level }}</span>{{ end }}
           <span class="ns-faint ns-num" style="margin-left:auto;font-size:12px">{{ formatTime .CreatedAt }}</span>
         </div>

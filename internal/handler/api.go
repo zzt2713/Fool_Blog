@@ -483,7 +483,11 @@ func (h *Handler) APIGuestbook() gin.HandlerFunc {
 			if m.User != nil {
 				user = gin.H{"id": m.User.ID, "nickname": m.User.Nickname, "avatar": m.User.Avatar, "avatar_frame": m.User.AvatarFrame, "level": m.User.Level, "level_title": model.GetLevelTitleFromMap(m.User.Level), "is_admin": m.User.IsAdmin(), "is_super_admin": m.User.IsSuperAdmin()}
 			}
-			result[i] = gin.H{"id": m.ID, "nickname": m.Nickname, "content": m.Content, "user": user, "created_at": m.CreatedAt}
+			nick := m.Nickname
+			if m.User != nil && m.User.Nickname != "" {
+				nick = m.User.Nickname
+			}
+			result[i] = gin.H{"id": m.ID, "nickname": nick, "content": m.Content, "user": user, "created_at": m.CreatedAt}
 		}
 		c.JSON(200, gin.H{"code": 0, "data": gin.H{
 			"messages": result, "page": page, "total": total, "has_next": int64(page*pageSize) < total,

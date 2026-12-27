@@ -48,7 +48,7 @@
     {{ range .Messages }}
       <tr>
         <td class="row-check"><input type="checkbox" name="ids" value="{{ .ID }}" class="row-check-box"></td>
-        <td><strong>{{ .Nickname }}</strong>{{ if .User }} <span class="muted" style="font-size:11.5px">#{{ .ID }}</span>{{ end }}</td>
+        <td><strong>{{ if .User }}{{ .User.Nickname }}{{ else }}{{ .Nickname }}{{ end }}</strong>{{ if .User }} <span class="muted" style="font-size:11.5px">#{{ .ID }}</span>{{ end }}</td>
         <td style="max-width:380px;white-space:pre-wrap">{{ .Content }}</td>
         <td class="muted" style="font-family:var(--mono);font-size:11.5px">{{ .IP }}</td>
         <td>{{ if eq .Status 0 }}<span class="badge ok">正常</span>{{ else }}<span class="badge warn">已隐藏</span>{{ end }}</td>
