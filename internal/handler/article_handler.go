@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -101,6 +102,45 @@ func (h *Handler) AdminArticles() gin.HandlerFunc {
 			"articles.updated_at, articles.deleted_at").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&articles)
 
+		// 构建来源切换 Tab 的完整链接。必须用 url.Values 编码且模板直接输出完整 URL，
+		// 不能在模板里把预拼的 "&q=..." 内嵌进 ?author=user{{ $qs }} ——
+		// html/template 会把内嵌变量里的 & 和 = 二次转义成 %26 / %3d，
+		// 导致浏览器请求 ?author=user%26sort%3dnew（author 变成 "user&sort=new"），
+		// 出现「点了我的文章 / AI 专区完全没变化」的 bug。
+		qsBuild := func(author string, status string) string {
+			vals := url.Values{}
+			if author != "" {
+				vals.Set("author", author)
+			}
+			if status != "" {
+				vals.Set("status", status)
+			}
+			if q != "" {
+				vals.Set("q", q)
+			}
+			if sortBy != "" && sortBy != "new" {
+				vals.Set("sort", sortBy)
+			}
+			enc := vals.Encode()
+			if enc != "" {
+				return "/admin/articles?" + enc
+			}
+			return "/admin/articles"
+		}
+		// 当前来源（trash 单独处理）：user / ai / ""；status=="0" 表示草稿视图
+		activeTab := authorFilter
+		if trash {
+			activeTab = "trash"
+		} else if statusStr == "0" {
+			activeTab = "draft"
+		}
+		tabURLs := gin.H{
+			"all":   qsBuild("", ""),
+			"user":  qsBuild("user", ""),
+			"ai":    qsBuild("ai", ""),
+			"draft": qsBuild("", "0"),
+		}
+
 		notified, _ := strconv.Atoi(c.Query("notified"))
 		c.HTML(http.StatusOK, "admin_articles", h.adminView(c, gin.H{
 			"Title":        "文章管理",
@@ -116,6 +156,8 @@ func (h *Handler) AdminArticles() gin.HandlerFunc {
 			"Trash":        trash,
 			"Sort":         sortBy,
 			"AuthorFilter": authorFilter,
+			"ActiveTab":    activeTab,
+			"TabURLs":      tabURLs,
 			"HasAIAuthor":  service.AIAuthorID(h.DB) != 0,
 		}))
 	}

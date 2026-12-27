@@ -19,20 +19,13 @@
   </div>
 </div>
 
-{{ if not .Trash }}
-{{ $qs := "" }}
-{{ if .Q }}{{ $qs = printf "&q=%s" .Q }}{{ end }}
-{{ if .Status }}{{ $qs = printf "%s&status=%s" $qs .Status }}{{ end }}
-{{ if .Sort }}{{ $qs = printf "%s&sort=%s" $qs .Sort }}{{ end }}
-{{ $allQs := $qs }}{{ if $allQs }}{{ $allQs = printf "?%s" (slice $allQs 1) }}{{ end }}
 <div class="art-tabs">
-  <a class="art-tab{{ if and (eq .AuthorFilter "") (ne .Status "0") }} on{{ end }}" href="/admin/articles{{ $allQs }}">全部</a>
-  <a class="art-tab{{ if eq .AuthorFilter "user" }} on{{ end }}" href="/admin/articles?author=user{{ $qs }}"><i class="fa fa-user"></i> 我的文章</a>
-  {{ if .HasAIAuthor }}<a class="art-tab{{ if eq .AuthorFilter "ai" }} on{{ end }}" href="/admin/articles?author=ai{{ $qs }}"><i class="fa fa-magic"></i> AI 专区</a>{{ end }}
-  <a class="art-tab{{ if eq .Status "0" }} on{{ end }}" href="/admin/articles?status=0"><i class="fa fa-file-o"></i> 草稿</a>
-  <a class="art-tab" href="/admin/articles?trash=1">回收站</a>
+  <a class="art-tab{{ if eq .ActiveTab "" }} on{{ end }}" href="{{ index .TabURLs "all" }}">全部</a>
+  <a class="art-tab{{ if eq .ActiveTab "user" }} on{{ end }}" href="{{ index .TabURLs "user" }}"><i class="fa fa-user"></i> 我的文章</a>
+  {{ if .HasAIAuthor }}<a class="art-tab{{ if eq .ActiveTab "ai" }} on{{ end }}" href="{{ index .TabURLs "ai" }}"><i class="fa fa-magic"></i> AI 专区</a>{{ end }}
+  <a class="art-tab{{ if eq .ActiveTab "draft" }} on{{ end }}" href="{{ index .TabURLs "draft" }}"><i class="fa fa-file-o"></i> 草稿</a>
+  <a class="art-tab{{ if eq .ActiveTab "trash" }} on{{ end }}" href="/admin/articles?trash=1">回收站</a>
 </div>
-{{ end }}
 
 <div class="toolbar">
   <form method="get" class="inline-form">
@@ -169,7 +162,12 @@
   </div>
 </form>
 
-{{ template "pagination" . }}
+{{ $curTabQS := "" }}{{ if .AuthorFilter }}{{ $curTabQS = printf "&author=%s" .AuthorFilter }}{{ end }}{{ if .Trash }}{{ $curTabQS = printf "%s&trash=1" $curTabQS }}{{ end }}{{ if and .Sort (ne .Sort "new") }}{{ $curTabQS = printf "%s&sort=%s" $curTabQS .Sort }}{{ end }}
+<nav class="pagination" style="margin-top:20px;justify-content:center">
+  {{ if .HasPrev }}<a class="pg-num" href="/admin/articles?page={{ sub .Page 1 }}{{ if .Q }}&q={{ .Q | urlquery }}{{ end }}{{ if .Status }}&status={{ .Status }}{{ end }}{{ $curTabQS }}">上一页</a>{{ end }}
+  <span class="pg-num pg-current">{{ .Page }}</span>
+  {{ if .HasNext }}<a class="pg-num" href="/admin/articles?page={{ add .Page 1 }}{{ if .Q }}&q={{ .Q | urlquery }}{{ end }}{{ if .Status }}&status={{ .Status }}{{ end }}{{ $curTabQS }}">下一页</a>{{ end }}
+</nav>
 
 <div class="row-more-pop" id="rowMorePop">
   <a href="#" data-act="preview"><i class="fa fa-external-link"></i> 前台预览</a>
@@ -189,7 +187,7 @@ function togglePin(id, field, value, btn) {
     .then(function(r) { return r.json(); })
     .then(function(d) {
       if (d.ok) {
-        var newVal = Number(value) === 1 ? 0 : 1;
+        var newVal = Number(value);
         btn.classList.toggle('active', newVal === 1);
         btn.setAttribute('onclick', "togglePin(" + id + ",'" + field + "'," + newVal + ",this)");
         showToast('已更新', 'success');

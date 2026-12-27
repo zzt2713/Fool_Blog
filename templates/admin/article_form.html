@@ -549,6 +549,7 @@ function updatePreview() {
   mdTa.style.height = 'auto';
   // 面板被向导隐藏时 scrollHeight 为 0，此时不要写高度，避免把编辑框压成 2px
   if (mdTa.scrollHeight > 0) mdTa.style.height = (mdTa.scrollHeight + 2) + 'px';
+  mdPreview.style.maxHeight = 'none';
   mdPreview.innerHTML = renderMarkdown(mdTa.value || '*暂无内容*');
 }
 

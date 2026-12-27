@@ -52,7 +52,7 @@
 .editor-toolbar .btn:hover { background: var(--bg-hover); }
 
 .editor-split {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 0 !important;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 !important;
   min-height: 440px; align-items: stretch !important;
 }
 .editor-split.no-preview { grid-template-columns: minmax(0, 1fr); }
@@ -63,8 +63,9 @@
   box-shadow: none !important; resize: vertical; background: var(--bg-container) !important;
 }
 .editor-split > .md-preview {
-  padding: 16px 20px; min-height: 440px; max-height: 720px; overflow: auto;
+  padding: 16px 20px; min-height: 440px; max-height: none; overflow: visible;
   background: var(--bg-container); font-size: 14px; line-height: 1.75;
+  height: auto; overflow-wrap: break-word;
 }
 .md-preview.hidden, .editor-split.no-preview .md-preview { display: none !important; }
 
