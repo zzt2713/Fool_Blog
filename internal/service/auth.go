@@ -100,12 +100,12 @@ func ResetPassword(db *gorm.DB, email, newPassword string) (*model.User, error) 
 	return &u, nil
 }
 
-func ResetPasswordByUsername(db *gorm.DB, username, newPassword string) (*model.User, error) {
+func ResetPasswordByID(db *gorm.DB, userID uint, emailAddr, newPassword string) (*model.User, error) {
 	if len(newPassword) < 6 {
 		return nil, errors.New("密码至少 6 位")
 	}
 	var u model.User
-	if err := db.Where("username = ?", username).First(&u).Error; err != nil {
+	if err := db.Where("id = ? AND email = ?", userID, emailAddr).First(&u).Error; err != nil {
 		return nil, errors.New("用户不存在")
 	}
 	hash, err := util.HashPassword(newPassword)

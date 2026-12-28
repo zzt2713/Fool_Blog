@@ -223,3 +223,11 @@ func VerifyCode(emailAddr, code, scene string) bool {
 	delete(codes, key)
 	return true
 }
+
+// SeedVerifyCode stores a verification code without sending mail.
+// It is only used by tests.
+func SeedVerifyCode(emailAddr, code, scene string) {
+	codesMu.Lock()
+	defer codesMu.Unlock()
+	codes[codeKey(emailAddr, scene)] = &codeEntry{Code: code, CreatedAt: time.Now()}
+}
