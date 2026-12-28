@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"fool_blog_go/internal/email"
 	"fool_blog_go/internal/middleware"
@@ -240,8 +242,9 @@ func (h *Handler) ForgotSubmit() gin.HandlerFunc {
 			return
 		}
 		ip := c.ClientIP()
-		var count int64
-		if err := h.DB.Model(&model.User{}).Where("username = ? AND email = ?", username, emailAddr).Count(&count).Error; err != nil {
+		var matched model.User
+		err := h.DB.Where("username = ? AND email = ?", username, emailAddr).First(&matched).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			log.Printf("[Forgot] 查询用户失败: %v", err)
 			c.HTML(http.StatusInternalServerError, "forgot", h.viewData(c, gin.H{
 				"Title": "忘记密码", "Error": "服务暂时不可用，请稍后重试",
@@ -249,7 +252,7 @@ func (h *Handler) ForgotSubmit() gin.HandlerFunc {
 			}))
 			return
 		}
-		if count > 0 {
+		if err == nil {
 			if wait := middleware.ReserveEmailSend(emailAddr, ip); wait > 0 {
 				c.JSON(http.StatusTooManyRequests, gin.H{"error": "操作过于频繁，请 " + formatWait(wait) + " 后再试"})
 				return
@@ -275,7 +278,14 @@ func (h *Handler) ForgotSubmit() gin.HandlerFunc {
 		}
 		session := sessions.Default(c)
 		session.Set("reset_email", emailAddr)
-		session.Set("reset_username", username)
+		session.Delete("reset_username")
+		if err == nil {
+			session.Set("reset_user_id", int(matched.ID))
+		} else {
+			// 用户名和邮箱不属于同一账号时，清掉之前可能留下的重置授权，
+			// 避免这次提交把会话改成可以重置另一个账号。
+			session.Delete("reset_user_id")
+		}
 		if err := session.Save(); err != nil {
 			log.Printf("[Forgot] 保存重置会话失败: %v", err)
 			c.HTML(http.StatusInternalServerError, "forgot", h.viewData(c, gin.H{
@@ -307,11 +317,11 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		session := sessions.Default(c)
 		emailAddr, _ := session.Get("reset_email").(string)
-		username, _ := session.Get("reset_username").(string)
-		if emailAddr == "" || username == "" {
+		if emailAddr == "" {
 			c.Redirect(http.StatusFound, "/forgot")
 			return
 		}
+		resetUserID, hasResetUser := sessionUserID(session.Get("reset_user_id"))
 		if ok, wait := middleware.AllowPasswordReset(c.ClientIP(), emailAddr); !ok {
 			c.HTML(http.StatusTooManyRequests, "reset", h.viewData(c, gin.H{
 				"Title": "重置密码",
@@ -348,7 +358,7 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 			}))
 			return
 		}
-		if !email.VerifyCode(emailAddr, code, "reset") {
+		if !hasResetUser || !email.VerifyCode(emailAddr, code, "reset") {
 			c.HTML(http.StatusOK, "reset", h.viewData(c, gin.H{
 				"Title": "重置密码",
 				"Error": "验证码错误或已过期",
@@ -356,7 +366,7 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 			}))
 			return
 		}
-		u, err := service.ResetPasswordByUsername(h.DB, username, password)
+		u, err := service.ResetPasswordByID(h.DB, resetUserID, emailAddr, password)
 		if err != nil {
 			c.HTML(http.StatusOK, "reset", h.viewData(c, gin.H{
 				"Title": "重置密码",
@@ -368,6 +378,7 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 		middleware.InvalidateUserCache(u.ID)
 		session.Delete("reset_email")
 		session.Delete("reset_username")
+		session.Delete("reset_user_id")
 		if err := session.Save(); err != nil {
 			log.Printf("[Reset] 清理重置会话失败: %v", err)
 		}
@@ -688,4 +699,22 @@ func readQQResponse(resp *http.Response) ([]byte, error) {
 		return nil, fmt.Errorf("QQ API 响应过大")
 	}
 	return body, nil
+}
+
+func sessionUserID(v any) (uint, bool) {
+	switch n := v.(type) {
+	case int:
+		if n > 0 {
+			return uint(n), true
+		}
+	case int64:
+		if n > 0 {
+			return uint(n), true
+		}
+	case uint:
+		if n > 0 {
+			return n, true
+		}
+	}
+	return 0, false
 }
