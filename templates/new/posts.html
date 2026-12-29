@@ -2,15 +2,21 @@
 {{ template "new_head" . }}
 {{ template "new_nav" . }}
 
-<div class="ns-wrap" style="padding-top:32px">
-  <div style="margin-bottom:20px">
-    <h1 style="font-size:28px;margin:0;font-weight:750;letter-spacing:-.02em">{{ .Title }}</h1>
-    <p style="margin:6px 0 0;color:var(--ns-muted);font-size:13.5px">共 <b style="color:var(--ns-text)">{{ .Total }}</b> 篇{{ if .IsAI }}（本专区文章由 AI 自动生成，未经人工审核）{{ end }}</p>
-  </div>
+<header class="ns-plain-head">
+  <p class="ns-plain-kicker">文章</p>
+  <h1>{{ .Title }}</h1>
+  <p class="ns-plain-sub">共 {{ .Total }} 篇{{ if .IsAI }} · 本专区文章由 AI 自动生成，未经人工审核{{ end }}</p>
+</header>
 
-  <div class="ns-tabs">
-    <a class="ns-tab {{ if not .FilterTag }}on{{ end }}" href="{{ .BasePath }}">全部标签</a>
-    {{ range .Tags }}<a class="ns-tab {{ if eq $.FilterTag (printf "%d" .ID) }}on{{ end }}" href="{{ $.BasePath }}?tag={{ .ID }}"># {{ .Name }}</a>{{ end }}
+<div class="ns-page-sheet ns-page-posts">
+
+<div class="ns-wrap" style="padding-top:32px">
+  <div class="ns-filter-bar">
+    <label for="nsPostTag">按标签筛选</label>
+    <select id="nsPostTag" onchange="if(this.value) location.href=this.value">
+      <option value="{{ .BasePath }}" {{ if not .FilterTag }}selected{{ end }}>全部文章</option>
+      {{ range .Tags }}<option value="{{ $.BasePath }}?tag={{ .ID }}" {{ if eq $.FilterTag (printf "%d" .ID) }}selected{{ end }}>{{ .Name }}</option>{{ end }}
+    </select>
   </div>
 
   <div class="ns-3col">
@@ -31,6 +37,8 @@
     {{ if .HasNext }}<a href="{{ .BasePath }}?page={{ add .Page 1 }}{{ if .FilterTag }}&tag={{ .FilterTag }}{{ end }}">下一页</a>{{ end }}
   </nav>
   {{ end }}
+</div>
+
 </div>
 
 {{ template "new_foot" . }}

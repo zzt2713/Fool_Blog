@@ -2,21 +2,33 @@
 {{ template "new_head" . }}
 {{ template "new_nav" . }}
 
-<div class="ns-wrap" style="padding-top:32px">
-  <div style="margin-bottom:20px">
-    <h1 style="font-size:28px;margin:0;font-weight:750;letter-spacing:-.02em">相册</h1>
-    <p style="margin:6px 0 0;color:var(--ns-muted);font-size:13.5px">共 <b style="color:var(--ns-text)">{{ .Total }}</b> 张图片 · {{ .MonthCount }} 个月份 · {{ .YearCount }} 个年份（文章内嵌图片）</p>
-  </div>
+<header class="ns-plain-head">
+  <p class="ns-plain-kicker">图集</p>
+  <h1>相册</h1>
+  <p class="ns-plain-sub">共 {{ .Total }} 张图片 · {{ .MonthCount }} 个月份</p>
+</header>
 
+<div class="ns-page-sheet ns-page-album">
+
+<div class="ns-wrap ns-album-board">
   {{ if .Years }}
+  <div class="ns-album-side ns-album-bar">
+    <span class="ns-album-bar-label">按月份看</span>
+  <nav class="ns-album-years" aria-label="年份锚点">
+    {{ range .Years }}{{ $y := .Year }}{{ range .Months }}
+    <a href="#{{ if .Anchor }}{{ .Anchor }}{{ else }}y{{ $y }}-m{{ .Month }}{{ end }}">{{ $y }} 年 {{ .Month }} 月 <em>{{ len .Images }}</em></a>
+    {{ end }}{{ end }}
+  </nav>
+  </div>
+  <div class="ns-album-main">
   {{ range .Years }}
     {{ $yr := .Year }}
     {{ range .Months }}
-    <div style="margin-bottom:28px">
-      <h3 style="font-size:16px;font-weight:600;margin:0 0 12px">{{ $yr }} 年 {{ .Month }} 月 <span class="ns-faint" style="font-size:12px;font-weight:400">({{ len .Images }} 张)</span></h3>
+    <div id="{{ if .Anchor }}{{ .Anchor }}{{ else }}y{{ $yr }}-m{{ .Month }}{{ end }}" style="margin-bottom:28px;scroll-margin-top:84px">
+      <h3 class="ns-album-month" style="font-size:16px;font-weight:600;margin:0 0 12px">{{ $yr }} 年 {{ .Month }} 月 <span class="ns-faint" style="font-size:12px;font-weight:400">({{ len .Images }} 张)</span></h3>
       <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px" class="ns-album-grid">
         {{ range .Images }}
-        <a href="{{ .Src }}" target="_blank" class="ns-card" style="overflow:hidden;border-radius:10px;display:block" title="{{ .Name }}">
+        <a href="{{ .Src }}" class="ns-card ns-album-item" data-ns-album="{{ .Src }}" style="overflow:hidden;border-radius:10px;display:block" title="{{ .Name }}">
           <div style="aspect-ratio:16/10;overflow:hidden;background:var(--ns-surface-2)">
             <img src="{{ .Thumb }}" alt="{{ .Name }}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block">
           </div>
@@ -29,6 +41,7 @@
     </div>
     {{ end }}
   {{ end }}
+  </div>
   {{ else }}
   <div class="ns-card ns-card-p ns-muted" style="text-align:center">相册暂无图片</div>
   {{ end }}
@@ -38,5 +51,7 @@
 @media (max-width:900px){.ns-album-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 @media (max-width:560px){.ns-album-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}}
 </style>
+</div>
+
 {{ template "new_foot" . }}
 {{ end }}

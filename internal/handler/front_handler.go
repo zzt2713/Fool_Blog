@@ -652,33 +652,27 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 		// 原来是两条独立 SELECT（各 LIMIT 1），改成 UNION ALL 一次拿回两条，
 		// 少一次数据库往返。AI/非 AI 的池子过滤仍然生效。
 		var prevArticle, nextArticle *model.Article
-		type pnRow struct {
-			model.Article
-			Dir int
-		}
-		var pnRows []pnRow
 		poolCond := "is_ai = ?"
 		isAI := 0
 		if article.IsAI {
 			isAI = 1
 		}
-		h.DB.Raw(`
-				(SELECT articles.*, 0 AS dir FROM articles
-				 WHERE status = ? AND `+poolCond+` AND (display_time, id) < (?, ?)
-				 ORDER BY display_time DESC, id DESC LIMIT 1)
-				UNION ALL
-				(SELECT articles.*, 1 AS dir FROM articles
-				 WHERE status = ? AND `+poolCond+` AND (display_time, id) > (?, ?)
-				 ORDER BY display_time ASC, id ASC LIMIT 1)`,
-			model.ArticleStatusPublished, isAI, article.DisplayTime, article.ID,
-			model.ArticleStatusPublished, isAI, article.DisplayTime, article.ID,
-		).Scan(&pnRows)
-		for i := range pnRows {
-			if pnRows[i].Dir == 0 {
-				prevArticle = &pnRows[i].Article
-			} else {
-				nextArticle = &pnRows[i].Article
-			}
+		var prevRows, nextRows []model.Article
+		h.DB.Raw(`SELECT articles.* FROM articles
+			 WHERE status = ? AND `+poolCond+` AND (display_time, id) < (?, ?)
+			 ORDER BY display_time DESC, id DESC LIMIT 1`,
+			model.ArticleStatusPublished, isAI, article.DisplayTime.Format("2006-01-02 15:04:05"), article.ID,
+		).Scan(&prevRows)
+		h.DB.Raw(`SELECT articles.* FROM articles
+			 WHERE status = ? AND `+poolCond+` AND (display_time, id) > (?, ?)
+			 ORDER BY display_time ASC, id ASC LIMIT 1`,
+			model.ArticleStatusPublished, isAI, article.DisplayTime.Format("2006-01-02 15:04:05"), article.ID,
+		).Scan(&nextRows)
+		if len(prevRows) > 0 {
+			prevArticle = &prevRows[0]
+		}
+		if len(nextRows) > 0 {
+			nextArticle = &nextRows[0]
 		}
 
 		// AI 发布的文章要在正文里明确标注，读者需知道内容由 AI 生成

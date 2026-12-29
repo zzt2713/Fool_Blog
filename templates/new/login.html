@@ -1,0 +1,43 @@
+{{ define "new_login" }}
+{{ template "new_head" . }}
+{{ template "new_nav" . }}
+
+<div class="ns-auth">
+  <div class="ns-auth-shell">
+    <div class="ns-auth-card">
+    <h1>登录</h1>
+    <p class="ns-auth-sub">欢迎回来，继续看新版页面。</p>
+    {{ if .Error }}<div class="ns-auth-err">{{ .Error }}</div>{{ end }}
+    <form action="/login_new" method="post">
+      <input type="hidden" name="next" value="{{ .Next }}">
+      <label class="ns-auth-field">用户名
+        <input class="ns-inp" name="username" value="{{ .Username }}" required autofocus autocomplete="username" placeholder="用户名">
+      </label>
+      <div class="ns-auth-field">
+        <div class="ns-auth-label-row"><label for="ns-login-pwd">密码</label><a href="/forgot_new" style="color:var(--ns-accent)">忘记密码</a></div>
+        <span class="ns-auth-pass">
+          <input class="ns-inp" id="ns-login-pwd" type="password" name="password" required autocomplete="current-password" placeholder="密码">
+          <button type="button" class="ns-auth-eye" onclick="nsTogglePwd(this)" aria-label="显示密码"><i class="fa fa-eye"></i></button>
+        </span>
+      </div>
+      <button type="submit" class="ns-btn ns-btn-pri" style="width:100%">登录</button>
+    </form>
+    {{ if .GitHubEnabled }}
+    <div class="ns-auth-divider"><span>或</span></div>
+    <a class="ns-gh" href="/auth/github?next={{ .Next | urlquery }}"><i class="fa fa-github"></i> 使用 GitHub 登录</a>
+    {{ end }}
+    <div class="ns-auth-foot">还没有账号？<a href="/register_new">立即注册</a></div>
+  </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  var p = new URLSearchParams(location.search);
+  var msg = p.get('msg');
+  if (msg && window.nsToast) { nsToast(msg); history.replaceState(null, '', location.pathname); }
+});
+</script>
+
+{{ template "new_foot" . }}
+{{ end }}

@@ -2,31 +2,32 @@
 {{ template "new_head" . }}
 {{ template "new_nav" . }}
 
-<div class="ns-wrap" style="max-width:1080px;padding-top:30px">
-  <div class="ns-art-hd" style="padding-top:0;max-width:none">
-    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
-      {{ range .Article.Tags }}<a class="ns-tag" href="/tag_new/{{ .ID }}"># {{ .Name }}</a>{{ end }}
-      {{ if .IsAIArticle }}<span class="ns-pill-ai ns-pill">AI 自动生成</span>{{ end }}
+<header class="ns-art-hero {{ if .Article.Cover }}has-cover{{ end }}">
+  {{ if .Article.Cover }}<img class="ns-art-hero-img" src="{{ .Article.Cover }}" alt="">{{ end }}
+  <div class="ns-art-hero-copy">
+    <div class="ns-art-hero-tags">
+      {{ range .Article.Tags }}<a href="/tag_new/{{ .ID }}"># {{ .Name }}</a>{{ end }}
+      {{ if .IsAIArticle }}<span>AI 自动生成</span>{{ end }}
     </div>
-    <h1 class="ns-art-title">{{ .Article.Title }}</h1>
-    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;color:var(--ns-muted);font-size:13px;padding-bottom:20px;border-bottom:1px solid var(--ns-border)">
-      {{ if .Article.Author }}
-      <a class="ns-ava" href="/user_new/{{ .Article.Author.ID }}">{{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}" alt="">{{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}</a>
-      <a href="/user_new/{{ .Article.Author.ID }}" style="font-weight:600;color:var(--ns-text)">{{ .Article.Author.Nickname }}</a>
-      <span>·</span>
-      {{ end }}
+    <h1>{{ .Article.Title }}</h1>
+    <div class="ns-art-hero-meta">
+      {{ if .Article.Author }}<a href="/user_new/{{ .Article.Author.ID }}">{{ .Article.Author.Nickname }}</a><span>·</span>{{ end }}
       <span class="ns-num">{{ formatTime .Article.CreatedAt }}</span><span>·</span>
       <span class="ns-num">{{ .Article.ViewCount }} {{ call .T "art.views" }}</span><span>·</span>
       <span class="ns-num">{{ .CommentCount }} {{ call .T "art.comments" }}</span><span>·</span>
       <span class="ns-num">{{ wordCount .Article.ContentMD }} {{ call .T "art.words" }}</span>
     </div>
-    {{ if .Article.Cover }}
-    <img src="{{ .Article.Cover }}" alt="{{ .Article.Title }}" style="width:100%;max-height:400px;object-fit:cover;border-radius:12px;margin-top:20px">
-    {{ end }}
   </div>
+</header>
+
+<div class="ns-wrap ns-art-shell" style="max-width:1080px">
 
   <div class="ns-art-grid" style="margin-top:28px">
-    <article style="min-width:0">
+    <article class="ns-art-paper" style="min-width:0">
+      <section class="ns-ai-review" id="ns-ai-review" data-article-id="{{ .Article.ID }}" data-has="{{ if .AIReviewHTML }}1{{ else }}0{{ end }}">
+        <button type="button" class="ns-ai-toggle" data-ns-ai-review><span class="ns-ai-badge">AI</span> AI 审阅 <span class="ns-ai-state">展开</span></button>
+        <div class="ns-ai-body ns-prose" id="ns-ai-review-body" hidden>{{ if .AIReviewHTML }}{{ safehtml .AIReviewHTML }}{{ end }}</div>
+      </section>
       <div class="ns-prose">{{ safehtml .Article.ContentHTML }}</div>
 
       <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:10px;padding:22px 0;margin:28px 0;border-top:1px solid var(--ns-border);border-bottom:1px solid var(--ns-border)">
@@ -37,6 +38,12 @@
           <i class="fa fa-star"></i> <span class="fav-txt">{{ if .Favorited }}已收藏{{ else }}收藏{{ end }}</span>
         </button>
         <button type="button" class="ns-btn" onclick="if(navigator.clipboard){navigator.clipboard.writeText(location.href);nsToast('链接已复制，快去分享吧');}"><i class="fa fa-share-alt"></i> 分享</button>
+        <button type="button" class="ns-btn" data-ns-qr><i class="fa fa-qrcode"></i> 二维码</button>
+        {{ if .CurrentUser }}
+        <button type="button" class="ns-btn {{ if .Subscribed }}ns-btn-pri{{ end }}" data-ns-subscribe data-subscribed="{{ .Subscribed }}"><i class="fa fa-bell-o"></i> {{ if .Subscribed }}已订阅{{ else }}订阅更新{{ end }}</button>
+        {{ else }}
+        <a class="ns-btn" href="/login_new?next={{ .RequestURI | urlquery }}"><i class="fa fa-bell-o"></i> 登录后订阅</a>
+        {{ end }}
       </div>
 
       {{ if .Article.Tags }}
@@ -52,15 +59,27 @@
 
       {{/* 评论区 */}}
       <section id="comments" style="scroll-margin-top:80px">
-        <div style="font-size:20px;font-weight:700;margin-bottom:16px">评论（{{ .CommentCount }}）</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+          <div style="font-size:20px;font-weight:700">评论（{{ .CommentCount }}）</div>
+          <div class="ns-cmt-sort">
+            <a href="?sort=new#comments" class="{{ if ne .SortOrder "hot" }}on{{ end }}">最新</a>
+            <a href="?sort=hot#comments" class="{{ if eq .SortOrder "hot" }}on{{ end }}">最热</a>
+          </div>
+        </div>
         {{ if .Article.PinLocked }}
           <div class="ns-card ns-card-p ns-muted" style="margin-bottom:20px">此文章已锁定，暂不支持评论</div>
         {{ else }}
           <div class="ns-card ns-card-p" style="margin-bottom:20px">
             <form method="post" action="/article/{{ .Article.ID }}/comment" data-ns-ajax-comment="{{ .Article.ID }}">
-              <textarea class="ns-inp" name="content" rows="3" placeholder="{{ if .CurrentUser }}{{ call .T "art.comment_ph" }}{{ else }}登录后即可发表评论{{ end }}" {{ if not .CurrentUser }}readonly{{ end }}></textarea>
+              <textarea class="ns-inp" id="ns-comment-input" name="content" rows="3" placeholder="{{ if .CurrentUser }}{{ call .T "art.comment_ph" }}{{ else }}登录后即可发表评论{{ end }}" {{ if not .CurrentUser }}readonly{{ end }}></textarea>
+              {{ if .CurrentUser }}<div class="ns-emoji">
+                <button type="button" class="ns-btn ns-btn-sm" data-ns-emoji-toggle title="插入表情"><i class="fa fa-smile-o"></i> 表情</button>
+                <div class="ns-emoji-picker" id="ns-emoji-picker" hidden>
+                  <button type="button" data-ns-emoji>😊</button><button type="button" data-ns-emoji>😂</button><button type="button" data-ns-emoji>🤣</button><button type="button" data-ns-emoji>😍</button><button type="button" data-ns-emoji>🥰</button><button type="button" data-ns-emoji>😘</button><button type="button" data-ns-emoji>😜</button><button type="button" data-ns-emoji>🤔</button><button type="button" data-ns-emoji>👍</button><button type="button" data-ns-emoji>👏</button><button type="button" data-ns-emoji>🎉</button><button type="button" data-ns-emoji>❤️</button><button type="button" data-ns-emoji>🔥</button><button type="button" data-ns-emoji>✨</button><button type="button" data-ns-emoji>😭</button><button type="button" data-ns-emoji>😅</button>
+                </div>
+              </div>{{ end }}
               <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px">
-                <span style="font-size:12px;color:var(--ns-faint)">{{ if .CurrentUser }}发表评论 +5 EXP · 友善交流{{ else }}<a href="/login?next={{ .RequestURI | urlquery }}" style="color:var(--ns-accent)">点击登录</a> 后发表评论{{ end }}</span>
+                <span style="font-size:12px;color:var(--ns-faint)">{{ if .CurrentUser }}发表评论 +5 EXP · 友善交流{{ else }}<a href="/login_new?next={{ .RequestURI | urlquery }}" style="color:var(--ns-accent)">点击登录</a> 后发表评论{{ end }}</span>
                 <button type="submit" class="ns-btn ns-btn-sm ns-btn-pri">发表评论</button>
               </div>
             </form>
@@ -70,7 +89,7 @@
         <div>
           {{ range .CommentItems }}
           <div class="ns-cm {{ if gt .Depth 0 }}is-reply{{ end }}">
-            <a class="ns-ava" href="/user_new/{{ .Comment.User.ID }}">{{ if .Comment.User }}{{ if .Comment.User.Avatar }}<img src="{{ .Comment.User.Avatar }}" alt="">{{ else }}{{ firstChar .Comment.User.Nickname }}{{ end }}{{ else }}匿{{ end }}</a>
+            <a class="ns-ava avatar-wrap" href="/user_new/{{ .Comment.User.ID }}" {{ if and .Comment.User .Comment.User.AvatarFrame }}style="--avatar-frame:url('/static/avatar_frames/{{ .Comment.User.AvatarFrame }}')"{{ end }}>{{ if .Comment.User }}{{ if .Comment.User.Avatar }}<img src="{{ .Comment.User.Avatar }}" alt="">{{ else }}{{ firstChar .Comment.User.Nickname }}{{ end }}{{ else }}匿{{ end }}</a>
             <div style="flex:1;min-width:0">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px">
                 <b>{{ if .Comment.User }}{{ .Comment.User.Nickname }}{{ else }}用户{{ end }}</b>
@@ -82,6 +101,7 @@
               <div style="display:flex;gap:14px;font-size:12px;color:var(--ns-faint)">
                 <button type="button" style="border:0;background:none;padding:0;color:inherit;font-size:12px" data-ns-like-cm="{{ .Comment.ID }}">👍 <span class="cm-like-n ns-num">{{ .Comment.LikeCount }}</span></button>
                 {{ if not $.Article.PinLocked }}{{ if $.CurrentUser }}<button type="button" style="border:0;background:none;padding:0;color:inherit;font-size:12px" data-ns-reply="{{ .Comment.ID }}">回复</button>{{ end }}{{ end }}
+                {{ if $.CurrentUser }}<button type="button" style="border:0;background:none;padding:0;color:inherit;font-size:12px" data-ns-report="{{ .Comment.ID }}">举报</button>{{ end }}
               </div>
               {{ if not $.Article.PinLocked }}<div id="reply-box-{{ .Comment.ID }}" hidden data-article-id="{{ $.Article.ID }}" style="margin-top:10px">
                 <textarea class="ns-inp" rows="2" placeholder="回复 @{{ if .Comment.User }}{{ .Comment.User.Nickname }}{{ end }}"></textarea>
@@ -94,6 +114,19 @@
           {{ end }}
         </div>
       </section>
+
+      {{ $clast := pageTotal .CommentRootTotal .CommentPageSize }}
+      {{ if gt $clast 1 }}
+      <nav class="ns-pager">
+        {{ if gt .CommentPage 1 }}<a href="?sort={{ .SortOrder }}&page={{ sub .CommentPage 1 }}#comments">上一页</a>{{ end }}
+        {{ range $p := pageItems .CommentPage .CommentRootTotal .CommentPageSize 2 }}
+          {{ if eq $p 0 }}<span style="border:0;background:none">…</span>
+          {{ else if eq $p $.CommentPage }}<span class="cur">{{ $p }}</span>
+          {{ else }}<a href="?sort={{ $.SortOrder }}&page={{ $p }}#comments">{{ $p }}</a>{{ end }}
+        {{ end }}
+        {{ if lt .CommentPage $clast }}<a href="?sort={{ .SortOrder }}&page={{ add .CommentPage 1 }}#comments">下一页</a>{{ end }}
+      </nav>
+      {{ end }}
 
       {{ if .RelatedArticles }}
       <div style="margin-top:40px">
@@ -118,7 +151,7 @@
       <div class="ns-card ns-card-p" style="padding:16px 18px">
         <div style="display:flex;align-items:center;gap:10px">
           {{ if .Article.Author }}
-          <a class="ns-ava" href="/user_new/{{ .Article.Author.ID }}">{{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}">{{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}</a>
+          <a class="ns-ava avatar-wrap" href="/user_new/{{ .Article.Author.ID }}" {{ if .Article.Author.AvatarFrame }}style="--avatar-frame:url('/static/avatar_frames/{{ .Article.Author.AvatarFrame }}')"{{ end }}>{{ if .Article.Author.Avatar }}<img src="{{ .Article.Author.Avatar }}">{{ else }}{{ firstChar .Article.Author.Nickname }}{{ end }}</a>
           <div><b style="font-size:14px">{{ .Article.Author.Nickname }}</b><div style="font-size:11.5px;color:var(--ns-faint)">Lv.{{ .Article.Author.Level }} · 作者</div></div>
           {{ end }}
         </div>

@@ -2,13 +2,22 @@
 {{ template "new_head" . }}
 {{ template "new_nav" . }}
 
-<div class="ns-wrap" style="padding-top:32px">
+<header class="ns-plain-head">
+  <p class="ns-plain-kicker">账号</p>
+  <h1>个人中心</h1>
+  <p class="ns-plain-sub">{{ .Me.Nickname }}</p>
+</header>
+
+<div class="ns-page-sheet ns-page-me">
+
+<div class="ns-wrap ns-me-board">
   {{ if .Message }}<div class="ns-alert-ok ns-card ns-card-p" style="margin-bottom:16px;background:var(--ns-ok-bg);color:var(--ns-ok);border-color:transparent">✓ {{ .Message }}</div>{{ end }}
   {{ if .Error }}<div class="ns-alert-err ns-card ns-card-p" style="margin-bottom:16px;background:rgba(220,38,38,.1);color:var(--ns-err);border-color:transparent">⚠ {{ .Error }}</div>{{ end }}
+  <div class="ns-me-shell">
 
-  {{/* 个人顶部卡 */}}
-  <div class="ns-card ns-card-p" style="padding:26px 28px;margin-bottom:22px;background:linear-gradient(115deg,var(--ns-accent-soft),transparent 70%),var(--ns-surface)">
-    <div style="display:flex;align-items:center;gap:22px;flex-wrap:wrap">
+  <aside class="ns-me-rail">
+  <div class="ns-card ns-card-p ns-me-id">
+    <div class="ns-me-id-inner">
       <div style="position:relative;flex-shrink:0">
         <div class="ns-ava" style="width:88px;height:88px;font-size:32px">{{ if .Me.Avatar }}<img src="{{ .Me.Avatar }}" alt="">{{ else }}{{ firstChar .Me.Nickname }}{{ end }}</div>
         {{ if .Me.AvatarFrame }}<img src="/static/avatar_frames/{{ .Me.AvatarFrame }}" alt="" style="position:absolute;left:-22px;top:-22px;width:132px;height:132px;pointer-events:none">{{ end }}
@@ -32,6 +41,15 @@
         <button type="button" class="ns-btn {{ if not .CheckedInToday }}ns-btn-pri{{ end }}" data-ns-checkin {{ if .CheckedInToday }}disabled style="opacity:.75"{{ end }}>
           {{ if .CheckedInToday }}✓ 今日已签到{{ else }}立即签到 +EXP{{ end }}
         </button>
+        <div class="ns-checkin-cal" id="ns-checkin-cal">
+          <div class="ns-cal-hd">
+            <button type="button" data-ns-cal="prev" aria-label="上个月">‹</button>
+            <b id="ns-cal-title">签到日历</b>
+            <button type="button" data-ns-cal="next" aria-label="下个月">›</button>
+          </div>
+          <div class="ns-cal-week"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+          <div class="ns-cal-grid" id="ns-cal-grid"></div>
+        </div>
         <div style="display:flex;gap:6px;justify-content:stretch">
           <button type="button" class="ns-btn ns-btn-sm" style="flex:1" onclick="document.getElementById('nsAvatarFile').click()">上传头像</button>
           <input type="file" id="nsAvatarFile" accept="image/*" style="display:none">
@@ -42,7 +60,9 @@
     </div>
   </div>
 
-  <div style="display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:22px;align-items:start" class="ns-me-grid">
+  </aside>
+  <div class="ns-me-work">
+  <div class="ns-me-grid">
     <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
       {{/* 基本资料 */}}
       <div class="ns-card ns-card-p">
@@ -50,10 +70,16 @@
         <form id="nsProfileForm" method="post" action="/me_new">
           <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px" class="ns-2col">
             <label style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--ns-muted)">昵称<input class="ns-inp" name="nickname" value="{{ .Me.Nickname }}"></label>
-            <label style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--ns-muted)">邮箱（修改需验证码）<input class="ns-inp" type="email" name="email" value="{{ .Me.Email }}"></label>
+            <label style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--ns-muted)">邮箱（修改需验证码）
+              <span style="display:flex;gap:8px">
+                <input class="ns-inp" id="nsEmailInput" type="email" name="email" value="{{ .Me.Email }}">
+                <button type="button" class="ns-btn ns-btn-sm" data-ns-email-code style="flex-shrink:0">发送验证码</button>
+              </span>
+            </label>
           </div>
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--ns-muted);margin-top:14px">邮箱验证码<input class="ns-inp" name="email_code" maxlength="6" placeholder="修改邮箱时填写" autocomplete="one-time-code"></label>
           <label style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--ns-muted);margin-top:14px">个人简介<textarea class="ns-inp" name="bio" rows="2">{{ .Me.Bio }}</textarea></label>
-          <div style="margin-top:12px;font-size:12px;color:var(--ns-faint)">修改密码请前往 <a href="/forgot" style="color:var(--ns-accent)">忘记密码 / 重置密码</a></div>
+          <div style="margin-top:12px;font-size:12px;color:var(--ns-faint)">修改密码请前往 <a href="/forgot_new" style="color:var(--ns-accent)">忘记密码 / 重置密码</a></div>
           <div style="margin-top:14px"><button type="submit" class="ns-btn ns-btn-pri ns-btn-sm">保存资料</button></div>
         </form>
       </div>
@@ -107,5 +133,22 @@
 }
 @media (max-width:560px){.ns-2col{grid-template-columns:minmax(0,1fr)!important}}
 </style>
+  </div>
+  </div>
+</div>
+
+<div class="ns-crop" id="ns-crop" hidden>
+  <div class="ns-crop-box">
+    <b>裁剪头像</b>
+    <div class="ns-crop-stage"><img id="ns-crop-img" alt=""><div class="ns-crop-mask"></div></div>
+    <label>缩放 <input type="range" id="ns-crop-zoom" min="1" max="3" step="0.01" value="1"></label>
+    <canvas id="ns-crop-preview" width="120" height="120"></canvas>
+    <div class="ns-crop-actions">
+      <button type="button" class="ns-btn ns-btn-sm" id="ns-crop-cancel">取消</button>
+      <button type="button" class="ns-btn ns-btn-sm ns-btn-pri" id="ns-crop-ok">使用这张</button>
+    </div>
+  </div>
+</div>
+
 {{ template "new_foot" . }}
 {{ end }}

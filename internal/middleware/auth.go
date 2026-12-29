@@ -138,7 +138,11 @@ func AuthRequired() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if CurrentUser(c) == nil {
 			if isHTMLRequest(c) {
-				c.Redirect(http.StatusFound, "/login?next="+c.Request.URL.RequestURI())
+				loginPath := "/login"
+				if strings.Contains(c.Request.URL.Path, "_new") {
+					loginPath = "/login_new"
+				}
+				c.Redirect(http.StatusFound, loginPath+"?next="+c.Request.URL.RequestURI())
 			} else {
 				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"code": 401, "msg": "未登录"})
 				return
