@@ -648,32 +648,7 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 		}
 
 		// 上一篇/下一篇：与前台列表同口径（display_time 倒序），取相邻两篇
-		// 上一篇/下一篇：合并成一次查询。
-		// 原来是两条独立 SELECT（各 LIMIT 1），改成 UNION ALL 一次拿回两条，
-		// 少一次数据库往返。AI/非 AI 的池子过滤仍然生效。
-		var prevArticle, nextArticle *model.Article
-		poolCond := "is_ai = ?"
-		isAI := 0
-		if article.IsAI {
-			isAI = 1
-		}
-		var prevRows, nextRows []model.Article
-		h.DB.Raw(`SELECT articles.* FROM articles
-			 WHERE status = ? AND `+poolCond+` AND (display_time, id) < (?, ?)
-			 ORDER BY display_time DESC, id DESC LIMIT 1`,
-			model.ArticleStatusPublished, isAI, article.DisplayTime.Format("2006-01-02 15:04:05"), article.ID,
-		).Scan(&prevRows)
-		h.DB.Raw(`SELECT articles.* FROM articles
-			 WHERE status = ? AND `+poolCond+` AND (display_time, id) > (?, ?)
-			 ORDER BY display_time ASC, id ASC LIMIT 1`,
-			model.ArticleStatusPublished, isAI, article.DisplayTime.Format("2006-01-02 15:04:05"), article.ID,
-		).Scan(&nextRows)
-		if len(prevRows) > 0 {
-			prevArticle = &prevRows[0]
-		}
-		if len(nextRows) > 0 {
-			nextArticle = &nextRows[0]
-		}
+		prevArticle, nextArticle := h.loadNeighborArticles(&article)
 
 		// AI 发布的文章要在正文里明确标注，读者需知道内容由 AI 生成
 		isAIArticle := article.IsAI
@@ -704,6 +679,46 @@ func (h *Handler) ArticleDetail() gin.HandlerFunc {
 			"ArticleNewCSS": true,
 		}))
 	}
+}
+
+// loadNeighborArticles 一次查出当前文章的上一篇和下一篇。
+// 比较绑定完整 DisplayTime，保留小数秒，避免同一秒内的文章被跳过。
+// SQLite 不接受以括号开头的 (SELECT ...) UNION ALL (SELECT ...)，
+// 所以两边都包成派生表；MySQL 同样支持这种写法。AI/非 AI 池子过滤仍然生效。
+func (h *Handler) loadNeighborArticles(article *model.Article) (prevArticle, nextArticle *model.Article) {
+	type pnRow struct {
+		model.Article
+		Dir int
+	}
+	var pnRows []pnRow
+	poolCond := "is_ai = ?"
+	isAI := 0
+	if article.IsAI {
+		isAI = 1
+	}
+	h.DB.Raw(`
+		SELECT * FROM (
+			SELECT articles.*, 0 AS dir FROM articles
+			 WHERE status = ? AND `+poolCond+` AND (display_time, id) < (?, ?)
+			 ORDER BY display_time DESC, id DESC LIMIT 1
+		) AS prev_neighbor
+		UNION ALL
+		SELECT * FROM (
+			SELECT articles.*, 1 AS dir FROM articles
+			 WHERE status = ? AND `+poolCond+` AND (display_time, id) > (?, ?)
+			 ORDER BY display_time ASC, id ASC LIMIT 1
+		) AS next_neighbor`,
+		model.ArticleStatusPublished, isAI, article.DisplayTime, article.ID,
+		model.ArticleStatusPublished, isAI, article.DisplayTime, article.ID,
+	).Scan(&pnRows)
+	for i := range pnRows {
+		if pnRows[i].Dir == 0 {
+			prevArticle = &pnRows[i].Article
+		} else {
+			nextArticle = &pnRows[i].Article
+		}
+	}
+	return prevArticle, nextArticle
 }
 
 // Search 文章搜索（标题/摘要/正文/标签）

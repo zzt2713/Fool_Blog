@@ -460,7 +460,11 @@ func CommentRateLimit() gin.HandlerFunc {
 func GuestbookRateLimit() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if ok, _ := guestbookLimiter.Allow(rateKey(c)); !ok {
-			c.Redirect(http.StatusFound, "/guestbook?error=rate")
+			gbPath := "/guestbook"
+			if c.GetBool("ui_new") {
+				gbPath = "/guestbook_new"
+			}
+			c.Redirect(http.StatusFound, gbPath+"?error=rate")
 			c.Abort()
 			return
 		}

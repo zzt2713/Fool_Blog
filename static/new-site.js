@@ -481,9 +481,10 @@
   }
 
   /* 留言板非 JS 原生提交（POST 到 /guestbook_new 会自动跳回 /guestbook_new?posted=1） */
-  var gbPosted = new URLSearchParams(window.location.search).get('posted');
-  if (gbPosted === '1') toast('留言发表成功！');
-  if (new URLSearchParams(window.location.search).get('error')) toast('留言发表失败，请检查内容是否违规或为空', 'err');
+  var gbParams = new URLSearchParams(window.location.search);
+  if (gbParams.get('posted') === '1') toast('留言发表成功！');
+  if (gbParams.get('error') === 'rate') toast('留言过于频繁，请稍后再试', 'err');
+  else if (gbParams.get('error')) toast('留言发表失败，请检查内容是否违规或为空', 'err');
 
   /* 文章目录高亮 */
   var tocLinks = Array.prototype.slice.call(document.querySelectorAll('.ns-toc a'));
