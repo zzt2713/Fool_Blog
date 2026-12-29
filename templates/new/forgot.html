@@ -1,0 +1,27 @@
+{{ define "new_forgot" }}
+{{ template "new_head" . }}
+{{ template "new_nav" . }}
+
+<div class="ns-auth">
+  <div class="ns-auth-shell">
+    <div class="ns-auth-card">
+    <div class="ns-auth-steps"><span class="on">1 验证身份</span><span>·</span><span>2 重置密码</span></div>
+    <h1>忘记密码</h1>
+    <p class="ns-auth-sub">填写用户名和绑定邮箱，验证码会发到邮箱。</p>
+    {{ if .Error }}<div class="ns-auth-err">{{ .Error }}</div>{{ end }}
+    <form method="post" action="/forgot_new">
+      <label class="ns-auth-field">用户名
+        <input class="ns-inp" name="username" value="{{ .Username }}" required autocomplete="username" placeholder="用户名">
+      </label>
+      <label class="ns-auth-field">邮箱
+        <input class="ns-inp" type="email" name="email" value="{{ .Email }}" required autocomplete="email" placeholder="绑定邮箱">
+      </label>
+      <button type="submit" class="ns-btn ns-btn-pri" style="width:100%">发送验证码</button>
+    </form>
+    <div class="ns-auth-foot"><a href="/login_new">返回登录</a></div>
+  </div>
+  </div>
+</div>
+
+{{ template "new_foot" . }}
+{{ end }}

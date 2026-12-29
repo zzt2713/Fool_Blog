@@ -1,0 +1,33 @@
+{{ define "new_reset" }}
+{{ template "new_head" . }}
+{{ template "new_nav" . }}
+
+<div class="ns-auth">
+  <div class="ns-auth-shell">
+    <div class="ns-auth-card">
+    <div class="ns-auth-steps"><span>1 验证身份</span><span>·</span><span class="on">2 重置密码</span></div>
+    <h1>重置密码</h1>
+    <p class="ns-auth-sub">验证码已发送至 {{ .Email }}。如果没收到，请检查垃圾箱。</p>
+    {{ if .Error }}<div class="ns-auth-err">{{ .Error }}</div>{{ end }}
+    <form method="post" action="/reset_new">
+      <label class="ns-auth-field">验证码
+        <input class="ns-inp" name="code" required maxlength="6" placeholder="邮箱验证码" autocomplete="off">
+      </label>
+      <div class="ns-auth-field">新密码
+        <span class="ns-auth-pass">
+          <input class="ns-inp" id="ns-reset-pwd" data-ns-strength="ns-reset-strength" type="password" name="password" required minlength="6" autocomplete="new-password" placeholder="至少 6 位"><div class="ns-pwd-strength" id="ns-reset-strength">密码强度</div>
+          <button type="button" class="ns-auth-eye" onclick="nsTogglePwd(this)" aria-label="显示密码"><i class="fa fa-eye"></i></button>
+        </span>
+      </div>
+      <label class="ns-auth-field">确认新密码
+        <input class="ns-inp" id="ns-reset-confirm" data-ns-confirm="ns-reset-pwd" type="password" name="confirm" required autocomplete="new-password" placeholder="再输入一次"><div class="ns-pwd-strength" id="ns-reset-match"></div>
+      </label>
+      <button type="submit" class="ns-btn ns-btn-pri" style="width:100%">重置密码</button>
+    </form>
+    <div class="ns-auth-foot"><a href="/login_new">返回登录</a> · <a href="/forgot_new">重新发送验证码</a></div>
+  </div>
+  </div>
+</div>
+
+{{ template "new_foot" . }}
+{{ end }}

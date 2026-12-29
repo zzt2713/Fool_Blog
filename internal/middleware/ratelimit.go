@@ -90,6 +90,11 @@ func loginLockRemaining(ip string) (int, bool) {
 func LoginRateLimit() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if remaining, locked := loginLockRemaining(c.ClientIP()); locked {
+			if c.GetBool("ui_new") {
+				c.Redirect(http.StatusFound, "/login_new?error=rate_limited")
+				c.Abort()
+				return
+			}
 			c.HTML(http.StatusTooManyRequests, "login", gin.H{
 				"Title": "登录",
 				"Error": "登录尝试过多，请 " + formatSeconds(remaining) + " 后再试",
@@ -455,7 +460,11 @@ func CommentRateLimit() gin.HandlerFunc {
 func GuestbookRateLimit() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if ok, _ := guestbookLimiter.Allow(rateKey(c)); !ok {
-			c.Redirect(http.StatusFound, "/guestbook?error=rate")
+			gbPath := "/guestbook"
+			if c.GetBool("ui_new") {
+				gbPath = "/guestbook_new"
+			}
+			c.Redirect(http.StatusFound, gbPath+"?error=rate")
 			c.Abort()
 			return
 		}
@@ -475,7 +484,11 @@ func RegisterRateLimit() gin.HandlerFunc {
 			if strings.HasPrefix(c.Request.URL.Path, "/api/") {
 				c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "msg": msg})
 			} else {
-				c.Redirect(http.StatusFound, "/register?error="+url.QueryEscape(msg))
+				regPath := "/register"
+				if c.GetBool("ui_new") {
+					regPath = "/register_new"
+				}
+				c.Redirect(http.StatusFound, regPath+"?error="+url.QueryEscape(msg))
 			}
 			c.Abort()
 			return

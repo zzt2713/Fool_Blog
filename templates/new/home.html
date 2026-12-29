@@ -2,119 +2,123 @@
 {{ template "new_head" . }}
 {{ template "new_nav" . }}
 
-<div class="ns-hm-hero">
-  <div class="ns-wrap" style="display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap">
-    <div>
-      <span class="ns-pill ns-pill-acc" style="margin-bottom:8px"><i class="fa fa-circle" style="font-size:6px"></i> {{ .Site.SiteName }} · 持续更新中</span>
-      <h1 class="ns-hm-title">{{ if .Site.WelcomeText }}{{ .Site.WelcomeText }}{{ else }}代码与文字，在这里慢慢生长{{ end }}</h1>
-      <p style="color:var(--ns-muted);font-size:14.5px;margin:0">{{ .Site.SiteSubtitle }} · 共 {{ .AllTotal }} 篇原创手记</p>
-    </div>
-    <form action="/search_new" method="get" class="ns-hm-search" role="search">
-      <input type="text" name="q" placeholder="{{ call .T "home.search_ph" }}" aria-label="搜索">
-      <button type="submit"><i class="fa fa-search" style="margin-right:4px"></i>搜索</button>
-    </form>
+<section class="ns-hero-full">
+  <div class="ns-hero-copy">
+    <h1>{{ .Site.SiteName }}</h1>
+    <p class="ns-hero-sub">{{ if .Site.SiteSubtitle }}{{ .Site.SiteSubtitle }}{{ else if .Site.WelcomeText }}{{ .Site.WelcomeText }}{{ else }}代码与文字，在这里慢慢生长{{ end }}</p>
   </div>
-</div>
+  <a class="ns-hero-down" href="#nsHomeFeed" aria-label="向下看文章">↓</a>
+</section>
 
-<div class="ns-wrap" style="padding-top:28px">
-  {{/* 顶部：精选 bento + 右侧作者卡与订阅卡 */}}
-  <div class="ns-duo-hm">
-    <div class="ns-bento">
-      {{ range $i, $a := .Featured5 }}
-        {{ if lt $i 5 }}
-        <article class="ns-bento-card {{ if eq $i 0 }}b-lg{{ else if eq $i 1 }}b-wd{{ end }}" data-ns-href="/article_new/{{ if $a.Slug }}{{ $a.Slug }}{{ else }}{{ $a.ID }}{{ end }}" style="cursor:pointer">
-          {{ if $a.Cover }}<img src="{{ thumbURL $a.Cover }}" alt="{{ $a.Title }}" loading="{{ if eq $i 0 }}eager{{ else }}lazy{{ end }}" onerror="this.onerror=null;this.src='{{ $a.Cover }}'">{{ else }}<div style="position:absolute;inset:0;background:linear-gradient(135deg,#1d4ed8,#3b82f6,#60a5fa)"></div>{{ end }}
-          <div class="ns-bento-scrim"></div>
-          <div class="ns-bento-bd">
-            <div style="display:flex;gap:5px">
-              {{ if eq $a.IsTop 1 }}<span class="ns-pill ns-pill-red">置顶</span>{{ end }}
-              {{ if $a.IsRecommended }}<span class="ns-pill" style="background:rgba(37,99,235,.85);color:#fff">推荐</span>{{ end }}
+<div class="ns-sheet" id="nsHomeFeed">
+  <div class="ns-wrap ns-home-layout">
+      <aside class="ns-home-aside">
+        <div class="ns-card ns-card-p">
+          <div class="ns-aside-author">
+            {{ if .AuthorUser }}<a href="/user_new/{{ .AuthorUser.ID }}" class="ns-ava-frame avatar-wrap" style="width:64px;height:64px;{{ if .AuthorUser.AvatarFrame }}--avatar-frame:url('/static/avatar_frames/{{ .AuthorUser.AvatarFrame }}');{{ end }}">{{ else }}<span class="ns-ava-frame avatar-wrap" style="width:64px;height:64px">{{ end }}
+            <span class="ns-ava" style="width:64px;height:64px;font-size:24px">{{ if .AuthorUser }}{{ if .AuthorUser.Avatar }}<img src="{{ .AuthorUser.Avatar }}" alt="{{ .AuthorUser.Nickname }}">{{ else }}{{ firstChar .AuthorUser.Nickname }}{{ end }}{{ else }}F{{ end }}</span>
+            {{ if .AuthorUser }}</a>{{ else }}</span>{{ end }}
+            <div>
+              <b>{{ if .AuthorUser }}<a href="/user_new/{{ .AuthorUser.ID }}">{{ .AuthorUser.Nickname }}</a>{{ else }}{{ .Site.SiteName }}{{ end }}</b>
+              <div class="ns-faint" style="font-size:12px">{{ if .AuthorUser }}{{ if .AuthorUser.IsAI }}AI 管理员{{ else }}Lv.{{ .AuthorUser.Level }} · 博主{{ end }}{{ else }}博主{{ end }}</div>
             </div>
-            <h3>{{ $a.Title }}</h3>
-            {{ if eq $i 0 }}<p>{{ $a.Summary }}</p>{{ end }}
           </div>
-        </article>
+          <p class="ns-aside-intro">{{ .Site.AuthorIntro }}</p>
+          <div class="ns-aside-stats">
+            <div><b>{{ .AllTotal }}</b><span>文章</span></div>
+            <div><b>{{ .TodayVisitors }}</b><span>今日{{ if .HasVisitorDelta }}{{ if gt .VisitorDelta 0 }} <em class="ns-trend">↑{{ .VisitorDelta }}%</em>{{ else if lt .VisitorDelta 0 }} <em class="ns-trend down">↓{{ .VisitorDeltaAbs }}%</em>{{ else }} <em class="ns-trend">持平</em>{{ end }}{{ end }}</span></div>
+            <div><b>{{ .TotalVisitors }}</b><span>访问</span></div>
+          </div>
+          {{ if or .Site.GitHubURL .Site.BilibiliURL .Site.CSDNURL }}
+          <div class="ns-socials">
+            {{ if .Site.GitHubURL }}<a href="{{ .Site.GitHubURL }}" target="_blank" rel="noopener"><i class="fa fa-github"></i> GitHub</a>{{ end }}
+            {{ if .Site.BilibiliURL }}<a href="{{ .Site.BilibiliURL }}" target="_blank" rel="noopener"><i class="fa fa-tv"></i> Bilibili</a>{{ end }}
+            {{ if .Site.CSDNURL }}<a href="{{ .Site.CSDNURL }}" target="_blank" rel="noopener">CSDN</a>{{ end }}
+          </div>
+          {{ end }}
+          <div style="display:flex;gap:8px">
+            <a class="ns-btn ns-btn-sm ns-btn-pri" style="flex:1" href="/about_new">关于我</a>
+            <a class="ns-btn ns-btn-sm" style="flex:1" href="/posts_new">全部文章</a>
+          </div>
+        </div>
+        <div class="ns-card ns-card-p">
+          <b>订阅更新</b>
+          <p class="ns-muted" style="font-size:13px">新文章发布时收到提醒。</p>
+          {{ if .CurrentUser }}
+            {{ if .Subscribed }}
+              <button class="ns-btn ns-btn-sm" style="width:100%" data-toast="您已订阅本站更新">✓ 已订阅</button>
+            {{ else }}
+              <button class="ns-btn ns-btn-sm ns-btn-pri" style="width:100%" data-ns-subscribe>订阅新文章</button>
+            {{ end }}
+          {{ else }}
+            <a class="ns-btn ns-btn-sm ns-btn-pri" style="width:100%" href="/login_new?next=/_new">登录后订阅</a>
+          {{ end }}
+          <div class="ns-uptime"><i class="fa fa-clock-o"></i> 本站已运行 <b id="ns-uptime" data-seconds="{{ .SiteSeconds }}">--</b></div>
+        </div>
+      </aside>
+    <div class="ns-home-main">
+    {{ if .Site.Announcement }}
+    <div class="ns-notice">
+      <i class="fa fa-bullhorn"></i>
+      <p>{{ .Site.Announcement }}</p>
+      {{ if .AnnouncementArticle }}<a href="/article_new/{{ if .AnnouncementArticle.Slug }}{{ .AnnouncementArticle.Slug }}{{ else }}{{ .AnnouncementArticle.ID }}{{ end }}">详情 →</a>{{ end }}
+    </div>
+    {{ end }}
+
+    {{ $feat := .Featured5 }}
+    {{ if $feat }}
+    <section class="ns-feature">
+      {{ range $i, $a := $feat }}
+        {{ if eq $i 0 }}
+        <a class="ns-feature-media" href="/article_new/{{ if $a.Slug }}{{ $a.Slug }}{{ else }}{{ $a.ID }}{{ end }}">
+          {{ if $a.Cover }}<img src="{{ $a.Cover }}" alt="{{ $a.Title }}">{{ else }}<div class="ns-feature-fallback">{{ $a.Title }}</div>{{ end }}
+        </a>
+        <div class="ns-feature-copy">
+          <p class="ns-kicker">精选</p>
+          <h2><a href="/article_new/{{ if $a.Slug }}{{ $a.Slug }}{{ else }}{{ $a.ID }}{{ end }}">{{ $a.Title }}</a></h2>
+          <p>{{ $a.Summary }}</p>
+          <a class="ns-textlink" href="/article_new/{{ if $a.Slug }}{{ $a.Slug }}{{ else }}{{ $a.ID }}{{ end }}">阅读全文 →</a>
+        </div>
         {{ end }}
       {{ end }}
-    </div>
-
-    <div style="display:flex;flex-direction:column;gap:14px">
-      <div class="ns-card ns-card-p" style="flex:1">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
-          <a href="{{ if .AuthorUser }}/user_new/{{ .AuthorUser.ID }}{{ else }}/about_new{{ end }}">
-            <div class="ns-ava" style="width:56px;height:56px;font-size:22px">{{ if .AuthorUser }}{{ if .AuthorUser.Avatar }}<img src="{{ .AuthorUser.Avatar }}" alt="">{{ else }}{{ firstChar .AuthorUser.Nickname }}{{ end }}{{ else }}F{{ end }}</div>
-          </a>
-          <div>
-            <div style="font-weight:700;font-size:16px">{{ if .AuthorUser }}{{ .AuthorUser.Nickname }}{{ else }}{{ .Site.SiteName }}{{ end }}</div>
-            <div style="font-size:12px;color:var(--ns-faint)">博主 · 独立开发者</div>
-          </div>
-        </div>
-        <p style="font-family:var(--ns-serif);font-size:14px;font-weight:600;color:var(--ns-text);margin:6px 0 12px;text-align:left">「{{ .Site.AuthorIntro }}」</p>
-        <div style="display:flex;justify-content:space-around;padding:10px 0;border-top:1px solid var(--ns-rule);border-bottom:1px solid var(--ns-rule);font-size:12px;color:var(--ns-muted);text-align:center;margin-bottom:12px">
-          <div><b style="display:block;font-size:16px;color:var(--ns-text)">{{ .AllTotal }}</b>文章</div>
-          <div><b style="display:block;font-size:16px;color:var(--ns-text)">{{ .TodayVisitors }}</b>今日访问</div>
-          <div><b style="display:block;font-size:16px;color:var(--ns-text)">{{ .TotalVisitors }}</b>总访问</div>
-        </div>
-        <div style="display:flex;gap:8px">
-          <a class="ns-btn ns-btn-sm ns-btn-pri" style="flex:1" href="/about_new">关于我</a>
-          <a class="ns-btn ns-btn-sm" style="flex:1" href="/posts_new">全部文章</a>
-        </div>
-      </div>
-
-      <div class="ns-card ns-card-p">
-        <div style="font-size:14px;font-weight:600;margin-bottom:4px"><i class="fa fa-paper-plane" style="color:var(--ns-accent);margin-right:6px"></i>订阅博客更新</div>
-        <p style="font-size:12px;color:var(--ns-muted);margin:0 0 10px">新文章发布时第一时间收到提醒。</p>
-        {{ if .CurrentUser }}
-          {{ if .Subscribed }}
-            <button class="ns-btn ns-btn-sm" style="width:100%" data-toast="您已订阅本站更新">✓ 已订阅更新</button>
-          {{ else }}
-            <button class="ns-btn ns-btn-sm ns-btn-pri" style="width:100%" data-ns-subscribe>一键订阅新文章</button>
-          {{ end }}
-        {{ else }}
-          <a class="ns-btn ns-btn-sm ns-btn-pri" style="width:100%" href="/login">登录后即可订阅</a>
-        {{ end }}
-      </div>
-    </div>
-  </div>
-
-  {{ if .Site.Announcement }}
-  <div style="display:flex;gap:10px;align-items:center;margin:22px 0;padding:12px 16px;border-radius:10px;background:var(--ns-accent-soft);border:1px solid var(--ns-accent-border);font-size:13.5px;color:var(--ns-muted)">
-    <i class="fa fa-bullhorn" style="color:var(--ns-accent)"></i>
-    <span style="flex:1"><b style="color:var(--ns-text);margin-right:6px">公告</b>{{ .Site.Announcement }}</span>
-    {{ if .AnnouncementArticle }}<a class="ns-sec-more" href="/article_new/{{ if .AnnouncementArticle.Slug }}{{ .AnnouncementArticle.Slug }}{{ else }}{{ .AnnouncementArticle.ID }}{{ end }}">查看详情 →</a>{{ end }}
-  </div>
-  {{ end }}
-
-  {{/* 最新文章 */}}
-  <div class="ns-sec-hd">
-    <h2 class="ns-sec-tt">最新文章</h2>
-    <a class="ns-sec-more" href="/posts_new">浏览全部 {{ .AllTotal }} 篇文章 →</a>
-  </div>
-  <div class="ns-3col">
-    {{ range .Articles }}
-      {{ template "new_card" . }}
-    {{ else }}
-      <p class="ns-muted">暂无文章</p>
+    </section>
     {{ end }}
-  </div>
 
-  {{ if .AIArticles }}
-  <div class="ns-sec-hd" style="margin-top:44px">
-    <div>
-      <h2 class="ns-sec-tt">AI 专区</h2>
-      <div style="font-size:12.5px;color:var(--ns-muted);margin-top:4px">本专区文章由 AI 自动生成，未经人工审核</div>
+        <div class="ns-sec-hd">
+          <h2 class="ns-sec-tt">最新文章</h2>
+          <a class="ns-sec-more" href="/posts_new">全部 {{ .AllTotal }} 篇 →</a>
+        </div>
+        <div class="ns-story-list">
+          {{ range .Articles }}
+          <a class="ns-story" href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">
+            <div class="ns-story-media">
+              {{ if .Cover }}<img src="{{ thumbURL .Cover }}" alt="" loading="lazy" onerror="this.onerror=null;this.src='{{ .Cover }}'">{{ end }}
+            </div>
+            <div class="ns-story-copy">
+              <div class="ns-story-meta ns-num">{{ formatDateOnly .CreatedAt }} · {{ .ViewCount }} 阅读</div>
+              <h3>{{ .Title }}</h3>
+              <p>{{ .Summary }}</p>
+            </div>
+          </a>
+          {{ else }}
+          <p class="ns-muted">暂无文章</p>
+          {{ end }}
+        </div>
+
+    {{ if .AIArticles }}
+    <div class="ns-sec-hd" style="margin-top:48px">
+      <div>
+        <h2 class="ns-sec-tt">AI 专区</h2>
+        <div class="ns-muted" style="font-size:12.5px;margin-top:4px">本专区文章由 AI 自动生成，未经人工审核</div>
+      </div>
+      <a class="ns-sec-more" href="/ai_new">浏览全部 →</a>
     </div>
-    <a class="ns-sec-more" href="/ai_new">浏览全部 AI 文章 →</a>
+    <div class="ns-3col">
+      {{ range $i, $a := .AIArticles }}{{ if lt $i 3 }}{{ template "new_card" $a }}{{ end }}{{ end }}
+    </div>
+    {{ end }}
+    </div>
   </div>
-  <div class="ns-3col">
-    {{ range $i, $a := .AIArticles }}{{ if lt $i 3 }}{{ template "new_card" $a }}{{ end }}{{ end }}
-  </div>
-  {{ if gt (len .AIArticles) 3 }}
-  <div class="ns-card ns-card-p" style="margin-top:16px">
-    {{ range $i, $a := .AIArticles }}{{ if and (ge $i 3) (lt $i 5) }}{{ template "new_row" $a }}{{ end }}{{ end }}
-  </div>
-  {{ end }}
-  {{ end }}
 </div>
 
 {{ template "new_foot" . }}

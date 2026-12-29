@@ -2,42 +2,64 @@
 {{ template "new_head" . }}
 {{ template "new_nav" . }}
 
-<div class="ns-wrap-narrow" style="padding-top:32px">
-  <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:16px">
-    <div>
-      <h1 style="font-size:28px;margin:0;font-weight:750;letter-spacing:-.02em">归档{{ if .TagName }} · {{ .TagName }}{{ end }}</h1>
-      <p style="margin:6px 0 0;color:var(--ns-muted);font-size:13.5px">按时间倒序回望所有原创文章</p>
-    </div>
-    <a href="/posts_new" class="ns-btn ns-btn-sm">全部文章 →</a>
-  </div>
+<header class="ns-plain-head">
+  <p class="ns-plain-kicker">时间</p>
+  <h1>归档{{ if .TagName }} · {{ .TagName }}{{ end }}</h1>
+  <p class="ns-plain-sub">按时间倒序回望所有原创文章</p>
+</header>
 
-  {{ if .Tags }}
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px">
-    <a class="ns-tag {{ if not .FilterTag }}on{{ end }}" href="/archive_new">全部</a>
-    {{ range .Tags }}<a class="ns-tag {{ if eq (printf "%d" .ID) $.TagID }}on{{ end }}" href="/archive_new?tag={{ .ID }}"># {{ .Name }}</a>{{ end }}
-  </div>
-  {{ end }}
-
-  {{ range .Years }}
-  <div style="margin-bottom:28px">
-    <h2 style="font-size:22px;margin:0 0 12px;font-weight:750">{{ .Year }} <span style="font-size:12px;font-weight:400;color:var(--ns-faint)">共 {{ .TotalArticles }} 篇</span></h2>
-    {{ range .Months }}
-    <div style="margin-bottom:14px">
-      <div style="font-size:13.5px;font-weight:600;color:var(--ns-accent);margin-bottom:8px">{{ .Month }} 月</div>
-      <div class="ns-card" style="padding:6px 18px">
-        {{ range .Articles }}
-        <div style="display:flex;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--ns-rule)">
-          <span class="ns-num ns-faint" style="font-size:12px;width:64px;flex-shrink:0">{{ formatDateOnly .CreatedAt }}</span>
-          <a href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}" style="font-weight:500;font-size:14.5px;flex:1">{{ .Title }}</a>
-        </div>
-        {{ end }}
-      </div>
+<div class="ns-page-sheet ns-page-archive">
+<div class="ns-wrap ns-arch-board">
+  <div class="ns-arch-index ns-arch-bar">
+    {{ if .Tags }}
+    <div class="ns-filter-bar ns-archive-filters">
+      <label for="nsArchiveTag">按标签筛选</label>
+      <select id="nsArchiveTag" onchange="if(this.value) location.href=this.value">
+        <option value="/archive_new" {{ if not .FilterTag }}selected{{ end }}>全部文章</option>
+        {{ range .Tags }}<option value="/archive_new?tag={{ .ID }}" {{ if eq (printf "%d" .ID) $.TagID }}selected{{ end }}>{{ .Name }}</option>{{ end }}
+      </select>
     </div>
     {{ end }}
+    <nav class="ns-arch-chips" aria-label="归档索引">
+      {{ range .Years }}
+      {{ $yr := .Year }}
+      <a class="ns-arch-index-year" href="#y{{ $yr }}">{{ $yr }} <em>{{ .TotalArticles }} 篇</em></a>
+      {{ range .Months }}
+      <a class="ns-arch-index-month" href="#y{{ $yr }}-m{{ .Month }}">{{ .Month }} 月</a>
+      {{ end }}
+      {{ end }}
+    </nav>
+    <a class="ns-rail-link" href="/posts_new">全部文章 →</a>
   </div>
-  {{ else }}
-  <div class="ns-card ns-card-p ns-muted" style="text-align:center">暂无归档文章</div>
-  {{ end }}
+
+  <div class="ns-arch-main">
+    {{ range .Years }}
+    {{ $yr := .Year }}
+    <section class="ns-arch-year" id="y{{ $yr }}">
+      <h2>{{ $yr }} <span>共 {{ .TotalArticles }} 篇</span></h2>
+      {{ range .Months }}
+      <div class="ns-arch-month" id="y{{ $yr }}-m{{ .Month }}">
+        <div class="ns-arch-month-label">{{ .Month }} 月</div>
+        <div class="ns-arch-list">
+          {{ range .Articles }}
+          <div class="ns-arch-item">
+            <span class="ns-num ns-faint ns-arch-date">{{ formatDateOnly .CreatedAt }}</span>
+            <a href="/article_new/{{ if .Slug }}{{ .Slug }}{{ else }}{{ .ID }}{{ end }}">{{ .Title }}</a>
+          </div>
+          {{ end }}
+        </div>
+      </div>
+      {{ end }}
+    </section>
+    {{ else }}
+    <div class="ns-card ns-card-p ns-muted" style="text-align:center">暂无归档文章</div>
+    {{ end }}
+    <div class="ns-arch-more-wrap">
+      <button type="button" class="ns-btn ns-btn-sm" id="ns-arch-more" data-tag="{{ if .FilterTag }}{{ .TagID }}{{ end }}" hidden>加载更多</button>
+      <div id="ns-arch-extra"></div>
+    </div>
+  </div>
+</div>
 </div>
 
 {{ template "new_foot" . }}

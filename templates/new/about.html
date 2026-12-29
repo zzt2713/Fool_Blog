@@ -2,36 +2,65 @@
 {{ template "new_head" . }}
 {{ template "new_nav" . }}
 
-<div class="ns-wrap-narrow" style="padding-top:32px">
-  <h1 style="font-size:28px;margin:0 0 6px;font-weight:750;letter-spacing:-.02em">关于</h1>
-  <p style="color:var(--ns-muted);font-size:13.5px;margin:0 0 22px">{{ .Site.SiteSubtitle }}</p>
+<div class="ns-page-sheet ns-page-about">
+<div class="ns-about-board">
+  <aside class="ns-about-rail">
+    <div class="ns-ava avatar-wrap" style="{{ if and .AuthorUser .AuthorUser.AvatarFrame }}--avatar-frame:url('/static/avatar_frames/{{ .AuthorUser.AvatarFrame }}');{{ end }}">{{ if .AuthorUser }}{{ if .AuthorUser.Avatar }}<img src="{{ .AuthorUser.Avatar }}" alt="">{{ else }}{{ firstChar .AuthorUser.Nickname }}{{ end }}{{ else }}F{{ end }}</div>
+    <h2 style="margin:0;font-size:22px">{{ if .AuthorUser }}<a href="/user_new/{{ .AuthorUser.ID }}">{{ .AuthorUser.Nickname }}</a>{{ else }}{{ .Site.SiteName }}{{ end }}</h2>
+    {{ if .AuthorUser }}<div style="margin-top:8px"><span class="ns-pill ns-pill-acc">Lv.{{ .AuthorUser.Level }}</span></div>{{ end }}
+    <p style="font-size:14px;margin:12px 0 16px;color:var(--ns-muted)">「{{ .Site.AuthorIntro }}」</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+      {{ if .Site.GitHubURL }}<a class="ns-btn ns-btn-sm" href="{{ .Site.GitHubURL }}" target="_blank" rel="noopener"><i class="fa fa-github"></i> GitHub</a>{{ end }}
+      {{ if .Site.BilibiliURL }}<a class="ns-btn ns-btn-sm" href="{{ .Site.BilibiliURL }}" target="_blank" rel="noopener"><i class="fa fa-tv"></i> Bilibili</a>{{ end }}
+      {{ if .Site.CSDNURL }}<a class="ns-btn ns-btn-sm" href="{{ .Site.CSDNURL }}" target="_blank" rel="noopener">CSDN</a>{{ end }}
+      {{ if .AuthorUser }}<a class="ns-btn ns-btn-sm ns-btn-pri" href="/user_new/{{ .AuthorUser.ID }}">个人主页</a>{{ end }}
+    </div>
+    <div class="ns-about-stats" style="margin-top:18px">
+      <div><b><a href="/posts_new">浏览</a></b><span>全部文章</span></div>
+      <div><b>{{ .TotalVisitors }}</b><span>访问</span></div>
+      <div><b id="ns-uptime" data-seconds="{{ .SiteSeconds }}">--</b><span>已运行</span></div>
+    </div>
+  </aside>
 
-  <div class="ns-card ns-card-p" style="display:flex;gap:24px;align-items:center;padding:28px;flex-wrap:wrap;background:linear-gradient(135deg,var(--ns-accent-soft),transparent 70%),var(--ns-surface)">
-    <div class="ns-ava" style="width:88px;height:88px;font-size:34px">{{ if .AuthorUser }}{{ if .AuthorUser.Avatar }}<img src="{{ .AuthorUser.Avatar }}" alt="">{{ else }}{{ firstChar .AuthorUser.Nickname }}{{ end }}{{ else }}F{{ end }}</div>
-    <div style="flex:1;min-width:220px">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0;font-size:22px">{{ if .AuthorUser }}{{ .AuthorUser.Nickname }}{{ else }}{{ .Site.SiteName }}{{ end }}</h2>{{ if .AuthorUser }}<span class="ns-pill ns-pill-acc">Lv.{{ .AuthorUser.Level }}</span>{{ end }}</div>
-      <p style="font-size:14.5px;margin:10px 0 14px;color:var(--ns-text)">「{{ .Site.AuthorIntro }}」</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        {{ if .Site.GitHubURL }}<a class="ns-btn ns-btn-sm" href="{{ .Site.GitHubURL }}" target="_blank" rel="noopener"><i class="fa fa-github"></i> GitHub</a>{{ end }}
-        {{ if .Site.BilibiliURL }}<a class="ns-btn ns-btn-sm" href="{{ .Site.BilibiliURL }}" target="_blank" rel="noopener"><i class="fa fa-tv"></i> Bilibili</a>{{ end }}
-        {{ if .Site.CSDNURL }}<a class="ns-btn ns-btn-sm" href="{{ .Site.CSDNURL }}" target="_blank" rel="noopener">CSDN</a>{{ end }}
-        {{ if .AuthorUser }}<a class="ns-btn ns-btn-sm ns-btn-pri" href="/user_new/{{ .AuthorUser.ID }}">个人主页</a>{{ end }}
+  <div class="ns-about-main">
+    {{ if .AboutArticle }}
+    <div class="ns-card ns-card-p" style="padding:26px 30px">
+      <h3 style="margin-top:0;font-size:19px">{{ .AboutArticle.Title }}</h3>
+      <div class="ns-prose">{{ safehtml .AboutArticle.ContentHTML }}</div>
+      {{ if .AboutArticle.Tags }}
+      <div class="ns-about-tags">{{ range .AboutArticle.Tags }}<a class="ns-tag" href="/tag_new/{{ .ID }}"># {{ .Name }}</a>{{ end }}</div>
+      {{ end }}
+      <button type="button" class="ns-btn ns-btn-sm {{ if .Favorited }}ns-btn-pri{{ end }}" data-ns-fav="{{ .AboutArticle.ID }}"><i class="fa fa-star"></i> <span class="fav-txt">{{ if .Favorited }}已收藏{{ else }}收藏{{ end }}</span></button>
+    </div>
+    {{ else }}
+    <div class="ns-card ns-card-p" style="line-height:1.85;padding:26px 30px">
+      <p class="ns-plain-kicker">关于</p>
+      <h3 style="margin-top:0">关于 {{ .Site.SiteName }}</h3>
+      <p>欢迎来到 {{ .Site.SiteName }}。这里记录代码、生活与一点胡思乱想，分享技术踩坑与日常思考。</p>
+      <p class="ns-muted" style="font-size:13px">（提示：后台「站点设置 → 关于页文章」可关联一篇文章作为关于页正文）</p>
+    </div>
+    {{ end }}
+
+    <div class="ns-card ns-card-p ns-about-extra">
+      <div class="ns-about-cols">
+        <section>
+          <h3>这里写什么</h3>
+          <p>代码笔记、踩坑记录，还有一点日常。文章按时间归档，也可以从标签走进同一主题。</p>
+        </section>
+        <section>
+          <h3>怎么找到我</h3>
+          <p>留言板随时可以说话。也可以从文章、归档和标签继续往下看。</p>
+        </section>
       </div>
     </div>
-  </div>
 
-  {{ if .AboutArticle }}
-  <div class="ns-card ns-card-p" style="margin-top:18px;padding:26px 30px">
-    <h3 style="margin-top:0;font-size:19px">{{ .AboutArticle.Title }}</h3>
-    <div class="ns-prose">{{ safehtml .AboutArticle.ContentHTML }}</div>
+    <div class="ns-about-links" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+      <a class="ns-card ns-card-p" href="/posts_new"><b>全部文章</b><div class="ns-muted" style="font-size:12.5px;margin-top:4px">按卡片浏览</div></a>
+      <a class="ns-card ns-card-p" href="/archive_new"><b>时间归档</b><div class="ns-muted" style="font-size:12.5px;margin-top:4px">按年月回看</div></a>
+      <a class="ns-card ns-card-p" href="/guestbook_new"><b>留言板</b><div class="ns-muted" style="font-size:12.5px;margin-top:4px">路过留个脚印</div></a>
+    </div>
   </div>
-  {{ else }}
-  <div class="ns-card ns-card-p" style="margin-top:18px;line-height:1.85">
-    <h3 style="margin-top:0">关于 {{ .Site.SiteName }}</h3>
-    <p>欢迎来到 {{ .Site.SiteName }}。这里记录代码、生活与一点胡思乱想，分享技术踩坑与日常思考。</p>
-    <p class="ns-muted" style="font-size:13px">（提示：后台「站点设置 → 关于页文章」可关联一篇文章作为关于页正文）</p>
-  </div>
-  {{ end }}
+</div>
 </div>
 
 {{ template "new_foot" . }}

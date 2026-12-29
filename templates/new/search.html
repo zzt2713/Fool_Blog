@@ -2,36 +2,63 @@
 {{ template "new_head" . }}
 {{ template "new_nav" . }}
 
-<div class="ns-wrap-narrow" style="padding-top:32px">
-  <h1 style="font-size:28px;margin:0 0 14px;font-weight:750;letter-spacing:-.02em">搜索</h1>
-  <form action="/search_new" method="get" style="display:flex;gap:8px;margin-bottom:24px">
-    <input class="ns-inp" name="q" value="{{ .Q }}" placeholder="输入标题、摘要、正文或标签关键词…" style="height:46px;font-size:15px" autofocus>
-    <button type="submit" class="ns-btn ns-btn-pri" style="height:46px;padding:0 24px">搜索</button>
-  </form>
+<header class="ns-plain-head">
+  <p class="ns-plain-kicker">检索</p>
+  <h1>搜索</h1>
+  <p class="ns-plain-sub">标题、摘要、正文或标签</p>
+</header>
 
-  {{ if .Q }}
-  <p style="font-size:13.5px;color:var(--ns-muted);margin-bottom:14px">关键词「<b style="color:var(--ns-text)">{{ .Q }}</b>」找到 <b style="color:var(--ns-accent)">{{ .Total }}</b> 篇文章</p>
-  <div class="ns-card ns-card-p" style="padding-top:4px;padding-bottom:4px">
-    {{ range .Articles }}{{ template "new_row" . }}{{ else }}
-    <div class="ns-muted" style="padding:30px;text-align:center">没有找到包含「{{ .Q }}」的文章</div>
+<div class="ns-page-sheet ns-page-search">
+<div class="ns-wrap ns-search-board">
+  <section class="ns-search-stage">
+    <form action="/search_new" method="get" class="ns-search-form">
+      <input class="ns-inp" name="q" value="{{ .Q }}" placeholder="输入标题、摘要、正文或标签关键词…" autofocus>
+      <button type="submit" class="ns-btn ns-btn-pri">搜索</button>
+    </form>
+    {{ if .Q }}
+    <p class="ns-search-stat">关键词「<b>{{ .Q }}</b>」找到 <b>{{ .Total }}</b> 篇文章</p>
+    {{ else }}
+    <p class="ns-search-stat">输入关键词开始搜索，或者从下面的入口直接逛。</p>
     {{ end }}
+  </section>
+
+  <div class="ns-search-split">
+    <nav class="ns-search-side ns-search-chips" aria-label="其他入口">
+      <p class="ns-rail-kicker">去别处看看</p>
+      <a href="/posts_new">全部文章</a>
+      <a href="/tags_new">按标签浏览</a>
+      <a href="/archive_new">按时间归档</a>
+      <a href="/ai_new">AI 专区</a>
+    </nav>
+    <div class="ns-search-results">
+      {{ if .Q }}
+      <div class="ns-search-list">
+        {{ range .Articles }}{{ template "new_row" . }}{{ else }}
+        <div class="ns-muted" style="padding:30px;text-align:center">没有找到包含「{{ .Q }}」的文章</div>
+        {{ end }}
+      </div>
+      {{ else }}
+      <div class="ns-search-empty">
+        <b>还没有输入关键词</b>
+        <span>搜索会匹配标题、摘要、正文和标签。</span>
+      </div>
+      {{ end }}
+
+      {{ $last := pageTotal .Total .PageSize }}
+      {{ if gt $last 1 }}
+      <nav class="ns-pager">
+        {{ if .HasPrev }}<a href="/search_new?q={{ .Q | urlquery }}&page={{ sub .Page 1 }}">上一页</a>{{ end }}
+        {{ range $p := pageItems .Page .Total .PageSize 2 }}
+          {{ if eq $p 0 }}<span style="border:0;background:none">…</span>
+          {{ else if eq $p $.Page }}<span class="cur">{{ $p }}</span>
+          {{ else }}<a href="/search_new?q={{ $.Q | urlquery }}&page={{ $p }}">{{ $p }}</a>{{ end }}
+        {{ end }}
+        {{ if .HasNext }}<a href="/search_new?q={{ .Q | urlquery }}&page={{ add .Page 1 }}">下一页</a>{{ end }}
+      </nav>
+      {{ end }}
+    </div>
   </div>
-  {{ else }}
-  <div class="ns-card ns-card-p ns-muted" style="text-align:center;padding:44px 20px">输入关键词开始搜索</div>
-  {{ end }}
-
-  {{ $last := pageTotal .Total .PageSize }}
-  {{ if gt $last 1 }}
-  <nav class="ns-pager">
-    {{ if .HasPrev }}<a href="/search_new?q={{ .Q | urlquery }}&page={{ sub .Page 1 }}">上一页</a>{{ end }}
-    {{ range $p := pageItems .Page .Total .PageSize 2 }}
-      {{ if eq $p 0 }}<span style="border:0;background:none">…</span>
-      {{ else if eq $p $.Page }}<span class="cur">{{ $p }}</span>
-      {{ else }}<a href="/search_new?q={{ $.Q | urlquery }}&page={{ $p }}">{{ $p }}</a>{{ end }}
-    {{ end }}
-    {{ if .HasNext }}<a href="/search_new?q={{ .Q | urlquery }}&page={{ add .Page 1 }}">下一页</a>{{ end }}
-  </nav>
-  {{ end }}
+</div>
 </div>
 
 {{ template "new_foot" . }}

@@ -1,0 +1,91 @@
+{{ define "new_register" }}
+{{ template "new_head" . }}
+{{ template "new_nav" . }}
+
+<div class="ns-auth">
+  <div class="ns-auth-shell">
+    <div class="ns-auth-card">
+    <h1>注册</h1>
+    <p class="ns-auth-sub">创建账号，加入 {{ .Site.SiteName }}。</p>
+    {{ if .Error }}<div class="ns-auth-err">{{ .Error }}</div>{{ end }}
+    <form action="/register_new" method="post">
+      <label class="ns-auth-field">用户名
+        <input class="ns-inp" name="username" value="{{ .Username }}" required autofocus autocomplete="username" placeholder="用户名">
+      </label>
+      <label class="ns-auth-field">昵称（可选）
+        <input class="ns-inp" name="nickname" value="{{ .Nickname }}" autocomplete="nickname" placeholder="昵称">
+      </label>
+      <div class="ns-auth-field">邮箱
+        <div class="ns-auth-code">
+          <input class="ns-inp" type="email" name="email" id="ns-reg-email" value="{{ .Email }}" required autocomplete="email" placeholder="邮箱">
+          <button type="button" class="ns-btn ns-btn-sm" id="ns-send-code">发送验证码</button>
+        </div>
+      </div>
+      <label class="ns-auth-field">验证码
+        <input class="ns-inp" name="code" required maxlength="6" placeholder="邮箱验证码" autocomplete="one-time-code">
+      </label>
+      <div class="ns-auth-field">密码
+        <span class="ns-auth-pass">
+          <input class="ns-inp" id="ns-reg-pwd" data-ns-strength="ns-reg-strength" type="password" name="password" required minlength="6" autocomplete="new-password" placeholder="至少 6 位"><div class="ns-pwd-strength" id="ns-reg-strength">密码强度</div>
+          <button type="button" class="ns-auth-eye" onclick="nsTogglePwd(this)" aria-label="显示密码"><i class="fa fa-eye"></i></button>
+        </span>
+        <div class="ns-meter" id="ns-reg-meter"><i></i><i></i><i></i><span>至少 6 位</span></div>
+      </div>
+      <button type="submit" class="ns-btn ns-btn-pri" style="width:100%">注册</button>
+    </form>
+    {{ if .GitHubEnabled }}
+    <div class="ns-auth-divider"><span>或</span></div>
+    <a class="ns-gh" href="/auth/github"><i class="fa fa-github"></i> 使用 GitHub 注册</a>
+    {{ end }}
+    <div class="ns-auth-foot">已有账号？<a href="/login_new">立即登录</a></div>
+  </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var btn = document.getElementById('ns-send-code');
+  if (btn) btn.addEventListener('click', function(){
+    var email = document.getElementById('ns-reg-email').value.trim();
+    if (!email) { nsToast('请先填写邮箱', 'err'); return; }
+    btn.disabled = true;
+    fetch('/register/send-code', { method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'email=' + encodeURIComponent(email) })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (d.error) { nsToast(d.error, 'err'); btn.disabled = false; return; }
+        nsToast('验证码已发送');
+        var sec = 60;
+        btn.textContent = sec + 's';
+        var timer = setInterval(function(){
+          sec--;
+          if (sec <= 0 || !document.body.contains(btn)) {
+            clearInterval(timer);
+            if (document.body.contains(btn)) { btn.textContent = '发送验证码'; btn.disabled = false; }
+          } else btn.textContent = sec + 's';
+        }, 1000);
+      }).catch(function(){ nsToast('发送失败', 'err'); btn.disabled = false; });
+  });
+  var pwd = document.getElementById('ns-reg-pwd');
+  var bar = document.getElementById('ns-reg-meter');
+  if (pwd && bar) pwd.addEventListener('input', function(){
+    var v = pwd.value;
+    var segs = bar.querySelectorAll('i');
+    segs.forEach(function(s){ s.className = ''; });
+    var txt = bar.querySelector('span');
+    if (v.length >= 6) {
+      segs[0].className = 'f2';
+      if (v.length >= 9 || /\d/.test(v)) segs[1].className = 'f2';
+      if (v.length >= 12 || (/[A-Z]/.test(v) && /[^a-zA-Z0-9]/.test(v))) segs[2].className = 'f2';
+      txt.textContent = v.length >= 12 ? '强' : ((v.length >= 9 || /\d/.test(v)) ? '中' : '可用');
+    } else if (v.length > 0) {
+      segs[0].className = 'f1';
+      txt.textContent = '太短';
+    } else txt.textContent = '至少 6 位';
+  });
+  var p = new URLSearchParams(location.search);
+  if (p.get('error') && window.nsToast) nsToast(p.get('error'), 'err');
+})();
+</script>
+
+{{ template "new_foot" . }}
+{{ end }}

@@ -2,31 +2,52 @@
 {{ template "new_head" . }}
 {{ template "new_nav" . }}
 
-<div class="ns-wrap-narrow" style="padding-top:32px">
-  <h1 style="font-size:28px;margin:0;font-weight:750;letter-spacing:-.02em">留言板</h1>
-  <p style="color:var(--ns-muted);font-size:13.5px;margin:6px 0 22px">共 <b style="color:var(--ns-text)">{{ .Total }}</b> 条留言 · 路过留个脚印</p>
+<header class="ns-plain-head">
+  <p class="ns-plain-kicker">留言</p>
+  <h1>留言板</h1>
+  <p class="ns-plain-sub">共 {{ .Total }} 条留言</p>
+</header>
 
-  <div class="ns-card ns-card-p" style="margin-bottom:22px">
+<div class="ns-page-sheet ns-page-guestbook">
+<div class="ns-wrap ns-gb-layout">
+  <section class="ns-gb-side ns-gb-banner ns-card ns-card-p">
+    <div class="ns-gb-banner-copy">
+      <p class="ns-plain-kicker">留言板</p>
+      <h2>路过的人，留一句</h2>
+      <p class="ns-muted">这里是留言，不是评论区。想说的话、想问的问题，都可以写下来。</p>
+    </div>
+    <div class="ns-gb-count"><b>{{ .Total }}</b><span>条留言</span></div>
+    <div class="ns-gb-links">
+      <a href="/about_new">关于本站</a>
+      <a href="/posts_new">看看文章</a>
+      <a href="/archive_new">按时间归档</a>
+      <a href="/tags_new">按标签浏览</a>
+    </div>
+  </section>
+  <div class="ns-gb-main">
+
+<div class="ns-wrap-narrow" style="padding-top:32px">
+  <div class="ns-card ns-card-p ns-gb-compose" style="margin-bottom:22px">
     {{ if .CurrentUser }}
     <form method="post" action="/guestbook_new">
-      <textarea class="ns-inp" name="content" rows="3" placeholder="写下你的留言…（发布留言 +3 EXP）" required></textarea>
+      <textarea class="ns-inp" name="content" rows="3" placeholder="写下你的留言…&#10;（发布留言 +3 EXP）" required></textarea>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
         <span class="ns-faint" style="font-size:12px">请友善交流，勿发广告</span>
         <button type="submit" class="ns-btn ns-btn-sm ns-btn-pri">提交留言</button>
       </div>
     </form>
     {{ else }}
-    <div style="font-size:13.5px" class="ns-muted"><a href="/login?next=/guestbook_new" style="color:var(--ns-accent)">登录</a> 后即可发布留言。</div>
+    <div class="ns-gb-guest"><div><b>想说点什么？</b><div class="ns-muted" style="font-size:13px;margin-top:4px">登录后就能留下你的脚印。</div></div><a class="ns-btn ns-btn-sm ns-btn-pri" href="/login_new?next=/guestbook_new">登录后留言</a></div>
     {{ end }}
   </div>
 
   {{ range .Messages }}
   <div class="ns-card ns-card-p" style="margin-bottom:12px">
     <div style="display:flex;gap:12px">
-      <div class="ns-ava">{{ if .User }}{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}{{ firstChar .User.Nickname }}{{ end }}{{ else }}{{ firstChar .User.Nickname }}{{ end }}</div>
+      {{ if .User }}<a class="ns-ava avatar-wrap" href="/user_new/{{ .User.ID }}" {{ if .User.AvatarFrame }}style="--avatar-frame:url('/static/avatar_frames/{{ .User.AvatarFrame }}')"{{ end }}>{{ if .User.Avatar }}<img src="{{ .User.Avatar }}" alt="">{{ else }}{{ firstChar .User.Nickname }}{{ end }}</a>{{ else }}<div class="ns-ava">{{ firstChar .Nickname }}</div>{{ end }}
       <div style="flex:1;min-width:0">
         <div style="display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap">
-          <b>{{ if .User }}{{ .User.Nickname }}{{ else }}{{ .Nickname }}{{ end }}</b>
+          <b>{{ if .User }}<a href="/user_new/{{ .User.ID }}">{{ .User.Nickname }}</a>{{ else }}{{ .Nickname }}{{ end }}</b>
           {{ if .User }}<span class="ns-pill">Lv.{{ .User.Level }}</span>{{ end }}
           <span class="ns-faint ns-num" style="margin-left:auto;font-size:12px">{{ formatTime .CreatedAt }}</span>
         </div>
@@ -35,7 +56,16 @@
     </div>
   </div>
   {{ else }}
-  <div class="ns-card ns-card-p ns-muted" style="text-align:center">暂无留言</div>
+  <div class="ns-card ns-empty">
+    <div class="ns-empty-ico"><i class="fa fa-comment-o"></i></div>
+    <b>还没有留言</b>
+    <span>第一句留给你。登录后就能在上面写下想说的话。</span>
+  </div>
+  <div class="ns-gb-notes">
+    <div><b>可以聊什么</b><p class="ns-muted" style="font-size:13px;margin:6px 0 0">文章读后感、想看的主题，或者一句路过的问候。</p></div>
+    <div><b>怎么留下</b><p class="ns-muted" style="font-size:13px;margin:6px 0 0">登录以后，在上面的框里写下来提交就好。</p></div>
+    <div><b>从哪里继续</b><p class="ns-muted" style="font-size:13px;margin:6px 0 0">想先看看内容，可以去文章列表、归档或标签。</p></div>
+  </div>
   {{ end }}
 
   {{ $last := pageTotal .Total .PageSize }}
@@ -50,6 +80,11 @@
     {{ if .HasNext }}<a href="/guestbook_new?page={{ add .Page 1 }}">下一页</a>{{ end }}
   </nav>
   {{ end }}
+</div>
+
+</div>
+
+  </div>
 </div>
 
 {{ template "new_foot" . }}

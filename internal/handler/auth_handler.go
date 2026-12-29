@@ -58,7 +58,11 @@ func newQQState() (string, error) {
 
 func (h *Handler) LoginPage() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		next := safeNext(c.DefaultQuery("next", "/"))
+		nextDefault := "/"
+		if c.GetBool("ui_new") {
+			nextDefault = "/_new"
+		}
+		next := safeNext(c.DefaultQuery("next", nextDefault))
 		errMsg := ""
 		if code := c.Query("error"); code != "" {
 			switch code {
@@ -78,7 +82,10 @@ func (h *Handler) LoginPage() gin.HandlerFunc {
 				errMsg = "GitHub 登录失败，请稍后重试"
 			}
 		}
-		c.HTML(http.StatusOK, "login", h.viewData(c, gin.H{
+		if c.GetBool("ui_new") && c.Query("error") == "rate_limited" {
+			errMsg = "登录尝试过多，请稍后再试"
+		}
+		renderPage(c, "login", http.StatusOK, h.viewData(c, gin.H{
 			"Title": "登录",
 			"Next":  next,
 			"Error": errMsg,
@@ -90,11 +97,15 @@ func (h *Handler) LoginSubmit() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		username := strings.TrimSpace(c.PostForm("username"))
 		password := c.PostForm("password")
-		next := safeNext(c.DefaultPostForm("next", "/"))
+		nextDefault := "/"
+		if c.GetBool("ui_new") {
+			nextDefault = "/_new"
+		}
+		next := safeNext(c.DefaultPostForm("next", nextDefault))
 		u, err := service.Authenticate(h.DB, username, password)
 		if err != nil {
 			middleware.RecordLoginFail(c.ClientIP())
-			c.HTML(http.StatusOK, "login", h.viewData(c, gin.H{
+			renderPage(c, "login", http.StatusOK, h.viewData(c, gin.H{
 				"Title":    "登录",
 				"Error":    err.Error(),
 				"Username": username,
@@ -113,7 +124,7 @@ func (h *Handler) LoginSubmit() gin.HandlerFunc {
 		}
 		if err := middleware.SetLoginSession(c, u); err != nil {
 			log.Printf("[Login] 保存登录会话失败 uid=%d: %v", u.ID, err)
-			c.HTML(http.StatusInternalServerError, "login", h.viewData(c, gin.H{
+			renderPage(c, "login", http.StatusInternalServerError, h.viewData(c, gin.H{
 				"Title": "登录", "Error": "登录状态保存失败，请重试", "Username": username, "Next": next,
 			}))
 			return
@@ -124,7 +135,7 @@ func (h *Handler) LoginSubmit() gin.HandlerFunc {
 
 func (h *Handler) RegisterPage() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.HTML(http.StatusOK, "register", h.viewData(c, gin.H{"Title": "注册"}))
+		renderPage(c, "register", http.StatusOK, h.viewData(c, gin.H{"Title": "注册"}))
 	}
 }
 
@@ -137,7 +148,7 @@ func (h *Handler) RegisterSubmit() gin.HandlerFunc {
 		code := strings.TrimSpace(c.PostForm("code"))
 
 		if emailAddr == "" {
-			c.HTML(http.StatusOK, "register", h.viewData(c, gin.H{
+			renderPage(c, "register", http.StatusOK, h.viewData(c, gin.H{
 				"Title":    "注册",
 				"Error":    "邮箱不能为空",
 				"Username": username,
@@ -147,7 +158,7 @@ func (h *Handler) RegisterSubmit() gin.HandlerFunc {
 			return
 		}
 		if !validEmailAddress(emailAddr) {
-			c.HTML(http.StatusOK, "register", h.viewData(c, gin.H{
+			renderPage(c, "register", http.StatusOK, h.viewData(c, gin.H{
 				"Title":    "注册",
 				"Error":    "邮箱格式不正确",
 				"Username": username,
@@ -157,7 +168,7 @@ func (h *Handler) RegisterSubmit() gin.HandlerFunc {
 			return
 		}
 		if !email.VerifyCode(emailAddr, code, "register") {
-			c.HTML(http.StatusOK, "register", h.viewData(c, gin.H{
+			renderPage(c, "register", http.StatusOK, h.viewData(c, gin.H{
 				"Title":    "注册",
 				"Error":    "验证码错误或已过期",
 				"Username": username,
@@ -169,7 +180,7 @@ func (h *Handler) RegisterSubmit() gin.HandlerFunc {
 
 		u, err := service.Register(h.DB, username, password, nickname, emailAddr)
 		if err != nil {
-			c.HTML(http.StatusOK, "register", h.viewData(c, gin.H{
+			renderPage(c, "register", http.StatusOK, h.viewData(c, gin.H{
 				"Title":    "注册",
 				"Error":    err.Error(),
 				"Username": username,
@@ -180,13 +191,17 @@ func (h *Handler) RegisterSubmit() gin.HandlerFunc {
 		}
 		if err := middleware.SetLoginSession(c, u); err != nil {
 			log.Printf("[Register] 保存登录会话失败 uid=%d: %v", u.ID, err)
-			c.HTML(http.StatusInternalServerError, "register", h.viewData(c, gin.H{
+			renderPage(c, "register", http.StatusInternalServerError, h.viewData(c, gin.H{
 				"Title": "注册", "Error": "注册成功但登录状态保存失败，请前往登录",
 				"Username": username, "Nickname": nickname, "Email": emailAddr,
 			}))
 			return
 		}
 		go service.GrantExp(h.DB, u.ID, service.ExpRegister, "register")
+		if c.GetBool("ui_new") {
+			c.Redirect(http.StatusFound, "/_new")
+			return
+		}
 		c.Redirect(http.StatusFound, "/")
 	}
 }
@@ -218,13 +233,22 @@ func (h *Handler) Logout() gin.HandlerFunc {
 		s := sessions.Default(c)
 		s.Clear()
 		_ = s.Save()
-		c.Redirect(http.StatusFound, "/")
+		dest := "/"
+		if ref := c.Request.Referer(); ref != "" {
+			if u, err := url.Parse(ref); err == nil {
+				p := u.Path
+				if p == "/_new" || strings.Contains(p, "_new") {
+					dest = "/_new"
+				}
+			}
+		}
+		c.Redirect(http.StatusFound, dest)
 	}
 }
 
 func (h *Handler) ForgotPage() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.HTML(http.StatusOK, "forgot", h.viewData(c, gin.H{"Title": "忘记密码"}))
+		renderPage(c, "forgot", http.StatusOK, h.viewData(c, gin.H{"Title": "忘记密码"}))
 	}
 }
 
@@ -233,7 +257,7 @@ func (h *Handler) ForgotSubmit() gin.HandlerFunc {
 		username := strings.TrimSpace(c.PostForm("username"))
 		emailAddr := strings.TrimSpace(c.PostForm("email"))
 		if username == "" || emailAddr == "" {
-			c.HTML(http.StatusOK, "forgot", h.viewData(c, gin.H{
+			renderPage(c, "forgot", http.StatusOK, h.viewData(c, gin.H{
 				"Title":    "忘记密码",
 				"Error":    "用户名和邮箱不能为空",
 				"Username": username,
@@ -246,7 +270,7 @@ func (h *Handler) ForgotSubmit() gin.HandlerFunc {
 		err := h.DB.Where("username = ? AND email = ?", username, emailAddr).First(&matched).Error
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			log.Printf("[Forgot] 查询用户失败: %v", err)
-			c.HTML(http.StatusInternalServerError, "forgot", h.viewData(c, gin.H{
+			renderPage(c, "forgot", http.StatusInternalServerError, h.viewData(c, gin.H{
 				"Title": "忘记密码", "Error": "服务暂时不可用，请稍后重试",
 				"Username": username, "Email": emailAddr,
 			}))
@@ -259,7 +283,7 @@ func (h *Handler) ForgotSubmit() gin.HandlerFunc {
 			}
 			if _, err := email.SendVerifyCode(emailAddr, "reset"); err != nil {
 				log.Printf("[Forgot] 发送重置验证码失败: %v", err)
-				c.HTML(http.StatusOK, "forgot", h.viewData(c, gin.H{
+				renderPage(c, "forgot", http.StatusOK, h.viewData(c, gin.H{
 					"Title":    "忘记密码",
 					"Error":    "发送失败，请稍后重试",
 					"Username": username,
@@ -288,10 +312,14 @@ func (h *Handler) ForgotSubmit() gin.HandlerFunc {
 		}
 		if err := session.Save(); err != nil {
 			log.Printf("[Forgot] 保存重置会话失败: %v", err)
-			c.HTML(http.StatusInternalServerError, "forgot", h.viewData(c, gin.H{
+			renderPage(c, "forgot", http.StatusInternalServerError, h.viewData(c, gin.H{
 				"Title": "忘记密码", "Error": "会话保存失败，请重试",
 				"Username": username, "Email": emailAddr,
 			}))
+			return
+		}
+		if c.GetBool("ui_new") {
+			c.Redirect(http.StatusFound, "/reset_new")
 			return
 		}
 		c.Redirect(http.StatusFound, "/reset")
@@ -303,10 +331,14 @@ func (h *Handler) ResetPage() gin.HandlerFunc {
 		session := sessions.Default(c)
 		emailAddr, _ := session.Get("reset_email").(string)
 		if emailAddr == "" {
+			if c.GetBool("ui_new") {
+				c.Redirect(http.StatusFound, "/forgot_new")
+				return
+			}
 			c.Redirect(http.StatusFound, "/forgot")
 			return
 		}
-		c.HTML(http.StatusOK, "reset", h.viewData(c, gin.H{
+		renderPage(c, "reset", http.StatusOK, h.viewData(c, gin.H{
 			"Title": "重置密码",
 			"Email": emailAddr,
 		}))
@@ -318,12 +350,16 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 		session := sessions.Default(c)
 		emailAddr, _ := session.Get("reset_email").(string)
 		if emailAddr == "" {
+			if c.GetBool("ui_new") {
+				c.Redirect(http.StatusFound, "/forgot_new")
+				return
+			}
 			c.Redirect(http.StatusFound, "/forgot")
 			return
 		}
 		resetUserID, hasResetUser := sessionUserID(session.Get("reset_user_id"))
 		if ok, wait := middleware.AllowPasswordReset(c.ClientIP(), emailAddr); !ok {
-			c.HTML(http.StatusTooManyRequests, "reset", h.viewData(c, gin.H{
+			renderPage(c, "reset", http.StatusTooManyRequests, h.viewData(c, gin.H{
 				"Title": "重置密码",
 				"Error": "操作过于频繁，请 " + formatWait(wait) + " 后再试",
 				"Email": emailAddr,
@@ -335,7 +371,7 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 		confirm := c.PostForm("confirm")
 
 		if code == "" || password == "" {
-			c.HTML(http.StatusOK, "reset", h.viewData(c, gin.H{
+			renderPage(c, "reset", http.StatusOK, h.viewData(c, gin.H{
 				"Title": "重置密码",
 				"Error": "请填写完整信息",
 				"Email": emailAddr,
@@ -343,7 +379,7 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 			return
 		}
 		if password != confirm {
-			c.HTML(http.StatusOK, "reset", h.viewData(c, gin.H{
+			renderPage(c, "reset", http.StatusOK, h.viewData(c, gin.H{
 				"Title": "重置密码",
 				"Error": "两次密码不一致",
 				"Email": emailAddr,
@@ -351,7 +387,7 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 			return
 		}
 		if len(password) < 6 {
-			c.HTML(http.StatusOK, "reset", h.viewData(c, gin.H{
+			renderPage(c, "reset", http.StatusOK, h.viewData(c, gin.H{
 				"Title": "重置密码",
 				"Error": "密码至少 6 位",
 				"Email": emailAddr,
@@ -359,7 +395,7 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 			return
 		}
 		if !hasResetUser || !email.VerifyCode(emailAddr, code, "reset") {
-			c.HTML(http.StatusOK, "reset", h.viewData(c, gin.H{
+			renderPage(c, "reset", http.StatusOK, h.viewData(c, gin.H{
 				"Title": "重置密码",
 				"Error": "验证码错误或已过期",
 				"Email": emailAddr,
@@ -368,7 +404,7 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 		}
 		u, err := service.ResetPasswordByID(h.DB, resetUserID, emailAddr, password)
 		if err != nil {
-			c.HTML(http.StatusOK, "reset", h.viewData(c, gin.H{
+			renderPage(c, "reset", http.StatusOK, h.viewData(c, gin.H{
 				"Title": "重置密码",
 				"Error": err.Error(),
 				"Email": emailAddr,
@@ -381,6 +417,10 @@ func (h *Handler) ResetSubmit() gin.HandlerFunc {
 		session.Delete("reset_user_id")
 		if err := session.Save(); err != nil {
 			log.Printf("[Reset] 清理重置会话失败: %v", err)
+		}
+		if c.GetBool("ui_new") {
+			c.Redirect(http.StatusFound, "/login_new?msg=密码重置成功，请登录")
+			return
 		}
 		c.Redirect(http.StatusFound, "/login"+"?msg=密码重置成功，请登录")
 	}
@@ -466,7 +506,7 @@ func (h *Handler) QQLogin() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cfg := h.Cfg.QQ
 		if cfg.AppID == "" {
-			c.HTML(http.StatusOK, "login", h.viewData(c, gin.H{
+			renderPage(c, "login", http.StatusOK, h.viewData(c, gin.H{
 				"Title": "登录",
 				"Error": "QQ 登录未配置",
 			}))

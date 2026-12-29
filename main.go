@@ -505,6 +505,14 @@ func main() {
 		uiNew.GET("/me_new", middleware.AuthRequired(), h.ProfilePage())
 		uiNew.POST("/me_new", middleware.AuthRequired(), h.ProfileUpdate())
 		uiNew.GET("/me_new/notifications", middleware.AuthRequired(), h.NotificationsPage())
+		uiNew.GET("/login_new", h.LoginPage())
+		uiNew.POST("/login_new", middleware.LoginRateLimit(), h.LoginSubmit())
+		uiNew.GET("/register_new", h.RegisterPage())
+		uiNew.POST("/register_new", middleware.RegisterRateLimit(), h.RegisterSubmit())
+		uiNew.GET("/forgot_new", h.ForgotPage())
+		uiNew.POST("/forgot_new", h.ForgotSubmit())
+		uiNew.GET("/reset_new", h.ResetPage())
+		uiNew.POST("/reset_new", h.ResetSubmit())
 	}
 
 	// 登录注册
